@@ -1,0 +1,208 @@
+{
+  "levels": [{"name": "calm", "from": 0}, {"name": "light", "from": 0.5}, {"name": "moderate", "from": 1.5}, {"name": "strong", "from": 2.5}, {"name": "gale", "from": 3.5}],
+  "turns": { "spring": { "month": 4, "day": 5 }, "autumn": { "month": 11, "day": 1 } },
+  "maxShiftDays": 14,
+  "fullShiftDays": 20,
+  "taperDays": 60,
+  "closedZones": [
+    {
+      "id": "west-india",
+      "name": "West coast of India",
+      "closes": { "month": 6, "day": 1 },
+      "opens": { "month": 8, "day": 25 },
+      "polygon": [[66.4, 25.8], [73.4, 25.8], [73.4, 20], [74.6, 16], [76.3, 11], [77.45, 8.2], [77.45, 6.9], [66.4, 6.9]]
+    }
+  ],
+  "regions": [
+    {
+      "id": "red-sea",
+      "name": "Red Sea",
+      "polygon": [[30, 9.5], [43.5, 9.5], [43.5, 31], [30, 31]],
+      "months": [
+        {"toward": 340, "strength": 2},
+        {"toward": 340, "strength": 2},
+        {"toward": 340, "strength": 1.5},
+        {"toward": 340, "strength": 1},
+        {"toward": 160, "strength": 1},
+        {"toward": 160, "strength": 2},
+        {"toward": 160, "strength": 2},
+        {"toward": 160, "strength": 2},
+        {"toward": 160, "strength": 1},
+        {"toward": 340, "strength": 0.8},
+        {"toward": 340, "strength": 1.5},
+        {"toward": 340, "strength": 2}
+      ]
+    },
+    {
+      "id": "gulf-of-aden",
+      "name": "Gulf of Aden",
+      "polygon": [[43.5, 9.5], [51.5, 9.5], [51.5, 12.5], [51.5, 22.4], [45, 22.4], [45, 31], [43.5, 31]],
+      "months": [
+        {"toward": 260, "strength": 2},
+        {"toward": 260, "strength": 2},
+        {"toward": 260, "strength": 1.5},
+        {"toward": 260, "strength": 0.8},
+        {"toward": 70, "strength": 1},
+        {"toward": 70, "strength": 2},
+        {"toward": 70, "strength": 2},
+        {"toward": 70, "strength": 2},
+        {"toward": 70, "strength": 1},
+        {"toward": 260, "strength": 0.8},
+        {"toward": 260, "strength": 1.5},
+        {"toward": 260, "strength": 2}
+      ]
+    },
+    {
+      "id": "persian-gulf",
+      "name": "Persian Gulf and Gulf of Oman",
+      "polygon": [[45, 22.4], [51.5, 22.4], [59.9, 22.4], [61.5, 25.2], [61.5, 31], [45, 31]],
+      "months": [
+        {"toward": 170, "strength": 2},
+        {"toward": 170, "strength": 2},
+        {"toward": 160, "strength": 1.5},
+        {"toward": 140, "strength": 1},
+        {"toward": 130, "strength": 1},
+        {"toward": 135, "strength": 2},
+        {"toward": 135, "strength": 2},
+        {"toward": 135, "strength": 2},
+        {"toward": 135, "strength": 1},
+        {"toward": 160, "strength": 1},
+        {"toward": 170, "strength": 1.5},
+        {"toward": 170, "strength": 2}
+      ]
+    },
+    {
+      "id": "arabian-coast",
+      "name": "Arabian coast",
+      "polygon": [[51.5, 12.5], [57, 14.5], [62.5, 21], [59.9, 22.4], [51.5, 22.4]],
+      "months": [
+        {"toward": 240, "strength": 2},
+        {"toward": 240, "strength": 2},
+        {"toward": 240, "strength": 1},
+        {"toward": 50, "strength": 1},
+        {"toward": 55, "strength": 2},
+        {"toward": 50, "strength": 3},
+        {"toward": 50, "strength": 3},
+        {"toward": 50, "strength": 3},
+        {"toward": 50, "strength": 2},
+        {"toward": 50, "strength": 0.8},
+        {"toward": 240, "strength": 2},
+        {"toward": 240, "strength": 2}
+      ]
+    },
+    {
+      "id": "west-india",
+      "name": "West India coast",
+      "polygon": [[66.4, 25.8], [73.4, 25.8], [73.4, 20], [74.6, 16], [76.3, 11], [77.45, 8.2], [77.45, 6.9], [66.4, 6.9]],
+      "months": [
+        {"toward": 220, "strength": 2},
+        {"toward": 220, "strength": 2},
+        {"toward": 200, "strength": 1},
+        {"toward": 70, "strength": 1},
+        {"toward": 65, "strength": 2},
+        {"toward": 70, "strength": 4},
+        {"toward": 70, "strength": 4},
+        {"toward": 70, "strength": 3.6},
+        {"toward": 80, "strength": 2},
+        {"toward": 80, "strength": 0.8},
+        {"toward": 220, "strength": 2},
+        {"toward": 220, "strength": 2}
+      ]
+    },
+    {
+      "id": "east-africa",
+      "name": "East African coast",
+      "polygon": [[30, 9.5], [30, -10], [46, -10], [48, -2], [55, 11], [51.5, 12.5], [51.5, 9.5], [43.5, 9.5]],
+      "months": [
+        {"toward": 215, "strength": 2},
+        {"toward": 215, "strength": 2},
+        {"toward": 215, "strength": 1},
+        {"toward": 20, "strength": 1},
+        {"toward": 30, "strength": 2},
+        {"toward": 20, "strength": 3},
+        {"toward": 20, "strength": 3},
+        {"toward": 20, "strength": 3},
+        {"toward": 20, "strength": 2},
+        {"toward": 10, "strength": 0.8},
+        {"toward": 215, "strength": 1.5},
+        {"toward": 215, "strength": 2}
+      ]
+    },
+    {
+      "id": "southern-sea",
+      "name": "Southern sea",
+      "polygon": [[30, -10], [30, -14], [89, -14], [89, -10], [46, -10]],
+      "months": [
+        {"toward": 200, "strength": 1},
+        {"toward": 200, "strength": 1},
+        {"toward": 200, "strength": 0.6},
+        {"toward": 320, "strength": 0.6},
+        {"toward": 320, "strength": 1},
+        {"toward": 320, "strength": 1},
+        {"toward": 320, "strength": 1},
+        {"toward": 320, "strength": 1},
+        {"toward": 320, "strength": 1},
+        {"toward": 320, "strength": 0.6},
+        {"toward": 200, "strength": 0.6},
+        {"toward": 200, "strength": 1}
+      ]
+    },
+    {
+      "id": "open-ocean",
+      "name": "Open ocean",
+      "polygon": [[59.9, 22.4], [61.5, 25.2], [61.5, 31], [66.4, 31], [66.4, 25.8], [66.4, 6.9], [72, 6.9], [72, 3], [83, 3], [89, 3], [89, -10], [46, -10], [48, -2], [55, 11], [51.5, 12.5], [57, 14.5], [62.5, 21]],
+      "months": [
+        {"toward": 230, "strength": 2},
+        {"toward": 230, "strength": 2},
+        {"toward": 230, "strength": 1},
+        {"toward": 60, "strength": 1},
+        {"toward": 60, "strength": 2},
+        {"toward": 60, "strength": 3},
+        {"toward": 60, "strength": 3},
+        {"toward": 60, "strength": 3},
+        {"toward": 60, "strength": 2},
+        {"toward": 60, "strength": 0.8},
+        {"toward": 230, "strength": 2},
+        {"toward": 230, "strength": 2}
+      ]
+    },
+    {
+      "id": "laccadive",
+      "name": "Laccadive Sea",
+      "polygon": [[72, 6.9], [77.45, 6.9], [77.45, 8.2], [76.3, 11], [83, 11], [83, 3], [72, 3]],
+      "months": [
+        {"toward": 235, "strength": 2},
+        {"toward": 235, "strength": 2},
+        {"toward": 230, "strength": 1},
+        {"toward": 80, "strength": 1},
+        {"toward": 70, "strength": 2},
+        {"toward": 75, "strength": 3},
+        {"toward": 75, "strength": 3},
+        {"toward": 75, "strength": 3},
+        {"toward": 80, "strength": 2},
+        {"toward": 80, "strength": 0.8},
+        {"toward": 235, "strength": 2},
+        {"toward": 235, "strength": 2}
+      ]
+    },
+    {
+      "id": "bay-of-bengal",
+      "name": "Bay of Bengal",
+      "polygon": [[76.3, 11], [74.6, 16], [73.4, 20], [73.4, 25.8], [73.4, 31], [89, 31], [89, 3], [83, 3], [83, 11]],
+      "months": [
+        {"toward": 225, "strength": 2},
+        {"toward": 225, "strength": 2},
+        {"toward": 200, "strength": 1},
+        {"toward": 30, "strength": 1},
+        {"toward": 40, "strength": 2},
+        {"toward": 40, "strength": 3},
+        {"toward": 40, "strength": 3},
+        {"toward": 40, "strength": 3},
+        {"toward": 40, "strength": 2},
+        {"toward": 200, "strength": 0.8},
+        {"toward": 225, "strength": 2},
+        {"toward": 225, "strength": 2}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+reports/
+out/
+*.log
+.DS_Store
+test-results/
+playwright-report/
+tools/.cache/

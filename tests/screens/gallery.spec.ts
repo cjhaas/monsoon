@@ -1,0 +1,579 @@
+// Every screen and state, pictured, and a short career played through the screens.
+// The pictures and a page showing them are written under reports/screens/.
+
+import type { ElectronApplication, Page } from '@playwright/test';
+import { mkdirSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MAP_WIDTH } from '../../src/chart/view';
+import { dayNumber, fromDayNumber, type GameState } from '../../src/sim';
+import { testWorld } from '../rules/helpers';
+import { expect, test, type Game } from './fixtures';
+
+const world = testWorld();
+const FOLDER = 'reports/screens/gallery';
+const QUERY = 'debug=1&seed=1';
+const GROUPS = [
+  'Title and new game', 'Port', 'Market and tavern', 'Shipyard', 'Waiting', 'Wind calendar', 'Chart and sailing',
+  'Ledger', 'Saving and loading', 'When things go wrong', 'Help', 'A short career',
+];
+
+/** How many pictures each group has so far, whichever test took them. */
+const taken = new Map<string, number>();
+
+/** Takes the pictures of one group, numbered in the order taken. */
+function camera(page: () => Page, group: string) {
+  const number = String(GROUPS.indexOf(group) + 1).padStart(2, '0');
+  return async (name: string) => {
+    await page().evaluate(() => document.fonts.ready);
+    if (await page().locator('.chart-map').count()) {
+      await page().waitForFunction(() => window.monsoonChart?.drawn() != null && !window.monsoonChart.settling());
+      // Two frames, so that what was last asked for is on the canvas.
+      await page().evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    }
+    const nth = (taken.get(group) ?? 0) + 1;
+    taken.set(group, nth);
+    await page().screenshot({ path: join(FOLDER, `${number}-${String(nth).padStart(2, '0')}-${name}.png`) });
+  };
+}
+
+async function sized({ page }: Game): Promise<Page> {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  return page;
+}
+
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const stateOf = async (page: Page): Promise<GameState> => (await page.evaluate(() => window.monsoonGame!.state()))!;
+const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
+const url = (query: string) => `app://monsoon/index.html?${query}&${QUERY}`;
+
+function dayOf(month: number, date: number): number {
+  for (let day = 0; ; day += 1) {
+    const found = fromDayNumber(day, world.config.startDate);
+    if (found.month === month && found.day === date) return day;
+  }
+}
+
+const setDay = (page: Page, day: number) => page.evaluate((to) => window.monsoonGame!.setDay(to), day);
+const setChartDay = (page: Page, day: number) => page.evaluate((to) => window.monsoonChart!.setDay(to), day);
+
+async function newGame(page: Page): Promise<void> {
+  await button(page, 'New game').click();
+  await button(page, 'Begin').click();
+  await expect(heading(page, 'Calicut')).toBeVisible();
+}
+
+/** Clicks a port on the chart, which proposes a course there. */
+async function propose(page: Page, id: string): Promise<void> {
+  const port = world.ports.find((entry) => entry.id === id)!;
+  await page.waitForFunction(() => window.monsoonChart?.drawn() != null);
+  const at = await page.evaluate((position) => window.monsoonChart!.project(position), port);
+  const box = (await page.locator('.chart-map').boundingBox())!;
+  await page.mouse.click(box.x + (at.x * box.width) / MAP_WIDTH, box.y + (at.y * box.width) / MAP_WIDTH);
+  await expect(page.locator('#proposal-destination')).toBeVisible();
+}
+
+async function sail(page: Page, id: string): Promise<void> {
+  await button(page, 'Set sail').click();
+  await propose(page, id);
+  await button(page, '8×').click();
+  await button(page, 'Sail this course').click();
+  const name = world.ports.find((entry) => entry.id === id)!.name;
+  await expect(heading(page, name)).toBeVisible({ timeout: 60_000 });
+}
+
+test.describe('the gallery', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'electron', 'pictured once, in the app');
+    test.setTimeout(120_000);
+  });
+
+  test.beforeAll(({}, testInfo) => {
+    if (testInfo.project.name !== 'electron') return;
+    rmSync(FOLDER, { recursive: true, force: true });
+    mkdirSync(FOLDER, { recursive: true });
+  });
+
+  test.afterAll(({}, testInfo) => {
+    if (testInfo.project.name === 'electron') writeIndex();
+  });
+
+  test('title, new game, port, market and tavern', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const title = camera(() => page, 'Title and new game');
+    await expect(page.getByText('There is no saved game yet.')).toBeVisible();
+    await title('title-no-saves');
+    await button(page, 'New game').click();
+    await title('new-game');
+    await button(page, 'Begin').click();
+    const port = camera(() => page, 'Port');
+    await port('port');
+    const market = camera(() => page, 'Market and tavern');
+    await button(page, 'Market').click();
+    await market('market-fresh');
+    // Nothing aboard: the reason for every Sell stands once, above the table.
+    await expect(page.locator('#why-all-sell')).toHaveText('There is none aboard to sell.');
+    await page.locator('#good-pepper').getByRole('textbox').fill('30');
+    await expect(page.locator('#good-pepper').getByRole('button', { name: /^Buy/ })).toBeDisabled();
+    await market('market-buy-refused-no-room');
+    // Nearly all the silver is laid out, the dearest goods first, so that wages go unpaid at sea.
+    for (const good of ['gold', 'pepper', 'rice']) {
+      const row = page.locator(`#good-${good}`);
+      await row.getByRole('button', { name: /^The most to buy/ }).click();
+      const buy = row.getByRole('button', { name: /^Buy/ });
+      if (await buy.isEnabled()) await buy.click();
+    }
+    // With the silver gone, every Buy says so.
+    await expect(page.locator('#good-gold').getByRole('button', { name: /^Buy/ })).toBeDisabled();
+    await expect(page.locator('#why-all-buy')).toContainText('not enough silver');
+    await market('market-after-buying-and-silver-spent');
+    // A button for each length of supplies in the data, none taller than two lines of its words.
+    const supplies = page.locator('.supplies .offer button');
+    await expect(supplies).toHaveText(world.upkeep.supplyDaysOffered.map((days) => new RegExp(`^${days} days? more: `)));
+    const tallest = await supplies.evaluateAll((all) =>
+      Math.max(...all.map((each) => {
+        const { fontSize, paddingTop, paddingBottom } = getComputedStyle(each);
+        return (each.clientHeight - Number.parseFloat(paddingTop) - Number.parseFloat(paddingBottom)) / (1.21 * Number.parseFloat(fontSize));
+      })));
+    // One line each; the sum comes to a little over 1 for a single line.
+    expect(tallest).toBeLessThan(1.5);
+    const reasons = await page.locator('.supplies .why').evaluateAll((all) =>
+      Math.max(...all.map((each) => each.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(each).lineHeight))));
+    expect(reasons).toBeLessThan(2.5);
+    await button(page, 'Back to port').click();
+    await button(page, 'Tavern').click();
+    await market('tavern');
+    await button(page, 'Back to port').click();
+
+    await sail(page, 'colombo');
+    await expect(page.locator('#lately')).toBeVisible();
+    await port('port-on-arrival-with-lately');
+    await button(page, 'Sleep one day').click();
+    await expect(page.locator('#owed')).toBeVisible();
+    await expect(page.locator('#owed')).toHaveText(/^⚠ Owed: [\d,]+ silver$/);
+    await port('port-wages-owed');
+    // The silver stays on the date's line, debt or none, and the debt lies under it in the band.
+    const money = await page.locator('.port-top').evaluate((band) => {
+      const box = (selector: string) => band.querySelector(selector)!.getBoundingClientRect();
+      const owed = band.querySelector<HTMLElement>('#owed')!;
+      const [silver, date, debt, whole] = [box('#silver'), box('#date'), box('#owed'), band.getBoundingClientRect()];
+      owed.hidden = true;
+      const without = box('#silver').top;
+      owed.hidden = false;
+      return {
+        moved: silver.top - without,
+        offDate: silver.top - date.top,
+        underSilver: debt.top >= silver.bottom - 1,
+        inBand: debt.top >= whole.top && debt.bottom <= whole.bottom + 1,
+      };
+    });
+    expect(money).toEqual({ moved: 0, offDate: 0, underSilver: true, inBand: true });
+    // The top band holds its line at its fullest: the longest port name and date, a large debt.
+    const spill = await page.locator('.port-top').evaluate((band) => {
+      const texts: Record<string, string> = { '#date': '30 September 1499', '#days-in-port': 'Day 888 in port', '#silver': '0 silver', '#owed': '⚠ Owed: 8,888 silver' };
+      band.querySelector('h2')!.textContent = 'Mogadishu';
+      for (const [id, text] of Object.entries(texts)) band.querySelector(id)!.textContent = text;
+      const buttons = [...band.querySelectorAll('button')];
+      const foot = (element: Element) => element.getBoundingClientRect().bottom;
+      return {
+        // The debt goes no lower than the band does.
+        below: Math.max(0, Math.round(foot(band.querySelector('#owed')!) - foot(band))),
+        band: band.scrollWidth - band.clientWidth,
+        buttons: Math.max(...buttons.map((each) => each.scrollWidth - each.clientWidth)),
+      };
+    });
+    expect(spill).toEqual({ below: 0, band: 0, buttons: 0 });
+    await button(page, 'Set sail').click();
+    await expect(page.locator('#owed')).toBeVisible();
+    await port('chart-wages-owed');
+    await button(page, 'Back to port').click();
+    await button(page, 'Title').click();
+    await expect(button(page, 'Continue')).toBeEnabled();
+    await title('title-with-a-save');
+
+    await atSeaPanel(page);
+
+    await page.goto(url('screen=port'));
+    await setDay(page, dayOf(7, 15));
+    await expect(page.locator('#closed-notice')).toBeVisible();
+    await port('port-coast-closed');
+  });
+
+  test('shipyard, waiting and the wind calendar', async ({ open }) => {
+    const page = await sized(await open(`screen=shipyard&port=kilwa&${QUERY}`));
+    const yard = camera(() => page, 'Shipyard');
+    await yard('shipyard-ships-sold');
+    await page.goto(url('screen=shipyard'));
+    await expect(page.locator('#none-sold')).toBeVisible();
+    await yard('shipyard-none-sold');
+    await page.evaluate(() => window.monsoonGame!.setHull(65));
+    await button(page, 'All').click();
+    await yard('shipyard-hull-damaged');
+
+    await page.goto(url('screen=wait'));
+    const wait = camera(() => page, 'Waiting');
+    await expect(page.locator('#far-off')).toBeVisible();
+    await wait('wait-list-with-far-off');
+    await page.locator('#far-off button').first().click();
+    await wait('wait-confirm');
+    await button(page, 'Not now').click();
+    await button(page, 'The autumn turn of the wind').click();
+    await button(page, 'Wait').click();
+    await expect(page.locator('#happened')).toBeVisible();
+    await wait('wait-result');
+
+    await page.goto(url('screen=calendar'));
+    const calendar = camera(() => page, 'Wind calendar');
+    for (const [name, month] of [['january', 1], ['july', 7], ['october', 10]] as const) {
+      await setDay(page, month === 10 ? dayOf(10, 1) : dayOf(month, 15));
+      await calendar(`calendar-${name}`);
+    }
+  });
+
+  test('the chart, sailing and the ledger', async ({ open }) => {
+    const page = await sized(await open(`screen=chart&view=whole&${QUERY}`));
+    const chart = camera(() => page, 'Chart and sailing');
+    for (const [name, month] of [['january', 1], ['july-coast-closed', 7]] as const) {
+      await page.waitForFunction(() => window.monsoonChart !== undefined);
+      await setChartDay(page, dayOf(month, 15));
+      await chart(`chart-whole-${name}`);
+    }
+    await page.goto(url('screen=chart&view=close'));
+    await chart('chart-close');
+
+    await page.goto(url('screen=chart&view=whole'));
+    await propose(page, 'kilwa');
+    await expect(page.locator('#supply-warning')).toBeVisible();
+    await chart('course-proposed-with-supply-warning');
+    await button(page, 'Sail this course').click();
+    await expect.poll(async () => (await page.evaluate(() => window.monsoonChart!.state())).place.kind).toBe('sea');
+    for (const [i, speed] of world.config.speedSettings.entries()) {
+      await page.keyboard.press(String(i + 1));
+      await chart(`sailing-${speed}x`);
+    }
+    await page.keyboard.press(' ');
+    await chart('sailing-paused');
+
+    await page.goto(url('screen=ledger'));
+    const ledger = camera(() => page, 'Ledger');
+    await ledger('ledger-one-port');
+    await button(page, 'Back to port').click();
+    await sail(page, 'colombo');
+    await sail(page, 'goa');
+    await button(page, 'Ledger').click();
+    await expect(page.locator('.ledger tbody tr')).toHaveCount(3);
+    await ledger('ledger-three-ports');
+  });
+
+  test('saving, loading, the things that go wrong, and help', async ({ open, userData }) => {
+    const page = await sized(await open(QUERY));
+    const saving = camera(() => page, 'Saving and loading');
+    const wrong = camera(() => page, 'When things go wrong');
+    const help = camera(() => page, 'Help');
+    const slot = page.locator('#slot-row-slot-1');
+    const file = (name: string) => join(userData, 'saves', name);
+
+    await newGame(page);
+    await button(page, 'Save').click();
+    await expect(slot.locator('.summary')).toHaveText('Empty');
+    await saving('save-empty');
+    await button(page, 'Save in Slot 1').click();
+    await expect(page.locator('#saved')).toHaveText('Saved in Slot 1.');
+    await saving('save-done');
+    await button(page, 'Save in Slot 1').click();
+    await saving('save-overwrite-question');
+    await button(page, 'Cancel').click();
+    await button(page, 'Back to port').click();
+    await button(page, 'Sleep one day').click();
+    await button(page, 'Save').click();
+    await button(page, 'Save in Slot 1').click();
+    await button(page, 'Replace').click();
+    await expect(page.locator('#saved')).toHaveText('Saved in Slot 1.');
+    await button(page, 'Back to port').click();
+
+    await button(page, 'Load').click();
+    await expect(slot.getByText('Earlier versions')).toBeVisible();
+    await saving('load-with-saves');
+    await slot.getByText('Earlier versions').click();
+    await saving('load-earlier-versions-open');
+    await button(page, 'Load Slot 1').click();
+    await saving('load-question');
+    await button(page, 'Cancel').click();
+    await button(page, 'Back to port').click();
+
+    await page.keyboard.press('F1');
+    await help('help-over-the-port');
+    await page.keyboard.press('Escape');
+    await button(page, 'Set sail').click();
+    await page.keyboard.press('F1');
+    await help('help-over-the-chart');
+    await page.keyboard.press('Escape');
+    await button(page, 'Back to port').click();
+
+    await page.evaluate(() => window.monsoonGame!.failSaves('the disk is full'));
+    await button(page, 'Sleep one day').click();
+    await button(page, 'Title').click();
+    await expect(button(page, 'Return to the game')).toBeVisible();
+    await wrong('save-problem-on-the-title');
+    await button(page, 'Return to the game').click();
+    // Thirty days bring the next autosave, which fails too.
+    for (let day = 0; day < world.config.autosaveEveryDays; day += 1) await button(page, 'Sleep one day').click();
+    await expect(page.locator('#save-problem')).toBeVisible();
+    await wrong('save-problem-in-port');
+    await button(page, 'Set sail').click();
+    await wrong('save-problem-on-the-chart');
+    await button(page, 'Back to port').click();
+    await page.evaluate(() => window.monsoonGame!.failSaves(null));
+    await button(page, 'Title').click();
+
+    truncateSync(file('slot-1.json'), 40);
+    await button(page, 'Load').click();
+    await button(page, 'Load Slot 1').click();
+    await page.getByText('Details').click();
+    await wrong('damaged-save-message');
+    await button(page, 'OK').click();
+    await button(page, 'Title').click();
+    await expect(button(page, 'Continue')).toBeEnabled();
+    // The newest save now is the autosave just made; with all its versions ruined, it is passed over.
+    for (const name of readdirSync(join(userData, 'saves'))) {
+      if (name.startsWith('autosave')) truncateSync(file(name), 40);
+    }
+    await button(page, 'Load').click();
+    await button(page, 'Back').click();
+    await button(page, 'Continue').click();
+    await page.getByText('Details').click();
+    await wrong('most-recent-save-passed-over');
+    await button(page, 'OK').click();
+  });
+
+  test('a short career: pepper from Calicut to Aden', async ({ open }) => {
+    let game = await open(QUERY);
+    let page = await sized(game);
+    const career = camera(() => page, 'A short career');
+    const silver = async () => (await stateOf(page)).silver;
+    await newGame(page);
+
+    await button(page, 'Market').click();
+    const pepper = page.locator('#good-pepper');
+    await pepper.getByRole('textbox').fill('12');
+    const before = await silver();
+    await pepper.getByRole('button', { name: /^Buy/ }).click();
+    const cost = before - (await silver());
+    await career('pepper-bought');
+    await button(page, 'Back to port').click();
+
+    // With seed 1, a new game starts shortly before the autumn turn of the wind. It is worth
+    // waiting the few days for it, to have the wind behind a ship for Aden.
+    await button(page, 'Wait for the wind').click();
+    await button(page, 'The autumn turn of the wind').click();
+    await button(page, 'Wait').click();
+    await expect(page.locator('#happened')).toBeVisible();
+    await career('waited-for-the-turn');
+    await button(page, 'Done').click();
+
+    // The wind takes weeks to swing right round, so the chart is looked at again every week,
+    // and the ship waits until the voyage it foresees is one the hold can be victualled for.
+    let days = Infinity;
+    for (let week = 0; days > 30; week += 1) {
+      expect(week, 'weeks waited for a fair wind').toBeLessThan(9);
+      if (week > 0) {
+        await button(page, 'Cancel').click();
+        await button(page, 'Back to port').click();
+        for (let day = 0; day < 7; day += 1) await button(page, 'Sleep one day').click();
+      }
+      await button(page, 'Set sail').click();
+      await propose(page, 'aden');
+      const said = (await page.locator('#proposal').textContent())!;
+      days = Number(/about (\d+) days? by the usual winds/.exec(said)![1]);
+      console.log(`career: ${dayNumber(await stateOf(page), world)} days from the start, the chart foresees ${days} days to Aden`);
+    }
+    await career('course-to-aden-proposed');
+    await button(page, 'Cancel').click();
+    await button(page, 'Back to port').click();
+    await button(page, 'Market').click();
+    // Food and water for the voyage and a few days over, ten days at a time.
+    const aboard = async () => Number(/, (\d+) days?$/.exec((await page.locator('#food').textContent())!)![1]);
+    // Ten days over what the chart foresees, for a wind that may not hold.
+    while ((await aboard()) < days + 10) await button(page, /^10 days more/).click();
+    const supplied = await aboard();
+    await career('supplies-taken');
+    await button(page, 'Back to port').click();
+
+    await sail(page, 'aden');
+    await career('arrived-at-aden');
+    const arrived = await stateOf(page);
+    expect(arrived.cargo['pepper']).toBe(12);
+    expect(arrived.owed).toBe(0);
+
+    await button(page, 'Market').click();
+    await pepper.getByRole('button', { name: /^All aboard/ }).click();
+    const unsold = await silver();
+    await pepper.getByRole('button', { name: /^Sell/ }).click();
+    const proceeds = (await silver()) - unsold;
+    expect(proceeds).toBeGreaterThan(cost);
+    await career('pepper-sold');
+    await button(page, 'Back to port').click();
+    console.log(
+      `career: 12 pepper for ${cost}, sold at Aden for ${proceeds}, ${proceeds - cost} to the good; `
+      + `estimate ${days} days, supplied for ${supplied}, arrived on day ${dayNumber(arrived, world)}`,
+    );
+
+    await button(page, 'Save').click();
+    await button(page, 'Save in Slot 1').click();
+    await expect(page.locator('#saved')).toHaveText('Saved in Slot 1.');
+    const saved = await stateOf(page);
+    await button(page, 'Back to port').click();
+    await button(page, 'Title').click();
+    await quit(game.app!, page);
+
+    game = await open(QUERY);
+    page = await sized(game);
+    await button(page, 'Load').click();
+    await button(page, 'Load Slot 1').click();
+    await expect(heading(page, 'Aden')).toBeVisible();
+    const loaded = await stateOf(page);
+    expect(loaded.place).toEqual({ kind: 'port', port: 'aden' });
+    expect(dayNumber(loaded, world)).toBe(dayNumber(saved, world));
+    expect(loaded.silver).toBe(saved.silver);
+    expect(loaded.cargo).toEqual(saved.cargo);
+    await career('loaded-again');
+  });
+
+  // Last, so that it sees what every test before it pictured.
+  test('every picture has its own number, counting up from 1 in each group', () => {
+    const numbers = readdirSync(FOLDER).filter((name) => name.endsWith('.png')).sort().map((name) => name.slice(0, 5));
+    expect(numbers.length).toBeGreaterThan(0);
+    const counted = new Map<string, number>();
+    expect(numbers).toEqual(numbers.map((each) => {
+      const group = each.slice(0, 2);
+      counted.set(group, (counted.get(group) ?? 0) + 1);
+      return `${group}-${String(counted.get(group)).padStart(2, '0')}`;
+    }));
+  });
+});
+
+async function quit(app: ElectronApplication, page: Page): Promise<void> {
+  const closed = app.waitForEvent('close');
+  await button(page, 'Quit').click();
+  await closed;
+}
+
+/**
+ * The panel at its fullest, from a port with wages owed: under way on a course the supplies
+ * will not last, a save that has failed with a long reason, four long pieces of news, and
+ * another course asked for.
+ */
+async function atSeaPanel(page: Page): Promise<void> {
+  const chart = camera(() => page, 'Chart and sailing');
+  // As Windows words a failed rename: long, and with no space to break at in much of it.
+  const saves = 'C:\\Users\\Chris Haas.VENDI\\AppData\\Roaming\\Monsoon\\saves\\';
+  const reason = `EPERM: operation not permitted, rename '${saves}autosave.json.tmp' -> '${saves}autosave.json'`;
+  await page.evaluate((why) => window.monsoonGame!.failSaves(why), reason);
+  await button(page, 'Continue').click();
+  // The autosave on arrival fails.
+  await sail(page, 'calicut');
+  await button(page, 'Set sail').click();
+  await propose(page, 'kilwa');
+  // In port there is the way back to port as well, under all of it.
+  await expect(page.locator('#where')).toHaveText('In port at Calicut');
+  await expect(page.locator('#save-problem')).toBeVisible();
+  // The whole reason is there to be read, cut short on the panel though it is.
+  await expect(page.locator('#save-problem')).toHaveAttribute('title', `The game could not be saved: ${reason}`);
+  await expect(page.locator('#owed')).toBeVisible();
+  await panelFits(page);
+  await button(page, 'Sail this course').click();
+  await expect(page.locator('#where')).toHaveText(/^At sea, bound for Kilwa/);
+  await button(page, 'Pause').click();
+  await expect(page.locator('#course-warning')).toBeVisible();
+  await expect(page.locator('#owed')).toBeVisible();
+  await expect(page.locator('#save-problem')).toBeVisible();
+  await panelFits(page);
+
+  await page.evaluate(() => window.monsoonChart!.tell(
+    [1, 2, 3, 4].map((day) => ({ day, event: { type: 'wagesUnpaid' as const, owed: 8000 + day }, days: 888 })),
+  ));
+  await panelFits(page);
+  await propose(page, 'mombasa');
+  await expect(page.locator('#proposal-destination')).toHaveText('To Mombasa');
+  await expect(page.locator('#supply-warning')).toBeVisible();
+  for (const gone of ['#where', '#course-warning']) await expect(page.locator(gone)).toBeHidden();
+  await expect(button(page, 'Drop the course')).toBeHidden();
+  await panelFits(page);
+  // The newest news is what stays.
+  await expect(page.locator('.chart-panel .events li').last()).toContainText('8004 silver');
+  await chart('proposal-under-way-wages-owed');
+
+  await button(page, 'Cancel').click();
+  for (const back of ['#where', '#course-warning']) await expect(page.locator(back)).toBeVisible();
+  await expect(button(page, 'Drop the course')).toBeVisible();
+  await panelFits(page);
+  // Out of port, then with the course dropped.
+  await button(page, '✓ Paused').click();
+  await expect.poll(async () => (await page.evaluate(() => window.monsoonChart!.state())).place.kind).toBe('sea');
+  await button(page, 'Pause').click();
+  await button(page, 'Drop the course').click();
+  await propose(page, 'mombasa');
+  await expect(page.locator('#where')).toHaveText('At sea, no course');
+  await panelFits(page);
+  await page.evaluate(() => window.monsoonGame!.failSaves(null));
+}
+
+/** Nothing in the panel is off the stage, squeezed or scrolled, and the mouse reaches every button. */
+async function panelFits(page: Page): Promise<void> {
+  const found = await page.evaluate(() => {
+    const stage = document.getElementById('stage')!;
+    const panel = document.querySelector('.chart-panel')!;
+    const foot = stage.getBoundingClientRect().bottom;
+    const outOfReach = [...panel.querySelectorAll('button')].filter((each) => {
+      if (each.offsetParent === null) return false;
+      const box = each.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return box.bottom > foot || hit !== each;
+    });
+    const over = (each: Element) => Math.max(0, each.scrollHeight - each.clientHeight);
+    return {
+      outOfReach: outOfReach.map((each) => each.textContent),
+      panel: over(panel),
+      wide: [panel, ...panel.querySelectorAll('*')]
+        .filter((each) => each.clientWidth > 0 && each.scrollWidth > each.clientWidth)
+        .map((each) => each.id || each.className),
+      // A failed save's reason is the one thing cut short on purpose, after two lines.
+      problemLines: [...panel.querySelectorAll('#save-problem:not(:empty)')]
+        .map((each) => Math.round(each.clientHeight / Number.parseFloat(getComputedStyle(each).lineHeight)))
+        .filter((lines) => lines > 2),
+      // A part that cuts off or scrolls what does not fit in it.
+      parts: [...panel.querySelectorAll('*')]
+        .filter((each) => each.id !== 'save-problem' && getComputedStyle(each).overflowY !== 'visible' && over(each) > 0)
+        .map((each) => each.id || each.className),
+      stage: over(stage) + stage.scrollTop,
+    };
+  });
+  expect(found).toEqual({ outOfReach: [], panel: 0, wide: [], problemLines: [], parts: [], stage: 0 });
+}
+
+/** One page of the pictures, under their headings, with no script and nothing from outside. */
+function writeIndex(): void {
+  const names = readdirSync(FOLDER).filter((name) => name.endsWith('.png')).sort();
+  const sections = GROUPS.flatMap((group, i) => {
+    const mine = names.filter((name) => Number(name.slice(0, 2)) === i + 1);
+    if (mine.length === 0) return [];
+    const figures = mine.map((name) => {
+      const caption = name.replace(/^\d+-\d+-|\.png$/g, '').replaceAll('-', ' ');
+      return `<figure><a href="gallery/${name}"><img src="gallery/${name}" alt="${caption}" loading="lazy"></a><figcaption>${caption}</figcaption></figure>`;
+    });
+    return [`<h2>${group}</h2>\n<div>\n${figures.join('\n')}\n</div>`];
+  });
+  writeFileSync('reports/screens/index.html', `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Monsoon screens</title>
+<style>
+  body { margin: 24px; font: 16px system-ui, sans-serif; background: #f4ead7; color: #1d1a15; }
+  div { display: flex; flex-wrap: wrap; gap: 16px; }
+  figure { margin: 0; width: 460px; }
+  img { width: 100%; height: auto; border: 1px solid #a8763e; }
+</style>
+<h1>Monsoon screens</h1>
+${sections.join('\n')}
+</html>
+`);
+}

@@ -1,0 +1,31 @@
+{
+  "endDate": { "year": 1519, "month": 12, "day": 31 },
+  "shortCareers": 50,
+  "fullCareers": 2000,
+  "shortReplayFirst": 4,
+  "fullReplayEvery": 20,
+  "maxDaysKeptInPort": 366,
+  "maxCommandsWithoutTime": 300,
+  "workerYoungGenerationMb": 2,
+  "trader": {
+    "supplyMarginFraction": 0.1,
+    "supplyExtraDays": 5,
+    "reserveDays": 0,
+    "repairBelowHull": 0.6,
+    "unitsPerGood": 30,
+    "minMarginFraction": 0.2,
+    "unknownPortValue": 100,
+    "upgradeSilverMultiple": 1.5,
+    "waitSleepDays": 10,
+    "silverPerHeadHired": 30
+  },
+  "seasonTrader": { "slowestAccepted": 2.4, "shortVoyageDays": 15, "closingMarginFraction": 0.2 },
+  "waiter": {
+    "daysAfterTurn": 25,
+    "partners": {
+      "kilwa": "calicut", "mombasa": "calicut", "mogadishu": "calicut", "aden": "calicut", "muscat": "calicut",
+      "hormuz": "calicut", "cambay": "aden", "goa": "aden", "calicut": "aden", "colombo": "aden"
+    }
+  },
+  "random": { "maxAdvanceDays": 40, "seaPointChance": 0.25, "otherCommandsPerWait": 4 }
+}

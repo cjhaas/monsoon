@@ -1,0 +1,221 @@
+import type { Page } from '@playwright/test';
+import { MAP_WIDTH } from '../../src/chart/view';
+import { HELP } from '../../src/ui/help';
+import { testWorld } from '../rules/helpers';
+import { expect, test, type Game } from './fixtures';
+
+const world = testWorld();
+const QUERY = 'debug=1&seed=1';
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const help = (page: Page) => page.getByRole('dialog', { name: 'Controls' });
+const view = (page: Page) => page.evaluate(() => window.monsoonChart!.view());
+const clock = (page: Page) => page.evaluate(() => window.monsoonChart!.clock());
+
+async function sized({ page }: Game): Promise<Page> {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+
+async function onChart(page: Page): Promise<void> {
+  await page.waitForFunction(() => window.monsoonChart?.drawn() != null && !window.monsoonChart.settling());
+}
+
+/** A point on the window in the open sea south-west of India. */
+async function atSea(page: Page): Promise<{ x: number; y: number }> {
+  const at = await page.evaluate(() => window.monsoonChart!.project({ longitude: 70, latitude: 6 }));
+  const box = (await page.locator('.chart-map').boundingBox())!;
+  return { x: box.x + (at.x * box.width) / MAP_WIDTH, y: box.y + (at.y * box.width) / MAP_WIDTH };
+}
+
+/** Presses every key a control names and sees what it does. One for each line of the help. */
+const CHECKS: Record<string, (game: Game) => Promise<void>> = {
+  async propose({ page }) {
+    const { x, y } = await atSea(page);
+    await page.mouse.click(x, y);
+    await expect(page.locator('#proposal-destination')).toBeVisible();
+  },
+  async sail({ page }) {
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => window.monsoonChart!.state().course !== null)).toBe(true);
+  },
+  async pause({ page }) {
+    await page.keyboard.press(' ');
+    expect((await clock(page)).paused).toBe(true);
+    await page.keyboard.press(' ');
+    expect((await clock(page)).paused).toBe(false);
+    await page.keyboard.press(' ');
+  },
+  async speeds({ page }) {
+    for (const [i, speed] of [...world.config.speedSettings.entries()].reverse()) {
+      await page.keyboard.press(String(i + 1));
+      expect((await clock(page)).speed).toBe(speed);
+    }
+  },
+  async follow({ page }) {
+    for (const [key, on] of [['f', true], ['F', false]] as const) {
+      await page.keyboard.press(key);
+      expect((await clock(page)).following).toBe(on);
+    }
+  },
+  async zoom({ page }) {
+    const from = (await view(page)).ppd;
+    await page.keyboard.press('+');
+    expect((await view(page)).ppd).toBeGreaterThan(from);
+    // The minus sign itself, which Playwright has no key for.
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '−' })));
+    expect((await view(page)).ppd).toBeCloseTo(from);
+    await page.keyboard.press('=');
+    await page.keyboard.press('-');
+    expect((await view(page)).ppd).toBeCloseTo(from);
+  },
+  async arrows({ page }) {
+    // Looked at closely, so that there is somewhere to move to.
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('+');
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+      const before = await view(page);
+      await page.keyboard.press(key);
+      expect(await view(page), key).not.toEqual(before);
+    }
+  },
+  async drag({ page }) {
+    const before = await view(page);
+    const box = (await page.locator('.chart-map').boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 200, y + 100, { steps: 5 });
+    await page.mouse.up();
+    expect(await view(page)).not.toEqual(before);
+  },
+  async wheel({ page }) {
+    const box = (await page.locator('.chart-map').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const before = (await view(page)).ppd;
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => (await view(page)).ppd).toBeLessThan(before);
+  },
+  async whole({ page }) {
+    await page.keyboard.press('+');
+    const closer = (await view(page)).ppd;
+    await page.keyboard.press('Home');
+    expect((await view(page)).ppd).toBeLessThan(closer);
+  },
+  async leave({ page }) {
+    for (const name of ['Market', 'Tavern', 'Shipyard', 'Wait for the wind', 'Wind calendar', 'Ledger', 'Save', 'Load']) {
+      await button(page, name).click();
+      await page.keyboard.press('Escape');
+      await expect(button(page, 'Market')).toBeVisible();
+    }
+  },
+  async focus({ page }) {
+    await button(page, 'Market').focus();
+    await page.keyboard.press('Tab');
+    await expect(button(page, 'Tavern')).toBeFocused();
+  },
+  async press({ page }) {
+    for (const key of ['Enter', ' ']) {
+      await button(page, 'Tavern').focus();
+      await page.keyboard.press(key);
+      await expect(page.getByRole('heading', { name: /tavern/ })).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  },
+  async help({ page }) {
+    await page.keyboard.press('F1');
+    await expect(help(page)).toBeVisible();
+    await page.keyboard.press('F1');
+    await expect(help(page)).toHaveCount(1);
+    await button(page, 'Close').click();
+    await expect(help(page)).toHaveCount(0);
+  },
+  async close({ page }) {
+    await page.keyboard.press('F1');
+    await page.keyboard.press('Escape');
+    await expect(help(page)).toHaveCount(0);
+    await button(page, 'Title').click();
+    await button(page, 'New game').click();
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'New game')).toBeVisible();
+  },
+  async fullScreen({ app }) {
+    const full = () => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen());
+    for (const to of [true, false]) {
+      // Sent through Electron: a key pressed by Playwright does not reach the main process.
+      await app!.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' }));
+      await expect.poll(full).toBe(to);
+    }
+  },
+};
+
+test('every control the help lists does what it says', async ({ open }) => {
+  const game = await open(QUERY);
+  const page = await sized(game);
+  const listed = HELP.flatMap((group) => group.entries).filter((entry) => game.app !== null || !entry.appOnly);
+  expect(listed.filter((entry) => !(entry.id in CHECKS))).toEqual([]);
+
+  await button(page, 'New game').click();
+  await button(page, 'Begin').click();
+  const inPort = ['In port', 'Anywhere'];
+  await button(page, 'Set sail').click();
+  await onChart(page);
+  for (const { id } of HELP[0]!.entries) {
+    await CHECKS[id]!(game);
+    await onChart(page);
+  }
+  // Back to a ship in port for the rest.
+  await page.goto(game.app ? `app://monsoon/index.html?screen=port&${QUERY}` : `/?screen=port&${QUERY}`);
+  for (const group of HELP.filter((each) => inPort.includes(each.group))) {
+    for (const { id } of group.entries.filter((entry) => listed.includes(entry))) await CHECKS[id]!(game);
+  }
+});
+
+test('the help opens from its buttons, and lists full screen only in the app', async ({ open }) => {
+  const game = await open(QUERY);
+  const page = await sized(game);
+  const check = async () => {
+    await button(page, 'Help (F1)').click();
+    await expect(help(page)).toBeVisible();
+    await expect(page.locator('#help-fullScreen')).toHaveCount(game.app ? 1 : 0);
+    await page.keyboard.press('Escape');
+    await expect(help(page)).toHaveCount(0);
+    await expect(button(page, 'Help (F1)')).toBeFocused();
+  };
+  await check();
+  await button(page, 'New game').click();
+  await button(page, 'Begin').click();
+  await check();
+  await button(page, 'Set sail').click();
+  await check();
+});
+
+test('over the chart the help stops the days, and gives them back', async ({ open }) => {
+  const page = await sized(await open(`screen=chart&${QUERY}`));
+  await onChart(page);
+  const { x, y } = await atSea(page);
+  await page.mouse.click(x, y);
+  await button(page, 'Sail this course').click();
+  await page.keyboard.press('4');
+  const step = () => page.evaluate(() => window.monsoonChart!.state().step);
+  await expect.poll(step).toBeGreaterThan(0);
+  for (const cover of [null, 'Wind calendar']) {
+    if (cover !== null) await button(page, cover).click();
+    await page.keyboard.press('F1');
+    await expect(help(page)).toBeVisible();
+    expect((await clock(page)).paused).toBe(true);
+    const stopped = await step();
+    // Keys meant for the chart do nothing behind the help.
+    await page.keyboard.press('1');
+    await page.waitForTimeout(1200);
+    expect(await step()).toBe(stopped);
+    await page.keyboard.press('Escape');
+    if (cover !== null) {
+      await expect(page.locator('.calendar-view')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+    expect(await clock(page)).toMatchObject({ paused: false, speed: 8 });
+    await expect.poll(step).toBeGreaterThan(stopped);
+  }
+});

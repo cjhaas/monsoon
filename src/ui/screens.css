@@ -1,0 +1,436 @@
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--colour-ink);
+}
+
+/* The design size. fitStage() scales it to the window. */
+#stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--stage-width);
+  height: var(--stage-height);
+  transform-origin: 0 0;
+  /* Not `hidden`, which focusing a control beyond the edge would still scroll. */
+  overflow: clip;
+  background: var(--colour-background);
+  color: var(--colour-ink);
+  font: 400 var(--type-body) / 1.4 var(--font-body);
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-medium);
+  height: 100%;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+h1 { font-size: var(--type-title); line-height: 1.1; }
+h2 { font-size: var(--type-heading); }
+p { margin: 0; }
+.subtitle { font-size: var(--type-large); color: var(--colour-secondary); }
+.reason { font-size: var(--type-small); color: var(--colour-secondary); }
+.warning { color: var(--colour-warning); }
+
+button {
+  min-width: var(--button-width);
+  padding: var(--space-small) var(--space-medium);
+  border: var(--line) solid var(--colour-lapis);
+  border-radius: var(--corner);
+  background: var(--colour-lapis);
+  color: var(--colour-panel);
+  font: 600 var(--type-large) var(--font-body);
+  cursor: pointer;
+}
+
+button.quiet {
+  background: var(--colour-panel);
+  color: var(--colour-lapis);
+}
+
+button:disabled,
+button.quiet:disabled {
+  border-color: var(--colour-secondary);
+  background: var(--colour-disabled);
+  color: var(--colour-secondary);
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible + span {
+  outline: var(--focus-line) solid var(--colour-vermilion);
+  outline-offset: var(--focus-line);
+}
+
+.row { display: flex; gap: var(--space-medium); }
+
+fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-small) var(--space-medium);
+  width: var(--list-width);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: var(--space-medium);
+  text-align: center;
+  width: 100%;
+}
+
+/* A radio button drawn as a plate; the input itself stays, for the keyboard. */
+.choice { position: relative; }
+.choice input { position: absolute; opacity: 0; }
+.choice span {
+  display: block;
+  padding: var(--space-small);
+  border: var(--line) solid var(--colour-lapis);
+  border-radius: var(--corner);
+  background: var(--colour-panel);
+  text-align: center;
+  cursor: pointer;
+}
+.choice input:checked + span {
+  background: var(--colour-lapis);
+  color: var(--colour-panel);
+}
+
+/* Saving and loading */
+.covered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-small);
+}
+.slot .question { flex-basis: 100%; margin: 0; }
+.slot .row { flex-wrap: wrap; justify-content: flex-start; align-items: center; }
+.dialog { max-width: 1000px; margin: auto; }
+.chart-panel .row button { white-space: nowrap; }
+
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+  width: 1100px;
+  max-height: 800px;
+  overflow: auto;
+  padding: 6px;
+}
+.slots > * { flex-shrink: 0; }
+.earlier ul { list-style: none; margin: var(--space-small) 0 0; padding: 0; }
+.earlier li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-medium); margin-bottom: var(--space-small); }
+summary { cursor: pointer; }
+
+.help { margin: auto; }
+.help h2 { margin: 0; }
+.help-groups { display: flex; gap: var(--space-large); align-items: flex-start; }
+.help-groups section { width: 380px; }
+/* The chart has twice the controls of the others: two columns keep the box off the edges. */
+.help-groups section:first-child { width: 720px; }
+.help-groups section:first-child dl { columns: 2; }
+.help dt { break-after: avoid; }
+.help dd { break-inside: avoid; }
+.help dt { font-weight: 600; margin-top: var(--space-small); }
+.help dd { margin: 0; }
+
+.chart-screen {
+  display: flex;
+  height: 100%;
+}
+
+.chart-map {
+  position: relative;
+  width: var(--chart-width);
+  height: var(--stage-height);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.chart-map:active { cursor: grabbing; }
+
+.chart-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  /* Close set: at its fullest the panel holds a proposal, a debt and a failed save. */
+  gap: 7px;
+  width: var(--panel-width);
+  height: 100%;
+  padding: 8px var(--space-medium);
+  box-sizing: border-box;
+  font-size: var(--type-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-panel button {
+  min-width: 0;
+  padding: 8px var(--space-small);
+  font-size: var(--type-body);
+}
+
+.chart-panel .row { gap: var(--space-small); }
+.chart-panel .row > * { flex: 1; }
+.chart-panel [hidden] { display: none; }
+/* A line with nothing to say takes no room. */
+.chart-panel > p:empty, .chart-panel .events:empty, .chart-panel #proposal:empty { display: none; }
+/*
+ * A failed save's reason can be long, with Windows paths in it: broken anywhere, and cut after
+ * two lines, with the whole of it in the title.
+ */
+.chart-panel #save-problem:not(:empty) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  flex: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.chart-panel button[aria-pressed='true'] {
+  background: var(--colour-lapis);
+  color: var(--colour-panel);
+}
+
+.panel-date {
+  font-family: var(--font-heading);
+  font-size: var(--type-large);
+  font-weight: 600;
+}
+
+.wind-arrow {
+  display: inline-block;
+  margin-right: var(--space-small);
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 var(--space-medium);
+  margin: 0;
+}
+.facts dt { color: var(--colour-secondary); }
+.facts dd { margin: 0; text-align: right; }
+
+/* Never squeezed: the screen drops the oldest lines when the panel is full. */
+.chart-panel .events { flex: none; }
+
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-small);
+}
+.loss { color: var(--colour-loss); }
+
+/* Back to port stays at the foot. */
+.chart-panel > button:last-child { margin-top: auto; }
+
+h3 { margin: 0; font: 600 var(--type-body) var(--font-heading); }
+
+button.small {
+  min-width: 0;
+  padding: 4px var(--space-small);
+  font-size: var(--type-small);
+}
+
+/* --- The port --- */
+
+.port-top {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  width: var(--port-width);
+  font-size: var(--type-large);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.port-top .row { flex: none; margin-left: auto; gap: var(--space-small); }
+/*
+ * The six buttons leave no room for a debt on the line, so it goes under the silver. Room for
+ * it is kept with or without one, so that nothing moves when a debt comes or goes.
+ */
+.port-money { min-height: calc(1.4 * (var(--type-large) + var(--type-small))); }
+.port-money p { margin: 0; }
+.port-money #owed { font-size: var(--type-small); }
+
+.port-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-large);
+  width: var(--port-width);
+}
+
+.port-left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+  width: var(--picture-width);
+}
+
+/* Ruled like the chart: gold, with a vermilion line inside it. */
+.port-frame {
+  margin: 0;
+  padding: 6px;
+  border: var(--line) solid var(--colour-gold);
+  outline: var(--line) solid var(--colour-vermilion);
+  outline-offset: -5px;
+}
+.port-picture { display: block; width: 100%; height: auto; }
+
+.port-right {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-small);
+}
+.port-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+}
+.port-menu button { min-height: 80px; }
+
+.port-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-small) var(--space-large);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.port-summary dt { color: var(--colour-secondary); font-size: var(--type-small); }
+.port-summary dd { margin: 0; }
+
+/* --- The market --- */
+
+[data-screen='market'] .screen { justify-content: flex-start; gap: var(--space-small); padding-top: var(--space-medium); box-sizing: border-box; }
+[data-screen='market'] h2 { font-size: var(--type-large); }
+
+.market-top { display: flex; align-items: center; gap: var(--space-large); font-variant-numeric: tabular-nums; }
+.hold-bar {
+  display: flex;
+  width: 360px;
+  height: 24px;
+  border: var(--line) solid var(--colour-ink);
+  background: var(--colour-panel);
+}
+.hold-cargo { background: var(--colour-hull); }
+.hold-food { background: var(--colour-gold); }
+.hold-water { background: var(--colour-shallow-sea); }
+
+.goods {
+  border-collapse: collapse;
+  background: var(--colour-panel);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}
+.goods th, .goods td { padding: 2px var(--space-small); border-bottom: 1px solid var(--colour-land-edge); text-align: left; }
+.goods .number { text-align: right; }
+.goods tbody tr { height: 66px; }
+.since { min-width: 210px; }
+.since[data-way='dearer'] { color: var(--colour-loss); }
+.since[data-way='cheaper'] { color: var(--colour-profit); }
+
+.amount { display: flex; gap: 4px; }
+.quantity {
+  width: 72px;
+  border: var(--line) solid var(--colour-lapis);
+  border-radius: var(--corner);
+  color: var(--colour-ink);
+  background: var(--colour-panel);
+  font: 400 var(--type-small) var(--font-body);
+  text-align: right;
+}
+
+.offer { display: flex; align-items: center; gap: var(--space-small); }
+.goods .offer { width: 350px; }
+.goods .offer button { flex: none; width: 170px; white-space: nowrap; }
+.why { font-size: var(--type-small); line-height: 1.15; color: var(--colour-secondary); }
+
+.supplies { display: flex; align-items: center; gap: var(--space-medium); font-variant-numeric: tabular-nums; }
+/* The button on one line, and why it cannot be used on two at most beside it. */
+.supplies .offer { max-width: 560px; }
+.supplies .offer button { flex: none; white-space: nowrap; }
+
+/* --- The rest of the port --- */
+
+.port-below { display: flex; flex-direction: column; gap: var(--space-small); }
+.port-lately .events { max-height: 310px; overflow: auto; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-small);
+  padding: var(--space-small) var(--space-medium);
+  background: var(--colour-panel);
+  border: var(--line) solid var(--colour-land-edge);
+  font-variant-numeric: tabular-nums;
+}
+[data-screen='tavern'] .card { width: var(--port-width); max-width: 1200px; box-sizing: border-box; }
+[data-screen='tavern'] .screen, [data-screen='shipyard'] .screen { gap: var(--space-small); }
+
+.repair { display: flex; align-items: center; gap: var(--space-medium); font-variant-numeric: tabular-nums; }
+.repair .why { max-width: 360px; }
+.ships { display: flex; align-items: flex-start; gap: var(--space-medium); }
+.ship { width: 420px; }
+.ship dd { text-align: right; margin: 0; }
+.ship dt { color: var(--colour-secondary); }
+
+.wait { display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }
+.wait .card { width: 1100px; gap: 4px; }
+#far-off { display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }
+#far-off h3 { margin: 0; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-small);
+  background: var(--colour-background);
+}
+.calendar-view { display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }
+.calendar text { font-size: var(--type-small); fill: var(--colour-ink); font-variant-numeric: tabular-nums; }
+.calendar .strong { font-weight: 600; }
+.calendar .here text { fill: var(--colour-lapis); }
+.calendar .rule { stroke: var(--colour-land-edge); stroke-width: 1; }
+.calendar .arrow { stroke: var(--colour-lapis); }
+.calendar .arrow-head, .calendar .calm { fill: var(--colour-lapis); }
+.calendar .hatch { stroke: var(--colour-secondary); stroke-width: 3; }
+.calendar .turn { opacity: 0.35; }
+.calendar .closed { fill: var(--colour-vermilion); }
+.calendar .maybe { stroke: var(--colour-secondary); stroke-width: 1; }
+.calendar .today { stroke: var(--colour-ink); stroke-width: 4; }
+.legend { display: flex; align-items: center; gap: var(--space-medium); }
+.key { display: inline-flex; align-items: center; gap: 4px; }
+
+.ledger-scroll { max-width: 1880px; max-height: 820px; overflow: auto; }
+.goods.ledger tbody tr { height: auto; }
+.goods.ledger th, .goods.ledger td { padding: 2px 8px; vertical-align: top; }
+.goods.ledger .number { text-align: right; }
+.goods.ledger .mark { min-height: 1.3em; font-weight: 600; }

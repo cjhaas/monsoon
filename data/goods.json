@@ -1,0 +1,11 @@
+[
+  { "id": "pepper", "name": "Pepper", "holdSpace": 2 },
+  { "id": "cinnamon", "name": "Cinnamon", "holdSpace": 2 },
+  { "id": "gold", "name": "Gold", "holdSpace": 1 },
+  { "id": "ivory", "name": "Ivory", "holdSpace": 3 },
+  { "id": "horses", "name": "Horses", "holdSpace": 8 },
+  { "id": "cotton-cloth", "name": "Cotton cloth", "holdSpace": 2 },
+  { "id": "pearls", "name": "Pearls", "holdSpace": 1 },
+  { "id": "frankincense", "name": "Frankincense", "holdSpace": 2 },
+  { "id": "rice", "name": "Rice", "holdSpace": 3 }
+]

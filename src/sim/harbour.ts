@@ -1,0 +1,213 @@
+// What can be done in port: the wind changes to wait for and their forecast, repairs,
+// changing ships and the tavern rumour. Nothing here changes the state.
+
+import { fromDayNumber } from './calendar.ts';
+import { hashState } from './hash.ts';
+import { nextFraction, nextInt, seedRandom, type RandomState } from './random.ts';
+import { buyPrice, sellIncome, sellPrice } from './trade.ts';
+import { dayNumber, type GameState } from './state.ts';
+import { holdUsed, shipType } from './upkeep.ts';
+import { closedSeason, turnDays, usualDay } from './wind.ts';
+import type { World } from './world.ts';
+
+/** A generator of its own for the given facts, so the game's is not touched. */
+function randomFor(...facts: (string | number)[]): RandomState {
+  return seedRandom(Number.parseInt(hashState(facts).slice(0, 8), 16));
+}
+
+// Drops the binary-fraction error of a product before it is rounded down.
+const exact = (value: number) => Math.round(value * 1e9) / 1e9;
+
+// --- Wind changes ---
+
+export interface WindChange {
+  id: string;
+  name: string;
+  /** The day it truly happens. The screens must not show this: see `windForecast`. */
+  day: number;
+}
+
+interface Occurrence extends WindChange {
+  year: number;
+  /** The day it would fall on with no yearly shift. */
+  usual: number;
+}
+
+function changesIn(world: World, seed: number, year: number): Occurrence[] {
+  const { turns, closedZones } = world.wind;
+  const { springTurnName, autumnTurnName } = world.harbour;
+  const days = turnDays(world, seed, year);
+  const changes = [
+    { id: 'spring-turn', name: springTurnName, day: days.spring, usual: usualDay(world, year, turns.spring) },
+    { id: 'autumn-turn', name: autumnTurnName, day: days.autumn, usual: usualDay(world, year, turns.autumn) },
+  ];
+  for (const zone of closedZones) {
+    const season = closedSeason(world, seed, zone.id, year);
+    const coast = `The ${zone.name.charAt(0).toLowerCase()}${zone.name.slice(1)}`;
+    changes.push(
+      { id: `closes:${zone.id}`, name: `${coast} closes`, day: season.closes, usual: usualDay(world, year, zone.closes) },
+      { id: `opens:${zone.id}`, name: `${coast} opens`, day: season.opens, usual: usualDay(world, year, zone.opens) },
+    );
+  }
+  return changes.map((change) => ({ ...change, year }));
+}
+
+/** The next time each change happens after today, soonest first. */
+function occurrences(world: World, state: GameState): Occurrence[] {
+  const today = dayNumber(state, world);
+  const { year } = fromDayNumber(today, world.config.startDate);
+  const next = new Map<string, Occurrence>();
+  for (const offset of [0, 1]) {
+    for (const change of changesIn(world, state.seed, year + offset)) {
+      if (change.day > today && !next.has(change.id)) next.set(change.id, change);
+    }
+  }
+  return [...next.values()].sort((a, b) => a.day - b.day);
+}
+
+export function comingChanges(world: World, state: GameState): WindChange[] {
+  return occurrences(world, state).map(({ id, name, day }) => ({ id, name, day }));
+}
+
+/**
+ * The last turn of the wind to have come, today's included: its wind is the one now
+ * blowing. It goes by the true turn days, which once past are no secret.
+ */
+export function lastTurn(world: World, state: GameState): string {
+  const today = dayNumber(state, world);
+  const { year } = fromDayNumber(today, world.config.startDate);
+  const passed = [year - 1, year]
+    .flatMap((each) => changesIn(world, state.seed, each))
+    .filter((change) => change.id.endsWith('-turn') && change.day <= today)
+    .sort((a, b) => b.day - a.day);
+  return passed[0]!.id;
+}
+
+// The screens and the tests ask every day, and hashing is slow, so each draw is kept.
+const placeCache = new WeakMap<World, Map<string, number>>();
+
+/** Where in its forecast span a change sits this year, from 0 up to 1. */
+function placeInSpan(world: World, seed: number, id: string, year: number): number {
+  let cache = placeCache.get(world);
+  if (cache === undefined) placeCache.set(world, (cache = new Map()));
+  const key = `${seed} ${year} ${id}`;
+  let place = cache.get(key);
+  if (place === undefined) cache.set(key, (place = nextFraction(randomFor('forecast', seed, id, year))));
+  return place;
+}
+
+export interface ForecastEntry {
+  id: string;
+  name: string;
+  earliest: number;
+  latest: number;
+}
+
+/**
+ * For each coming change, a span of days that holds the true day. It narrows as the
+ * day nears, and where the true day sits in it is different each year.
+ */
+export function windForecast(world: World, state: GameState): ForecastEntry[] {
+  const today = dayNumber(state, world);
+  const { maxShiftDays } = world.wind;
+  const { forecastMaxWidthDays, forecastWidthPerDayAhead } = world.harbour;
+  return occurrences(world, state)
+    .map(({ id, name, day, usual, year }) => {
+      const width = Math.min(forecastMaxWidthDays, Math.floor(exact((day - today) * forecastWidthPerDayAhead)));
+      const before = Math.round(width * placeInSpan(world, state.seed, id, year));
+      return {
+        id,
+        name,
+        earliest: Math.max(today + 1, usual - maxShiftDays, day - before),
+        latest: Math.min(usual + maxShiftDays, day + (width - before)),
+      };
+    })
+    .sort((a, b) => a.earliest - b.earliest || a.latest - b.latest);
+}
+
+// --- Commands in port ---
+
+// Time spent in port would carry off a ship with a course set, so it must be cleared first.
+function stayRefusal(state: GameState, what: string): string | null {
+  if (state.place.kind !== 'port') return `The ship is at sea: ${what} only in port.`;
+  if (state.course !== null) return 'A course is set: clear it before staying in port.';
+  return null;
+}
+
+export function sleepRefusal(state: GameState): string | null {
+  return stayRefusal(state, 'a day can be slept away');
+}
+
+export function waitRefusal(world: World, state: GameState, change: string): string | null {
+  const reason = stayRefusal(state, 'you can wait for the wind');
+  if (reason !== null) return reason;
+  if (!comingChanges(world, state).some((entry) => entry.id === change)) {
+    return `There is no wind change called "${change}".`;
+  }
+  return null;
+}
+
+export function repairQuote(world: World, _state: GameState, points: number) {
+  const { repairSilverPerHullPoint, repairHullPointsPerDay } = world.harbour;
+  return { silver: points * repairSilverPerHullPoint, days: Math.ceil(points / repairHullPointsPerDay) };
+}
+
+export function repairRefusal(world: World, state: GameState, points: number): string | null {
+  const reason = stayRefusal(state, 'the hull can be repaired');
+  if (reason !== null) return reason;
+  const missing = shipType(world, state.ship).sturdiness - state.ship.hull;
+  if (missing === 0) return 'The hull needs no repair.';
+  if (points > missing) return `Only ${missing} points of hull need repair.`;
+  if (repairQuote(world, state, points).silver > state.silver) return 'There is not enough silver for the repair.';
+  return null;
+}
+
+/** `net` is the change to the captain's silver: the trade-in less the price. */
+export function shipQuote(world: World, state: GameState, type: string) {
+  const { price } = shipType(world, { type });
+  const old = shipType(world, state.ship);
+  const tradeIn = Math.floor(exact((old.price * world.harbour.tradeInFraction * state.ship.hull) / old.sturdiness));
+  return { price, tradeIn, net: tradeIn - price };
+}
+
+export function buyShipRefusal(world: World, state: GameState, type: string): string | null {
+  if (state.place.kind !== 'port') return 'The ship is at sea: ships can be bought only in port.';
+  const ship = world.ships.find((entry) => entry.id === type);
+  if (ship === undefined) return `There is no ship called "${type}".`;
+  if (!ship.soldAt.includes(state.place.port)) return `No ${ship.name} is for sale here.`;
+  if (ship.id === state.ship.type) return 'You already own one.';
+  if (state.ship.crew > ship.crewMaximum) return `Dismiss crew first: she holds no more than ${ship.crewMaximum}.`;
+  if (holdUsed(world, state) > ship.holdSpace) return 'The cargo and supplies will not fit in her hold.';
+  if (state.silver + shipQuote(world, state, type).net < 0) return 'There is not enough silver to buy her.';
+  return null;
+}
+
+// --- The tavern ---
+
+export interface Rumour {
+  port: string;
+  good: string;
+  /** What the good fetches there now. */
+  sell: number;
+}
+
+/** Talk of one other port: what bought here would do best there. */
+export function tavernRumour(world: World, state: GameState): Rumour | null {
+  if (state.place.kind !== 'port') return null;
+  const here = state.place.port;
+  const period = Math.floor(dayNumber(state, world) / world.harbour.rumourDays);
+  const others = world.ports.filter((port) => port.id !== here);
+  const there = others[nextInt(randomFor('rumour', state.seed, here, period), 0, others.length - 1)];
+  if (there === undefined) return null;
+  let best: Rumour | null = null;
+  let bestRatio = 1;
+  for (const good of world.goods) {
+    const sell = sellPrice(world, state, there.id, good.id);
+    const ratio = sell / buyPrice(world, state, here, good.id);
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
+      best = { port: there.id, good: good.id, sell: sellIncome(world, state, there.id, good.id, 1) };
+    }
+  }
+  return best;
+}

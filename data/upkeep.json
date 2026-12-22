@@ -1,0 +1,16 @@
+{
+  "foodPerCrewPerDay": 1,
+  "waterPerCrewPerDay": 1,
+  "foodRationsPerHoldUnit": 40,
+  "waterRationsPerHoldUnit": 25,
+  "deathsPerDayWithoutFood": 1,
+  "deathsPerDayWithoutWater": 2,
+  "minimumCrew": 2,
+  "portUpkeepPerCrewPerDay": 1,
+  "wagePerCrewPerDay": 1,
+  "crewLeavingPerDayWhenOwed": 1,
+  "hireCostPerCrew": 40,
+  "foodPricePer100": 50,
+  "waterPricePer100": 10,
+  "supplyDaysOffered": [1, 5, 10]
+}

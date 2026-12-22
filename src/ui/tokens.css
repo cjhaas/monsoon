@@ -1,0 +1,54 @@
+/*
+ * Look 1: every colour, font and size the screens use.
+ * The pairs of text and background colour are listed in contrast.ts, and a test holds each
+ * to 4.5 to 1. Add a pair there when a screen puts a colour on another for the first time.
+ */
+:root {
+  --colour-background: #F4EAD5;
+  --colour-panel: #FBF5E6;
+  --colour-ink: #1E1A17;
+  --colour-secondary: #5A4A3A;
+  --colour-lapis: #1F3F8F;
+  --colour-profit: #1F6B4A;
+  --colour-loss: #A3281A;
+  --colour-warning: #7A5200;
+  --colour-deep-sea: #23407F;
+  --colour-shallow-sea: #3A62A0;
+  --colour-wave-marks: #688CC8;
+  --colour-land: #EAD9B0;
+  --colour-land-edge: #AA783E;
+  --colour-vermilion: #C8321E;
+  --colour-gold: #C9982E;
+  --colour-palm: #2F7D5B;
+  --colour-palm-dark: #1E5A40;
+  --colour-paper: #F2E6CC;
+  --colour-hull: #7A5230;
+  --colour-white: #FAF7EE;
+  --colour-disabled: #E8DCC0;
+
+  --font-heading: 'EB Garamond', serif;
+  --font-body: 'Inter', sans-serif;
+
+  --type-title: 144px;
+  --type-heading: 64px;
+  --type-large: 32px;
+  --type-body: 24px;
+  /* Nothing on the stage is smaller. */
+  --type-small: 22px;
+
+  --space-small: 12px;
+  --space-medium: 24px;
+  --space-large: 48px;
+
+  --stage-width: 1920px;
+  --stage-height: 1080px;
+  --chart-width: 1424px;
+  --panel-width: 496px;
+  --button-width: 360px;
+  --list-width: 960px;
+  --port-width: 1824px;
+  --picture-width: 1200px;
+  --line: 2px;
+  --focus-line: 4px;
+  --corner: 6px;
+}

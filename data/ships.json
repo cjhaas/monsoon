@@ -1,0 +1,41 @@
+[
+  {
+    "id": "sanbuq",
+    "name": "Sanbuq",
+    "holdSpace": 60,
+    "baseSpeed": 190,
+    "windwardAbility": 0.25,
+    "crewNeeded": 12,
+    "crewMaximum": 20,
+    "sturdiness": 100,
+    "price": 4000,
+    "hull": "sewn",
+    "soldAt": ["aden", "muscat", "hormuz"]
+  },
+  {
+    "id": "mtepe",
+    "name": "Mtepe",
+    "holdSpace": 30,
+    "baseSpeed": 155,
+    "windwardAbility": 0.2,
+    "crewNeeded": 6,
+    "crewMaximum": 12,
+    "sturdiness": 60,
+    "price": 1600,
+    "hull": "sewn",
+    "soldAt": ["kilwa", "mombasa", "mogadishu"]
+  },
+  {
+    "id": "gujarati-merchantman",
+    "name": "Large Gujarati merchantman",
+    "holdSpace": 200,
+    "baseSpeed": 170,
+    "windwardAbility": 0.15,
+    "crewNeeded": 24,
+    "crewMaximum": 40,
+    "sturdiness": 160,
+    "price": 18000,
+    "hull": "nailed",
+    "soldAt": ["cambay"]
+  }
+]

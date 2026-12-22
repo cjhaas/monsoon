@@ -1,0 +1,260 @@
+// Courses, ship speed, movement along a route, and what a day at sea does to the hull.
+
+import type { SimEvent } from './events.ts';
+import { tileAt, tileCentre, type Position } from './grid.ts';
+import { findRoute, insidePolygon, legLengths, pointAlong, portRoute, type Route } from './routes.ts';
+import { canReach } from './reach.ts';
+import type { SailingData } from './sailing-schema.ts';
+import type { Ship } from './schemas.ts';
+import { shipType } from './upkeep.ts';
+import type { GameState, Place, ShipState } from './state.ts';
+import { isClosed, windAt, type Wind } from './wind.ts';
+import type { World } from './world.ts';
+
+const RADIANS = Math.PI / 180;
+
+/** Days since the start, including the part of today already gone. */
+export function timeInDays(world: World, state: GameState): number {
+  return state.step / world.config.stepsPerDay;
+}
+
+export function anchorageOf(world: World, portId: string): Position {
+  const tile = world.grid.anchorages[portId];
+  if (tile === undefined) throw new RangeError(`Unknown port "${portId}"`);
+  return tileCentre(world.grid, tile.column, tile.row);
+}
+
+export function shipPosition(world: World, state: GameState): Position {
+  return state.place.kind === 'sea' ? state.place.position : anchorageOf(world, state.place.port);
+}
+
+// Zones close whole tiles, chosen by their centres: the same rule routes use.
+function inZone(world: World, polygon: readonly (readonly [number, number])[], position: Position): boolean {
+  const { column, row } = tileAt(world.grid, position.longitude, position.latitude);
+  const corners = polygon.map(([longitude, latitude]) => ({ longitude, latitude }));
+  return insidePolygon(corners, tileCentre(world.grid, column, row));
+}
+
+/** The closed zones holding this position on this day. */
+export function closedZonesAt(world: World, seed: number, position: Position, day: number) {
+  return world.wind.closedZones.filter(
+    (zone) => isClosed(world, seed, zone.id, day) && inZone(world, zone.polygon, position),
+  );
+}
+
+export function strengthFactor(sailing: SailingData, strength: number): number {
+  const points = sailing.strengthFactors;
+  let [lowStrength, low] = points[0] as [number, number];
+  for (const [nextStrength, next] of points) {
+    if (strength <= nextStrength) {
+      const span = nextStrength - lowStrength;
+      return span === 0 ? next : low + ((next - low) * (strength - lowStrength)) / span;
+    }
+    [lowStrength, low] = [nextStrength, next];
+  }
+  return low;
+}
+
+/** `offWind` is the angle, 0 to 180, between the heading and where the wind blows to. */
+export function angleFactor(sailing: SailingData, type: Ship, offWind: number): number {
+  const across = sailing.acrossFactor;
+  if (offWind <= 90) return 1 + ((across - 1) * offWind) / 90;
+  return across + ((type.windwardAbility - across) * (offWind - 90)) / 90;
+}
+
+export function speedKmPerDay(
+  world: World,
+  ship: ShipState,
+  heading: number,
+  wind: Pick<Wind, 'toward' | 'strength'>,
+): number {
+  const { sailing } = world;
+  const type = shipType(world, ship);
+  const offWind = Math.abs(((heading - wind.toward + 540) % 360) - 180);
+  const lerp = (slowest: number, share: number) => slowest + (1 - slowest) * Math.min(1, share);
+  const speed =
+    type.baseSpeed *
+    angleFactor(sailing, type, offWind) *
+    strengthFactor(sailing, wind.strength) *
+    lerp(sailing.hullSlowestFactor, ship.hull / type.sturdiness) *
+    lerp(sailing.crewSlowestFactor, ship.crew / type.crewNeeded);
+  return Math.max(sailing.minSpeedKmPerDay, speed);
+}
+
+/** The compass bearing of the leg of a route on which a distance along it falls. */
+export function headingAlong(points: readonly Position[], km: number): number {
+  let remaining = km;
+  let leg = 1;
+  const lengths = legLengths(points);
+  for (; leg < points.length - 1; leg += 1) {
+    const length = lengths[leg - 1] as number;
+    if (remaining < length) break;
+    remaining -= length;
+  }
+  const a = points[leg - 1] as Position;
+  const b = points[leg] as Position;
+  const east = (b.longitude - a.longitude) * Math.cos(((a.latitude + b.latitude) / 2) * RADIANS);
+  return (Math.atan2(east, b.latitude - a.latitude) / RADIANS + 360) % 360;
+}
+
+/** How far the ship goes in one step from `sailedKm` along these points, at this time. */
+function stepKm(world: World, state: GameState, points: Position[], sailedKm: number, day: number): number {
+  const wind = windAt(world, state.seed, pointAlong({ points }, sailedKm), day);
+  const speed = speedKmPerDay(world, state.ship, headingAlong(points, sailedKm), wind);
+  return speed / world.config.stepsPerDay;
+}
+
+export type RouteTo = { ok: true; route: Route } | { ok: false; reason: string };
+
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+const same = (a: Position, b: Position) => a.longitude === b.longitude && a.latitude === b.latitude;
+
+// Port-to-port routes round closed coasts, kept like the open ones in routes.ts: by world,
+// then by the two ports and the zones closed. A closed season asks for them again and again.
+const closedRoutes = new WeakMap<World, Map<string, ReturnType<typeof findRoute>>>();
+
+/** The route `setCourse` would take to a destination, or why it would be refused. */
+export function routeTo(world: World, state: GameState, destination: Place): RouteTo {
+  const day = Math.floor(timeInDays(world, state));
+  const from = shipPosition(world, state);
+  const port = (id: string) => world.ports.find((entry) => entry.id === id);
+
+  if (state.place.kind === 'port') {
+    const [zone] = closedZonesAt(world, state.seed, from, day);
+    if (zone) {
+      const name = port(state.place.port)?.name ?? state.place.port;
+      return { ok: false, reason: `${name} is on the ${zone.name}, which is closed: no ship may leave.` };
+    }
+  }
+
+  let to: Position;
+  if (destination.kind === 'port') {
+    if (port(destination.port) === undefined) {
+      return { ok: false, reason: `There is no port called "${destination.port}".` };
+    }
+    if (state.place.kind === 'port' && state.place.port === destination.port) {
+      return { ok: false, reason: 'The ship is already there.' };
+    }
+    to = anchorageOf(world, destination.port);
+  } else {
+    to = destination.position;
+    if (same(from, to)) return { ok: false, reason: 'The ship is already there.' };
+  }
+
+  const closed = world.wind.closedZones.filter((zone) => isClosed(world, state.seed, zone.id, day));
+  const blocked = closed.map((zone) => zone.polygon.map(([longitude, latitude]) => ({ longitude, latitude })));
+  let result: ReturnType<typeof findRoute>;
+  if (state.place.kind !== 'port' || destination.kind !== 'port') {
+    result = findRoute(world.grid, from, to, { blocked });
+  } else if (closed.length === 0) {
+    result = portRoute(world, state.place.port, destination.port);
+  } else {
+    let cache = closedRoutes.get(world);
+    if (cache === undefined) closedRoutes.set(world, (cache = new Map()));
+    const key = [state.place.port, destination.port, ...closed.map((zone) => zone.id)].join(' ');
+    const known = cache.get(key);
+    result = known ?? findRoute(world.grid, from, to, { blocked });
+    cache.set(key, result);
+  }
+  if (result.ok) return result;
+
+  if (closed.length > 0 && findRoute(world.grid, from, to).ok) {
+    const names = closed.map((zone) => zone.name).join(' and ');
+    return { ok: false, reason: `The coast is closed: no course can be set into the ${names}.` };
+  }
+  return { ok: false, reason: sentence(result.reason) };
+}
+
+/** Whether `routeTo` would accept a course to this port now, found without finding the route. */
+export function canSetCourseToPort(world: World, state: GameState, portId: string): boolean {
+  const anchorage = world.grid.anchorages[portId];
+  if (anchorage === undefined || (state.place.kind === 'port' && state.place.port === portId)) return false;
+  const day = Math.floor(timeInDays(world, state));
+  const closed = world.wind.closedZones.filter((zone) => isClosed(world, state.seed, zone.id, day));
+  const from = shipPosition(world, state);
+  if (state.place.kind === 'port' && closed.some((zone) => inZone(world, zone.polygon, from))) return false;
+  const tile = tileAt(world.grid, from.longitude, from.latitude);
+  return canReach(world, closed.map((zone) => zone.id), tile, anchorage);
+}
+
+/** Sets the course for a route returned by `routeTo`. */
+export function setCourseTo(state: GameState, destination: Place, route: Route): void {
+  state.course = {
+    points: route.points.map((point) => ({ ...point })),
+    lengthKm: route.lengthKm,
+    sailedKm: 0,
+    destinationPort: destination.kind === 'port' ? destination.port : null,
+  };
+}
+
+/** Moves the ship for the step that has just passed. */
+export function sail(world: World, state: GameState, events: SimEvent[]): void {
+  const { course } = state;
+  if (course === null) return;
+  // The wind as it was when the step began.
+  const day = (state.step - 1) / world.config.stepsPerDay;
+  course.sailedKm = Math.min(
+    course.lengthKm,
+    course.sailedKm + stepKm(world, state, course.points, course.sailedKm, day),
+  );
+  if (course.sailedKm < course.lengthKm) {
+    state.place = { kind: 'sea', position: pointAlong(course, course.sailedKm) };
+    return;
+  }
+  const { destinationPort } = course;
+  if (destinationPort === null) {
+    state.place = { kind: 'sea', position: { ...(course.points.at(-1) as Position) } };
+    events.push({ type: 'reachedPoint' });
+  } else {
+    state.place = { kind: 'port', port: destinationPort };
+    events.push({ type: 'arrived', port: destinationPort });
+  }
+  state.course = null;
+}
+
+// The world with both turns on their usual days, for estimates. Kept, because the wind
+// looks things up by world.
+const usualWorlds = new WeakMap<World, World>();
+
+/** What a pilot expects: the wind table with no yearly shift. */
+function usualYear(world: World): World {
+  let usual = usualWorlds.get(world);
+  if (usual === undefined) usualWorlds.set(world, (usual = { ...world, wind: { ...world.wind, maxShiftDays: 0 } }));
+  return usual;
+}
+
+/** Days to go `lengthKm` along these points from `sailed`, each step in the usual wind of its own day. */
+function daysAlong(world: World, state: GameState, points: Position[], sailed: number, lengthKm: number): number {
+  const usual = usualYear(world);
+  let km = sailed;
+  let steps = 0;
+  while (km < lengthKm) {
+    const step = stepKm(usual, state, points, km, (state.step + Math.floor(steps)) / world.config.stepsPerDay);
+    steps += Math.min(1, (lengthKm - km) / step);
+    km += step;
+  }
+  return steps / world.config.stepsPerDay;
+}
+
+export type Estimate = { ok: true; route: Route; days: number } | { ok: false; reason: string };
+
+/** The way there and how long it would take by the usual winds. Changes nothing. */
+export function estimateVoyage(world: World, state: GameState, destination: Place): Estimate {
+  const result = routeTo(world, state, destination);
+  if (!result.ok) return result;
+  const { route } = result;
+  return { ok: true, route, days: daysAlong(world, state, route.points, 0, route.lengthKm) };
+}
+
+/** How far the next step will take the ship along its course, or null with no course. */
+export function nextStepKm(world: World, state: GameState): number | null {
+  const { course } = state;
+  if (course === null) return null;
+  return stepKm(world, state, course.points, course.sailedKm, timeInDays(world, state));
+}
+
+/** The days left on the present course by the usual winds, or null with no course. */
+export function courseDaysLeft(world: World, state: GameState): number | null {
+  const { course } = state;
+  return course === null ? null : daysAlong(world, state, course.points, course.sailedKm, course.lengthKm);
+}

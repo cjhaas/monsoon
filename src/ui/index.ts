@@ -1,0 +1,95 @@
+import '@fontsource/eb-garamond/400.css';
+import '@fontsource/eb-garamond/500-italic.css';
+import '@fontsource/eb-garamond/600.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
+import './tokens.css';
+import './screens.css';
+import type { MonsoonApi } from '../shell/api.ts';
+import { newGame, type GameState } from '../sim/index.ts';
+import type { ScreenName } from './app.ts';
+import { createBrowserApi } from '../shell/browser-api.ts';
+import { DATA } from './data.ts';
+import { loadWorld } from './load-world.ts';
+import { fitStage } from './scale.ts';
+import { chooseSeed } from './seed.ts';
+import { runSmoke } from './smoke.ts';
+import { GAME_KEYS, openHelp } from './help.ts';
+import { dataErrorScreen } from './screens/data-error.ts';
+import { createApp } from './session.ts';
+import { screenSwitcher } from './show.ts';
+
+declare global {
+  interface Window {
+    /** Set by Electron's preload, or else by the page to the browser stand-in. */
+    monsoon?: MonsoonApi;
+    /** Only with `?debug=1`, for tests. */
+    monsoonGame?: {
+      /** A copy of the game, or null at the title. */
+      state(): GameState | null;
+      /** Jumps a game not yet sailed to another day, and draws the screen again. */
+      setDay(day: number): void;
+      setHull(points: number): void;
+      /** Every write of a save fails with this reason, or null to write again. */
+      failSaves(reason: string | null): void;
+    };
+  }
+}
+
+const stage = document.getElementById('stage')!;
+
+function fit(): void {
+  const { scale, left, top } = fitStage(window.innerWidth, window.innerHeight);
+  stage.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
+}
+window.addEventListener('resize', fit);
+fit();
+
+const built = loadWorld(DATA);
+if (built.ok) {
+  const { world } = built;
+  // In a plain browser the stand-in takes the preload object's place, under the same name.
+  const host = (window.monsoon ??= createBrowserApi(window.localStorage, world.config.saveVersionsKept));
+  const asked = new URLSearchParams(window.location.search);
+  const app = createApp(world, host, asked.get('debug') === '1');
+  const show = screenSwitcher(stage, app);
+  host.onCloseAsked?.(() => void app.beforeClose().then(() => host.closeReady?.()));
+  // Ahead of every screen and cover, so that F1 is heard whatever is on top.
+  window.addEventListener('keydown', (event) => {
+    if (!(GAME_KEYS.help as readonly string[]).includes(event.key)) return;
+    event.preventDefault();
+    openHelp(stage, app);
+  }, { capture: true });
+  if (app.debug) {
+    window.monsoonGame = {
+      state: () => structuredClone(app.state),
+      setDay(day) {
+        app.state!.step = day * world.config.stepsPerDay;
+        show(stage.dataset['screen'] as ScreenName);
+      },
+      setHull(points) {
+        app.state!.ship.hull = points;
+        show(stage.dataset['screen'] as ScreenName);
+      },
+      failSaves: (reason) => app.failSaves(reason),
+    };
+  }
+  // `?screen=chart` (with `&view=whole` or `close`) or the name of a screen of the port goes
+  // straight there in a new game, for tests; `&port=` says where it starts.
+  const screens = ['chart', 'port', 'market', 'tavern', 'shipyard', 'wait', 'calendar', 'ledger', 'save', 'load'] as const;
+  const screen = screens.find((name) => name === asked.get('screen'));
+  const made = screen ? newGame(world, chooseSeed(window.location.search), asked.get('port') ?? undefined) : null;
+  if (made?.ok) {
+    app.begin(made.state);
+    const { longitude, latitude, pixelsPerDegree } = world.chart.closeView;
+    if (asked.get('view') === 'close') app.chartView = { lon0: longitude, latTop: latitude, ppd: pixelsPerDegree };
+    show(screen!);
+  } else {
+    show('title');
+  }
+  if (host.smoke) void runSmoke(app, show, host);
+} else {
+  dataErrorScreen(stage, built.problems);
+  window.monsoon?.smoke?.step('load data', false, built.problems.join('; '));
+  window.monsoon?.smoke?.finish();
+}

@@ -1,0 +1,12 @@
+{
+  "springTurnName": "The spring turn of the wind",
+  "autumnTurnName": "The autumn turn of the wind",
+  "forecastMaxWidthDays": 28,
+  "forecastWidthPerDayAhead": 0.25,
+  "repairSilverPerHullPoint": 4,
+  "repairHullPointsPerDay": 10,
+  "tradeInFraction": 0.5,
+  "stakeSilver": 600,
+  "stakeMinDaysApart": 60,
+  "rumourDays": 7
+}

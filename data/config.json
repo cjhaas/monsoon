@@ -1,0 +1,17 @@
+{
+  "stepsPerDay": 4,
+  "startDate": { "year": 1480, "month": 11, "day": 1 },
+  "secondsPerDayAt1x": 3,
+  "speedSettings": [1, 2, 4, 8],
+  "defaultStartPort": "calicut",
+  "starterShip": "sanbuq",
+  "startingCrew": 12,
+  "startingSilver": 3000,
+  "startingSupplyDays": 30,
+  "maxStepsPerFrame": 8,
+  "maxStepsPerCommand": 1460,
+  "saveVersionsKept": 5,
+  "saveSlots": 3,
+  "autosaveEveryDays": 30,
+  "longWaitWeeks": 26
+}
