@@ -16,10 +16,10 @@ describe('PowerShell for Windows', () => {
   const source = '\\\\wsl.localhost\\Ubuntu\\home\\x\\out\\Monsoon-win32-x64';
 
   it('quotes a profile path with a space, or a quote, as one literal', () => {
-    expect(quote('C:\\Users\\Chris Haas.VENDI\\Desktop')).toBe("'C:\\Users\\Chris Haas.VENDI\\Desktop'");
+    expect(quote('C:\\Users\\Some User.DOMAIN\\Desktop')).toBe("'C:\\Users\\Some User.DOMAIN\\Desktop'");
     expect(quote("C:\\Users\\O'Brien $x")).toBe("'C:\\Users\\O''Brien $x'");
     expect(quote('a’b')).toBe('\'a’’b\'');
-    expect(installScript('C:\\Users\\Chris Haas.VENDI\\app')).toContain("$source = 'C:\\Users\\Chris Haas.VENDI\\app'");
+    expect(installScript('C:\\Users\\Some User.DOMAIN\\app')).toContain("$source = 'C:\\Users\\Some User.DOMAIN\\app'");
   });
 
   it('escapes a quote in the path the install copies from', () => {

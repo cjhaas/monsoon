@@ -19,7 +19,7 @@ A trading and voyaging game on the Indian Ocean from 1480. Built for the owner's
 ## Environment facts
 
 - WSL2 with Node 22.19; Windows 11 with `powershell.exe` reachable from WSL. `DISPLAY=:0` (WSLg) is available for running Electron under Playwright; there is no Xvfb and no Wine.
-- Windows profile: `C:\Users\Chris Haas.VENDI` (note the space). Desktop is `C:\Users\Chris Haas.VENDI\Desktop`.
+- The Windows profile folder (`%USERPROFILE%`) can contain a space and a dot, for example `C:\Users\Some User.DOMAIN`; the scripts ask `powershell.exe` for it and quote every path. The desktop is `%USERPROFILE%\Desktop`.
 - typescript-eslint does not support TypeScript 7, so there is no ESLint.
 - Playwright needs `npx playwright install chromium` once for 1.66.1 (older builds are cached; system libraries are present).
 - Electron under Playwright on Linux needs `--no-sandbox` in tests only.

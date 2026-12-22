@@ -465,7 +465,7 @@ async function quit(app: ElectronApplication, page: Page): Promise<void> {
 async function atSeaPanel(page: Page): Promise<void> {
   const chart = camera(() => page, 'Chart and sailing');
   // As Windows words a failed rename: long, and with no space to break at in much of it.
-  const saves = 'C:\\Users\\Chris Haas.VENDI\\AppData\\Roaming\\Monsoon\\saves\\';
+  const saves = 'C:\\Users\\Some User.DOMAIN\\AppData\\Roaming\\Monsoon\\saves\\';
   const reason = `EPERM: operation not permitted, rename '${saves}autosave.json.tmp' -> '${saves}autosave.json'`;
   await page.evaluate((why) => window.monsoonGame!.failSaves(why), reason);
   await button(page, 'Continue').click();
