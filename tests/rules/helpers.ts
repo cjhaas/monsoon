@@ -21,6 +21,14 @@ export function testWorld(): World {
   return result.world;
 }
 
+/**
+ * As if the ship had been to every port, for tests that then put it where they like: a
+ * ship cannot lie in a port it has never called at.
+ */
+export function travelled(world: World, state: GameState): GameState {
+  return Object.assign(state, { portsCalled: world.ports.map((port) => port.id), voyages: world.ports.length - 1 });
+}
+
 /** A new game in the default port, for tests that have no wish to handle a refusal. */
 export function newState(world: World, seed: number): GameState {
   const result = newGame(world, seed);

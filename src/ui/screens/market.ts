@@ -2,15 +2,16 @@
 // own, and the game is changed only through app.act.
 
 import {
-  buyCost, buyPrice, buyRefusal, foodDays, holdParts, holdUsed, mostBuyable, purchaseCost, sellIncome,
-  sellRefusal, shipType, stockOf, suppliesRefusal, waterDays, type Command,
+  buyCost, buyPrice, buyRefusal, envoyParties, favoursBrokenByTradeHere, foodDays, holdParts, holdUsed, mostBuyable, purchaseCost, sellIncome,
+  seaRations, sellRefusal, shipType, stockOf, suppliesRefusal, waterDays, type Command,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
-import { button, element } from '../dom.ts';
+import { breakQuestionWords, breakWarningWords } from '../audience-words.ts';
+import { button, covered, element } from '../dom.ts';
 import { inPort } from './in-port.ts';
-import { sinceWords } from '../port-words.ts';
-import { dayWords } from '../sailing-words.ts';
-import { portName, silverWords } from '../words.ts';
+import { holdWords, sinceWords } from '../port-words.ts';
+import { dayWords, eventWords } from '../sailing-words.ts';
+import { namesOf, portName, silverWords } from '../words.ts';
 
 interface Offer {
   reason(): string | null;
@@ -37,17 +38,44 @@ export const marketScreen: Screen = (root, app, show) => {
       for (const each of rows[side]) each.quiet(all !== null);
     }
   };
+  // A trade here may break a word given: said for as long as it can, and asked about once.
+  const warning = element('div', { id: 'broken-warning', className: 'broken-warning' });
+  const promisedTo = () => favoursBrokenByTradeHere(world, state)
+    .map((favour) => world.patrons.patrons.find((patron) => patron.id === favour.patron)!.shownAs);
+  // While a trade here is being asked about, Escape answers that and no more; but what lies
+  // over the screen is answered first.
+  let cancelQuestion: (() => void) | null = null;
+  const listening = new AbortController();
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || cancelQuestion === null || covered()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    cancelQuestion();
+  }, { signal: listening.signal, capture: true });
+  const warn = () => {
+    cancelQuestion = null;
+    const names = promisedTo();
+    warning.hidden = names.length === 0;
+    warning.replaceChildren(...(names.length === 0 ? [] : [element('p', { className: 'warning', text: breakWarningWords(names) })]));
+  };
   const refresh = () => {
     refreshers.forEach((each) => each());
     shareReasons();
+    warn();
   };
 
   const message = element('p', { id: 'message', className: 'warning' });
   message.setAttribute('role', 'status');
-  const send = (command: Command) => {
+  const send = (command: Command, from: HTMLButtonElement) => {
     const result = app.act(command);
-    message.textContent = result.ok ? '' : result.reason;
+    // What a trade broke is said with what was lost by it.
+    const lost = result.ok
+      ? result.events.filter((event) => event.type !== 'audience').map((event) => eventWords(event, 1, namesOf(world)).text)
+      : [];
+    message.textContent = result.ok ? lost.join('\n') : result.reason;
     refresh();
+    // The same button if it can still be pressed, or else the way out: never nowhere.
+    (from.disabled ? screen.back : from).focus();
   };
 
   // A button and, beside it, why it cannot be used.
@@ -80,7 +108,7 @@ export const marketScreen: Screen = (root, app, show) => {
   const hold = element('p', { id: 'hold' });
   const bar = element('div', { className: 'hold-bar' });
   bar.setAttribute('aria-hidden', 'true');
-  const parts = (['cargo', 'food', 'water'] as const).map((part) => {
+  const parts = (['cargo', 'food', 'water', 'envoys'] as const).map((part) => {
     const shown = element('span', { className: `hold-${part}` });
     bar.append(shown);
     return { part, shown };
@@ -89,7 +117,7 @@ export const marketScreen: Screen = (root, app, show) => {
     const space = shipType(world, state.ship).holdSpace;
     const used = holdParts(world, state);
     silver.textContent = silverWords(state.silver);
-    hold.textContent = `Hold ${holdUsed(world, state)} of ${space}: cargo ${used.cargo}, food ${used.food}, water ${used.water}`;
+    hold.textContent = holdWords(holdUsed(world, state), space, used, envoyParties(state));
     for (const { part, shown } of parts) shown.style.width = `${(100 * used[part]) / space}%`;
   });
 
@@ -134,10 +162,25 @@ export const marketScreen: Screen = (root, app, show) => {
     };
     // Once a trade is made, the next starts from one again.
     const trade = (type: 'buy' | 'sell') => {
-      const asked = quantity;
-      quantity = 1;
-      box.value = '1';
-      send({ type, good: good.id, quantity: asked });
+      const go = () => {
+        const asked = quantity;
+        quantity = 1;
+        box.value = '1';
+        send({ type, good: good.id, quantity: asked }, (type === 'buy' ? buy : sell).made);
+      };
+      const names = promisedTo();
+      if (names.length === 0) return go();
+      const yes = button(type === 'buy' ? 'Buy anyway' : 'Sell anyway', go, 'small');
+      const cancel = () => {
+        warn();
+        (type === 'buy' ? buy : sell).made.focus();
+      };
+      const no = button('Cancel', cancel, 'quiet small');
+      warning.replaceChildren(
+        element('p', { id: 'break-question', className: 'warning', text: breakQuestionWords(world, type, quantity, good.id, names) }),
+        yes, no);
+      cancelQuestion = cancel;
+      no.focus();
     };
     const buy = offer(`Buy ${good.name}`, () => trade('buy'));
     const sell = offer(`Sell ${good.name}`, () => trade('sell'));
@@ -201,11 +244,13 @@ export const marketScreen: Screen = (root, app, show) => {
     water.textContent = `Water: ${state.water.toLocaleString('en-GB')} rations, ${dayWords(waterDays(world, state))}`;
   });
   const supplies = world.upkeep.supplyDaysOffered.map((days) => {
-    const need = () => ({
-      food: days * state.ship.crew * world.upkeep.foodPerCrewPerDay,
-      water: days * state.ship.crew * world.upkeep.waterPerCrewPerDay,
-    });
-    const made = offer(`${dayWords(days)} of supplies`, () => send({ type: 'buySupplies', ...need() }));
+    // For every mouth aboard, an envoy's party too.
+    const need = () => {
+      const aDay = seaRations(world, state);
+      return { food: days * aDay.food, water: days * aDay.water };
+    };
+    const made: ReturnType<typeof offer> = offer(`${dayWords(days)} of supplies`,
+      () => send({ type: 'buySupplies', ...need() }, made.made));
     refreshers.push(() => {
       const asked = need();
       made.set(
@@ -223,11 +268,15 @@ export const marketScreen: Screen = (root, app, show) => {
     element('div', { className: 'market-top' }, silver, hold, bar),
     shared.buy,
     shared.sell,
+    warning,
     table,
     element('div', { className: 'supplies' }, element('div', {}, food, water), ...supplies),
     message,
   );
   refresh();
   screen.back.focus();
-  return screen.clear;
+  return () => {
+    listening.abort();
+    screen.clear();
+  };
 };

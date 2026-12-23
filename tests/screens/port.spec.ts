@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { MAP_WIDTH } from '../../src/chart/view';
-import { buyRefusal, fromDayNumber, mostBuyable, type GameState } from '../../src/sim';
+import { buyRefusal, fromDayNumber, mostBuyable, toSave, type GameState } from '../../src/sim';
 import { newState, testWorld } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
 
@@ -206,4 +206,27 @@ test('the market’s supply buttons are the data’s list and nothing else', asy
   const page = await openAt(open, 'market');
   expect(altered).toBe(1);
   await expect(page.locator('.supplies .offer button')).toHaveText([/^2 days more: /, /^7 days more: /]);
+});
+
+test('with an envoy’s party aboard, days of supplies are bought for it too and the hold names it', async ({ open }) => {
+  const state = newState(world, 1);
+  Object.assign(state, { food: 0, water: 0, silver: 10_000, nextFavourId: 2 });
+  state.favours = [{
+    kind: 'envoy', port: 'aden', payment: 400, party: 'aboard', patron: 'calicut', id: 1, acceptedDay: 0,
+    firstDay: null, lastDay: 100, deadline: 'thisSeason', change: 'spring-turn', great: false,
+  }];
+  const { page } = await open('debug=1&seed=1');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, state));
+  await button(page, 'Load').click();
+  await button(page, 'Load Slot 1').click();
+  await button(page, 'Market').click();
+  await button(page, /^10 days more/).click();
+  await expect(page.locator('#food')).toContainText('10 days');
+  await expect(page.locator('#water')).toContainText('10 days');
+  const line = (await page.locator('#hold').textContent())!;
+  const [total, , ...parts] = [...line.matchAll(/\d+/g)].map((found) => Number(found[0]));
+  expect(line).toContain(`envoy’s party ${world.patrons.envoyHoldUnits}`);
+  expect(parts.reduce((sum, part) => sum + part, 0)).toBe(total);
+  await screenshot(page, 'market-with-envoy');
 });

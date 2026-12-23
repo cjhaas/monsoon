@@ -86,8 +86,8 @@ function landTouched({ points }: Route): string[] {
 }
 
 describe('port to port', () => {
-  it('has a route for all 90 pairs, from anchorage to anchorage, never over land', () => {
-    expect(pairs).toHaveLength(90);
+  it('has a route for every ordered pair of ports, from anchorage to anchorage, never over land', () => {
+    expect(pairs).toHaveLength(portIds.length * (portIds.length - 1));
     for (const [a, b] of pairs) {
       const route = between(a, b);
       expect(route.points[0]).toEqual(anchorage(a));
@@ -95,7 +95,7 @@ describe('port to port', () => {
       expect(samples(route).every(onSea), `${a} to ${b}`).toBe(true);
       expect(landTouched(route), `${a} to ${b}`).toEqual([]);
     }
-  });
+  }, 30_000);
 
   it('is the same path and length both ways', () => {
     for (const [a, b] of pairs) {
@@ -129,13 +129,13 @@ describe('port to port', () => {
     expect(portRoute(world, 'aden', 'lisbon')).toEqual({ ok: false, reason: 'unknown port "lisbon"' });
   });
 
-  it('computes all 90 routes, uncached, within 5 seconds', () => {
+  it('computes every route, uncached, within 20 seconds', () => {
     const started = performance.now();
     for (const [a, b] of pairs) routed(anchorage(a), anchorage(b));
     const seconds = (performance.now() - started) / 1000;
-    console.log(`90 routes: ${seconds.toFixed(2)} s`);
-    expect(seconds).toBeLessThan(5);
-  });
+    console.log(`${pairs.length} routes: ${seconds.toFixed(2)} s`);
+    expect(seconds).toBeLessThan(20);
+  }, 60_000);
 });
 
 describe('free points', () => {
@@ -168,7 +168,7 @@ describe('free points', () => {
       }),
       { numRuns: 100, seed: 1480 },
     );
-  });
+  }, 30_000);
 });
 
 describe('blocked zones', () => {

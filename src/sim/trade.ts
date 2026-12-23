@@ -4,7 +4,9 @@
 // buying at stock s costs buyPrice(s) and leaves s - 1; selling at stock s pays
 // sellPrice(s + 1) and leaves s + 1. So buying and then selling back never gains silver.
 
+import { addCargo, takeCargo } from './cargo.ts';
 import type { EconomyData, Market } from './economy-schema.ts';
+import { standsAt } from './patrons.ts';
 import { nextInt } from './random.ts';
 import type { GameState, PortPrices } from './state.ts';
 import { holdFree } from './upkeep.ts';
@@ -27,6 +29,26 @@ export function midPrice(rules: EconomyData, market: Pick<Market, 'price' | 'sto
 export function askingPrice(rules: EconomyData, mid: number): number {
   return Math.max(mid + 1, Math.ceil(exact(mid * (1 + rules.spread))));
 }
+
+/**
+ * What the captain pays for a unit and is paid for one, at a stock where the port pays `mid`.
+ * Trusted by the port's patron, the gap between them is narrowed about its middle: half of
+ * what is taken off it goes to each side, an odd silver to the buying side, and what is left
+ * is never less than the share set nor less than 1. So the privileged selling price is never
+ * above either buying price at the same stock, and no trade and its reverse gains silver,
+ * even when the standing changes between them.
+ */
+export function captainPrices(world: World, mid: number, trusted: boolean): { buy: number; sell: number } {
+  const ask = askingPrice(world.economy, mid);
+  if (!trusted) return { buy: ask, sell: mid };
+  const cut = Math.floor(exact((ask - mid) * (1 - world.patrons.tradeGapFactor)));
+  const toSell = Math.floor(cut / 2);
+  return { buy: ask - (cut - toSell), sell: mid + toSell };
+}
+
+/** Whether the patron of a port trusts the captain enough to narrow the gap there. */
+const trustedAt = (world: World, state: GameState, port: string) =>
+  standsAt(world, state, port, world.patrons.tradePrivilegeFromBand);
 
 // --- Markets ---
 
@@ -65,12 +87,17 @@ export function restingMarkets(world: World): GameState['markets'] {
   );
 }
 
+function pricesNow(world: World, state: GameState, port: string, good: string): { buy: number; sell: number } {
+  const mid = midPrice(world.economy, marketOf(world, port, good), stockOf(state, port, good));
+  return captainPrices(world, mid, trustedAt(world, state, port));
+}
+
 export function sellPrice(world: World, state: GameState, port: string, good: string): number {
-  return midPrice(world.economy, marketOf(world, port, good), stockOf(state, port, good));
+  return pricesNow(world, state, port, good).sell;
 }
 
 export function buyPrice(world: World, state: GameState, port: string, good: string): number {
-  return askingPrice(world.economy, sellPrice(world, state, port, good));
+  return pricesNow(world, state, port, good).buy;
 }
 
 /** Silver for `quantity` units, leaving at least 1 in the market. */
@@ -78,9 +105,10 @@ export function buyCost(world: World, state: GameState, port: string, good: stri
   const market = marketOf(world, port, good);
   const stock = stockOf(state, port, good);
   if (quantity >= stock) throw new RangeError(`The market has only ${stock - 1} to sell`);
+  const trusted = trustedAt(world, state, port);
   let total = 0;
   for (let unit = 0; unit < quantity; unit += 1) {
-    total += askingPrice(world.economy, midPrice(world.economy, market, stock - unit));
+    total += captainPrices(world, midPrice(world.economy, market, stock - unit), trusted).buy;
   }
   return total;
 }
@@ -88,8 +116,11 @@ export function buyCost(world: World, state: GameState, port: string, good: stri
 export function sellIncome(world: World, state: GameState, port: string, good: string, quantity: number): number {
   const market = marketOf(world, port, good);
   const stock = stockOf(state, port, good);
+  const trusted = trustedAt(world, state, port);
   let total = 0;
-  for (let unit = 1; unit <= quantity; unit += 1) total += midPrice(world.economy, market, stock + unit);
+  for (let unit = 1; unit <= quantity; unit += 1) {
+    total += captainPrices(world, midPrice(world.economy, market, stock + unit), trusted).sell;
+  }
   return total;
 }
 
@@ -105,10 +136,11 @@ export function mostBuyable(world: World, state: GameState, good: string): numbe
   const stock = stockOf(state, port, good);
   const space = knownGood(world, good)!.holdSpace;
   const free = holdFree(world, state);
+  const trusted = trustedAt(world, state, port);
   let cost = 0;
   let units = 0;
   while (units + 1 < stock && (units + 1) * space <= free) {
-    cost += askingPrice(world.economy, midPrice(world.economy, market, stock - units));
+    cost += captainPrices(world, midPrice(world.economy, market, stock - units), trusted).buy;
     if (cost > state.silver) break;
     units += 1;
   }
@@ -137,11 +169,10 @@ export function sellRefusal(world: World, state: GameState, good: string, quanti
   return aboard === 1 ? 'There is only 1 aboard to sell.' : `There are only ${aboard} aboard to sell.`;
 }
 
-/** Moves `quantity` units from the market to the hold (negative: from the hold to the market). */
-function moveGoods(state: GameState, port: string, good: string, quantity: number): void {
+/** Takes `quantity` units out of the market (negative: puts them into it). */
+function takeStock(state: GameState, port: string, good: string, quantity: number): void {
   const stocks = state.markets[port] as Record<string, number>;
   stocks[good] = stockOf(state, port, good) - quantity;
-  state.cargo[good] = (state.cargo[good] ?? 0) + quantity;
 }
 
 /** Call only when `buyRefusal` gives null. */
@@ -149,7 +180,9 @@ export function buyGoods(world: World, state: GameState, good: string, quantity:
   if (state.place.kind !== 'port') return;
   const { port } = state.place;
   state.silver -= buyCost(world, state, port, good, quantity);
-  moveGoods(state, port, good, quantity);
+  takeStock(state, port, good, quantity);
+  addCargo(state, good, port, quantity);
+  state.lastTradeDay[port] = today(world, state);
   recordPrices(world, state);
 }
 
@@ -158,7 +191,9 @@ export function sellGoods(world: World, state: GameState, good: string, quantity
   if (state.place.kind !== 'port') return;
   const { port } = state.place;
   state.silver += sellIncome(world, state, port, good, quantity);
-  moveGoods(state, port, good, -quantity);
+  takeStock(state, port, good, -quantity);
+  takeCargo(world, state, good, quantity, { first: port });
+  state.lastTradeDay[port] = today(world, state);
   recordPrices(world, state);
 }
 

@@ -1,9 +1,12 @@
 // Turns the parsed data files into the World, or lists everything wrong with them.
 
 import type { z } from 'zod';
+import { careerSchema, type CareerData } from './career-schema.ts';
 import { chartSchema, type ChartData } from './chart-schema.ts';
 import { economySchema, type EconomyData } from './economy-schema.ts';
 import { harbourSchema, type HarbourData } from './harbour-schema.ts';
+import { favourRowProblems } from './favours.ts';
+import { patronsSchema, type PatronsData } from './patrons-schema.ts';
 import { upkeepSchema, type UpkeepData } from './upkeep-schema.ts';
 import { sailingSchema, type SailingData } from './sailing-schema.ts';
 import { windSchema, type WindData } from './wind-schema.ts';
@@ -25,9 +28,11 @@ export interface World {
   economy: EconomyData;
   harbour: HarbourData;
   chart: ChartData;
+  patrons: PatronsData;
+  career: CareerData;
 }
 
-export const DATA_FILES = ['config.json', 'ports.json', 'goods.json', 'ships.json', 'map/grid.json', 'wind.json', 'sailing.json', 'upkeep.json', 'economy.json', 'harbour.json', 'chart.json'] as const;
+export const DATA_FILES = ['config.json', 'ports.json', 'goods.json', 'ships.json', 'map/grid.json', 'wind.json', 'sailing.json', 'upkeep.json', 'economy.json', 'harbour.json', 'chart.json', 'patrons.json', 'career.json'] as const;
 export type DataFile = (typeof DATA_FILES)[number];
 export type RawFiles = Partial<Record<DataFile, unknown>>;
 
@@ -74,6 +79,13 @@ function fieldName(path: readonly PropertyKey[]): string | undefined {
   return text === '' ? undefined : text;
 }
 
+/** The id of a row of a list inside a one-object file, when it has one. */
+function rowIdOf(file: unknown, list: string, index: number): { rowId?: string } {
+  const rows = isObject(file) ? file[list] : undefined;
+  const row: unknown = Array.isArray(rows) ? rows[index] : undefined;
+  return isObject(row) && typeof row.id === 'string' ? { rowId: row.id } : {};
+}
+
 /** `listField` names a list inside a one-object file, whose problems are then given by row. */
 function check<T>(
   schema: z.ZodType<T>,
@@ -91,7 +103,7 @@ function check<T>(
     for (const path of paths) {
       const [list, index] = path;
       const inList = list === listField && typeof index === 'number';
-      const where = inList ? { ...place, row: index + 1 } : place;
+      const where = inList ? { ...place, row: index + 1, ...rowIdOf(value, list as string, index) } : place;
       const field = fieldName(inList ? path.slice(2) : path);
       const message = issue.code === 'unrecognized_keys' ? 'unknown field' : issue.message;
       problems.push(describeProblem(field === undefined ? where : { ...where, field }, message));
@@ -109,6 +121,54 @@ interface RawRow {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The patrons must stand at real ports, one to a port, and name real patrons other than themselves. */
+function checkPatrons(raw: unknown, portIds: ReadonlySet<string>, problems: string[]): void {
+  const file = 'patrons.json';
+  if (!isObject(raw) || !Array.isArray(raw.patrons)) return;
+  const rows: RawRow[] = raw.patrons.map((value, index) => ({
+    place: { file, row: index + 1, ...rowIdOf(raw, 'patrons', index) },
+    values: isObject(value) ? value : {},
+  }));
+  const ids = new Set<string>();
+  const ports = new Set<string>();
+  for (const { place, values } of rows) {
+    if (place.rowId !== undefined) {
+      if (ids.has(place.rowId)) {
+        problems.push(describeProblem({ ...place, field: 'id' }, `duplicate id "${place.rowId}"`));
+      }
+      ids.add(place.rowId);
+    }
+    const { port } = values;
+    if (typeof port !== 'string') continue;
+    problems.push(...checkReferences([{ ...place, field: 'port', id: port }], portIds, 'port'));
+    if (ports.has(port)) problems.push(describeProblem({ ...place, field: 'port' }, `a second patron at port "${port}"`));
+    ports.add(port);
+  }
+  for (const { place, values } of rows) {
+    for (const list of ['hardRivals', 'softRivals', 'allies']) {
+      const named = values[list];
+      if (!Array.isArray(named)) continue;
+      named.forEach((other, index) => {
+        if (typeof other !== 'string') return;
+        const reference = { ...place, field: `${list}[${index}]` };
+        if (other === place.rowId) problems.push(describeProblem(reference, 'a patron cannot list itself'));
+        else problems.push(...checkReferences([{ ...reference, id: other }], ids, 'patron'));
+      });
+    }
+  }
+  const bandIds = Array.isArray(raw.bands) ? raw.bands.filter(isObject).map((band) => band.id) : [];
+  const tiers = isObject(raw.propertyBands) ? raw.propertyBands : {};
+  const named: [string, unknown][] = [
+    ...['giftCeilingBand', 'greatFavourFromBand', 'houseGoodsFromBand', 'envoyFromBand', 'tradePrivilegeFromBand', 'favouredFromBand']
+      .map((field): [string, unknown] => [field, raw[field]]),
+    ...Object.entries(tiers).map(([tier, band]): [string, unknown] => [`propertyBands.${tier}`, band]),
+  ];
+  for (const [field, band] of named) {
+    if (typeof band !== 'string' || bandIds.length === 0) continue;
+    problems.push(...checkReferences([{ file, field, id: band }], new Set(bandIds as string[]), 'band'));
+  }
 }
 
 function checkList<T>(file: DataFile, raw: unknown, schema: z.ZodType<T>, problems: string[]) {
@@ -249,7 +309,28 @@ export function buildWorld(files: RawFiles): BuildResult {
   let chart: ChartData | undefined;
   if (rawChart === undefined) problems.push(describeProblem({ file: 'chart.json' }, 'file is missing'));
   else chart = check(chartSchema, rawChart, { file: 'chart.json' }, problems);
+  const rawPatrons = files['patrons.json'];
+  let patrons: PatronsData | undefined;
+  if (rawPatrons === undefined) problems.push(describeProblem({ file: 'patrons.json' }, 'file is missing'));
+  else patrons = check(patronsSchema, rawPatrons, { file: 'patrons.json' }, problems, 'patrons');
+  // Against a complete list of ports only, as for the markets.
+  if (complete(ports)) checkPatrons(rawPatrons, ports.ids, problems);
+  const rawCareer = files['career.json'];
+  let career: CareerData | undefined;
+  if (rawCareer === undefined) problems.push(describeProblem({ file: 'career.json' }, 'file is missing'));
+  else career = check(careerSchema, rawCareer, { file: 'career.json' }, problems, 'closingLines');
+  if (config && career && career.careerLastYear <= config.startDate.year) {
+    const place = { file: 'career.json', field: 'careerLastYear' };
+    problems.push(describeProblem(place, `must be after the start year ${config.startDate.year}`));
+  }
   if (config) checkStarter(config, ships.items, ships.ids, problems);
+  // Else a ship bought cheaply where favoured could be traded in for more than was paid.
+  if (harbour && patrons && harbour.tradeInFraction + patrons.favouredDiscount > 1) {
+    problems.push(describeProblem(
+      { file: 'patrons.json', field: 'favouredDiscount' },
+      'with tradeInFraction in harbour.json must not come to more than 1',
+    ));
+  }
 
   // With no port ids at all, the problem is ports.json itself, already reported.
   if (ports.ids.size > 0) {
@@ -275,6 +356,12 @@ export function buildWorld(files: RawFiles): BuildResult {
 
   if (grid) checkAnchorages(grid, ports.ids, problems);
 
-  if (problems.length > 0 || config === undefined || grid === undefined || wind === undefined || sailing === undefined || upkeep === undefined || economy === undefined || harbour === undefined || chart === undefined) return { ok: false, problems };
-  return { ok: true, world: { config, ports: ports.items, goods: goods.items, ships: ships.items, grid, wind, sailing, upkeep, economy, harbour, chart } };
+  if (problems.length > 0 || config === undefined || grid === undefined || wind === undefined || sailing === undefined || upkeep === undefined || economy === undefined || harbour === undefined || chart === undefined || patrons === undefined || career === undefined) return { ok: false, problems };
+  const world = { config, ports: ports.items, goods: goods.items, ships: ships.items, grid, wind, sailing, upkeep, economy, harbour, chart, patrons, career };
+  // These ask the finished world what supplies what, so they come last.
+  const faults = favourRowProblems(world).map(({ patron, favour, field, message }) => {
+    const place = { file: 'patrons.json', row: patron + 1, rowId: patrons.patrons[patron]!.id, field: `favours[${favour}].${field}` };
+    return describeProblem(place, message);
+  });
+  return faults.length > 0 ? { ok: false, problems: faults } : { ok: true, world };
 }

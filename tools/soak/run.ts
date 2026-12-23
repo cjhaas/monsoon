@@ -33,8 +33,8 @@ if (values.seed !== undefined || values.player !== undefined || values.port !== 
     console.error('--careers takes a whole number of at least 1.');
     process.exit(2);
   }
-  const { results, report } = await runSoak(settings, careers, (k) => isReplayed(k, settings.fullReplayEvery));
-  const failures = results.reduce((total, result) => total + result.failureCount, 0);
+  const { results, runFailures, report } = await runSoak(settings, careers, (k) => isReplayed(k, settings.fullReplayEvery));
+  const failures = results.reduce((total, result) => total + result.failureCount, runFailures.length);
   console.log(report.split('\n## Recorded voyages')[0]);
   console.log(`The whole report: ${reportPath}`);
   process.exitCode = failures > 0 ? 1 : 0;

@@ -8,7 +8,9 @@ const world = testWorld();
 const career = (changes: Partial<CareerResult>): CareerResult => ({
   seed: 1, player: 'ledger-trader', port: 'calicut', failures: [], failureCount: 0, finalHash: '', silver: 0, worth: 0,
   daysAtSea: 0, daysInPort: 0, voyagesCompleted: 0, stakes: 0, hunger: 0, thirst: 0, deserted: 0, shipsBought: 0,
-  bought: {}, sold: {}, profit: {}, trades: {}, voyages: [], ...changes,
+  bought: {}, sold: {}, profit: {}, trades: {}, voyages: [], favours: {}, failReasons: {}, audiences: {}, standing: {},
+  titles: [], property: [], propertySpent: 0, yearlyYield: 0, age: 0, score: 0, closingLine: 0, debtsBegun: 0,
+  owingAtEnd: 0, retired: true, mostSilver: 0, ...changes,
 });
 
 const voyage = (from: string, to: string, month: number, date: number, days: number, lostCrew = false): Voyage =>
@@ -65,5 +67,63 @@ describe('the soak report', () => {
     expect(row('Calicut → Aden | 100')).toBeDefined();
     expect(report).toContain('- No trader ever bought horses.');
     expect(report).toContain('- The ledger-trader player ends poorer than it started: middle final worth 200, against 1500.');
+  });
+});
+
+const tally = (offered: number, taken: number, done: number, failed: number, held = 0) =>
+  ({ offered, taken, done, failed, held });
+const heard = (asked: number, nothing: number, drawn: number, drawnNothing: number) => ({ asked, nothing, drawn, drawnNothing });
+
+describe('the report of favours and retirement', () => {
+  const careers = [
+    career({
+      player: 'courtier', worth: 500, age: 60, score: 9, closingLine: 2, propertySpent: 6000, yearlyYield: 200,
+      favours: { 'aden|deliver|ordinary': tally(4, 3, 2, 1), 'aden|envoy|ordinary': tally(1, 1, 0, 0, 1), 'calicut|deliver|great': tally(2, 1, 1, 0) },
+      failReasons: { 'deliver|last day passed with the goods not aboard': 1 },
+      audiences: { 'aden|1': heard(4, 2, 2, 1), 'calicut|2': heard(2, 0, 1, 0) },
+      standing: { aden: { band: 'trusted', highest: 'favoured' } },
+      titles: ['aden'], property: [{ patron: 'aden', tier: 'house' }],
+    }),
+    career({
+      player: 'courtier', worth: 100, age: 60, debtsBegun: 1, owingAtEnd: 50,
+      favours: { 'aden|deliver|ordinary': tally(2, 2, 2, 0) },
+      standing: { aden: { band: 'stranger', highest: 'stranger' } },
+    }),
+    career({ player: 'season-trader', worth: 1000, age: 60 }),
+  ];
+  const text = buildReport(world, careers, { seconds: 1, startingSilver: 1500, runFailures: ['Too few.'] });
+  const section = (title: string) => text.split(`\n## ${title}`)[1]!.split('\n## ')[0]!;
+  const line = (title: string, start: string) => section(title).split('\n').find((each) => each.startsWith(`| ${start} |`));
+
+  it('counts the run\u2019s own failures', () => {
+    expect(text).toContain('Failed checks: 1.');
+    expect(text).toContain('- the run as a whole: Too few.');
+  });
+
+  it('tables favours by kind and patron, great ones apart, and why they failed', () => {
+    expect(line('Favours', 'deliver')).toBe('| deliver | 8 | 6 | 5 | 1 | 0 | 83% |');
+    expect(line('Favours', 'the Emir of Aden')).toBe('| the Emir of Aden | 7 | 6 | 4 | 1 | 1 | 80% |');
+    expect(section('Favours').split('### Great favours, by kind')[1]).toContain('| deliver | 2 | 1 | 1 | 0 | 0 | 100% |');
+    expect(line('Why favours failed', 'deliver')).toBe('| deliver | last day passed with the goods not aboard | 1 |');
+  });
+
+  it('gives the share of audiences with nothing, by patron and month', () => {
+    expect(line('Audiences', 'the Emir of Aden')).toBe('| the Emir of Aden | 4 | 50% | 2 | 50% |');
+    expect(line('Audiences', 'February')).toBe('| February | 2 | 0% | 1 | 0% |');
+  });
+
+  it('gives the standing reached, and titles and property', () => {
+    expect(line('Standing reached', 'the Emir of Aden')).toBe('| the Emir of Aden | 50% | 0% | 50% | 0% | 0% | Favoured | 50% |');
+    expect(section('Titles and property')).toContain('Careers ending with property: 1 of 2 (50%).');
+    expect(line('Titles and property', 'the Emir of Aden')).toBe('| the Emir of Aden | 1 | 1 | 0 | 0 |');
+    expect(line('Titles and property', 'Silver spent on property')).toBe('| Silver spent on property | 0 | 0 | 0 | 0 | 6000 |');
+  });
+
+  it('gives age, wealth, closing lines and debts, and sets the courtier beside the season trader', () => {
+    expect(line('Wealth at retirement', 'courtier')).toBe('| courtier | 100 | 100 | 100 | 100 | 500 |');
+    expect(section('Wealth at retirement')).toContain('10% of the season trader');
+    expect(line('Age at retirement', 'season-trader')).toBe('| season-trader | 60 | 60 | 60 | 60 | 60 |');
+    expect(line('Life summary: closing lines', '3 (8)')).toBe('| 3 (8) | 0 | 1 |');
+    expect(line('Debts to houses', 'courtier')).toBe('| courtier | 2 | 1 | 1 | 2 |');
   });
 });

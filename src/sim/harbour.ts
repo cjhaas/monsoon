@@ -3,11 +3,12 @@
 
 import { fromDayNumber } from './calendar.ts';
 import { hashState } from './hash.ts';
+import { standsAt } from './patrons.ts';
 import { nextFraction, nextInt, seedRandom, type RandomState } from './random.ts';
-import { buyPrice, sellIncome, sellPrice } from './trade.ts';
+import { buyPrice, sellIncome } from './trade.ts';
 import { dayNumber, type GameState } from './state.ts';
-import { holdUsed, shipType } from './upkeep.ts';
-import { closedSeason, turnDays, usualDay } from './wind.ts';
+import { envoyParties, envoySpace, holdUsed, shipType } from './upkeep.ts';
+import { closedSeason, isClosed, turnDays, usualDay } from './wind.ts';
 import type { World } from './world.ts';
 
 /** A generator of its own for the given facts, so the game's is not touched. */
@@ -125,6 +126,37 @@ export function windForecast(world: World, state: GameState): ForecastEntry[] {
     .sort((a, b) => a.earliest - b.earliest || a.latest - b.latest);
 }
 
+/** Days from `from` up to but not on `to`. */
+export interface ClosedSpan {
+  from: number;
+  to: number;
+}
+
+/**
+ * The days this coast may be closed, this season and the next, as the captain can know them,
+ * each taken at its worst: a closed coast opens on the latest day forecast, an open one
+ * closes on the earliest. A season not yet forecast is taken at the furthest the turns come.
+ */
+export function closedSpans(world: World, state: GameState, zoneId: string): ClosedSpan[] {
+  const zone = world.wind.closedZones.find((entry) => entry.id === zoneId)!;
+  const today = dayNumber(state, world);
+  const forecast = windForecast(world, state);
+  const closes = forecast.find((entry) => entry.id === `closes:${zoneId}`)!;
+  const opens = forecast.find((entry) => entry.id === `opens:${zoneId}`)!;
+  const { maxShiftDays } = world.wind;
+  const yearOf = (day: number) => fromDayNumber(day, world.config.startDate).year;
+  const opening = (year: number) => usualDay(world, year, zone.opens) + maxShiftDays;
+  if (isClosed(world, state.seed, zoneId, today)) {
+    // The next closing forecast is the season after this one.
+    return [{ from: today, to: opens.latest }, { from: closes.earliest, to: opening(yearOf(closes.earliest)) }];
+  }
+  const after = yearOf(closes.earliest) + 1;
+  return [
+    { from: closes.earliest, to: opens.latest },
+    { from: usualDay(world, after, zone.closes) - maxShiftDays, to: opening(after) },
+  ];
+}
+
 // --- Commands in port ---
 
 // Time spent in port would carry off a ship with a course set, so it must be cleared first.
@@ -147,9 +179,21 @@ export function waitRefusal(world: World, state: GameState, change: string): str
   return null;
 }
 
-export function repairQuote(world: World, _state: GameState, points: number) {
+/**
+ * A price at the present port: less the discount where its patron favours the captain.
+ * Rounded up, so that work bought in parts is never cheaper than bought whole.
+ */
+function priceHere(world: World, state: GameState, price: number): number {
+  const favoured = state.place.kind === 'port' && standsAt(world, state, state.place.port, world.patrons.favouredFromBand);
+  return favoured ? Math.ceil(exact(price * (1 - world.patrons.favouredDiscount))) : price;
+}
+
+export function repairQuote(world: World, state: GameState, points: number) {
   const { repairSilverPerHullPoint, repairHullPointsPerDay } = world.harbour;
-  return { silver: points * repairSilverPerHullPoint, days: Math.ceil(points / repairHullPointsPerDay) };
+  return {
+    silver: priceHere(world, state, points * repairSilverPerHullPoint),
+    days: Math.ceil(points / repairHullPointsPerDay),
+  };
 }
 
 export function repairRefusal(world: World, state: GameState, points: number): string | null {
@@ -162,9 +206,13 @@ export function repairRefusal(world: World, state: GameState, points: number): s
   return null;
 }
 
-/** `net` is the change to the captain's silver: the trade-in less the price. */
+/**
+ * `net` is the change to the captain's silver: the trade-in less the price. The trade-in is a
+ * share of the old ship's undiscounted price, the same in every port; the data check keeps
+ * that share no more than a discounted ship costs.
+ */
 export function shipQuote(world: World, state: GameState, type: string) {
-  const { price } = shipType(world, { type });
+  const price = priceHere(world, state, shipType(world, { type }).price);
   const old = shipType(world, state.ship);
   const tradeIn = Math.floor(exact((old.price * world.harbour.tradeInFraction * state.ship.hull) / old.sturdiness));
   return { price, tradeIn, net: tradeIn - price };
@@ -177,7 +225,13 @@ export function buyShipRefusal(world: World, state: GameState, type: string): st
   if (!ship.soldAt.includes(state.place.port)) return `No ${ship.name} is for sale here.`;
   if (ship.id === state.ship.type) return 'You already own one.';
   if (state.ship.crew > ship.crewMaximum) return `Dismiss crew first: she holds no more than ${ship.crewMaximum}.`;
-  if (holdUsed(world, state) > ship.holdSpace) return 'The cargo and supplies will not fit in her hold.';
+  const used = holdUsed(world, state);
+  if (used > ship.holdSpace) {
+    // Named when it is the parties that make the difference.
+    if (used - envoySpace(world, state) > ship.holdSpace) return 'The cargo and supplies will not fit in her hold.';
+    const who = envoyParties(state) === 1 ? 'envoy\u2019s party' : 'envoys\u2019 parties';
+    return `The cargo, supplies and the ${who} will not fit in her hold.`;
+  }
   if (state.silver + shipQuote(world, state, type).net < 0) return 'There is not enough silver to buy her.';
   return null;
 }
@@ -191,23 +245,49 @@ export interface Rumour {
   sell: number;
 }
 
-/** Talk of one other port: what bought here would do best there. */
+/**
+ * What one unit bought here would do best with there, if one unit of anything sold there
+ * now would fetch more than one unit costs here now.
+ */
+function bestAt(world: World, state: GameState, here: string, there: string): Rumour | null {
+  let best: Rumour | null = null;
+  let bestRatio = 1;
+  for (const good of world.goods) {
+    const sell = sellIncome(world, state, there, good.id, 1);
+    const ratio = sell / buyPrice(world, state, here, good.id);
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
+      best = { port: there, good: good.id, sell };
+    }
+  }
+  return best;
+}
+
+/**
+ * The order in which the other ports are thought of in one period of talk. It rests only
+ * on the seed, the port and the period.
+ */
+export function rumourOrder(world: World, seed: number, here: string, period: number): string[] {
+  const others = world.ports.map((port) => port.id).filter((id) => id !== here);
+  const random = randomFor('rumour', seed, here, period);
+  const order: string[] = [];
+  // Ports are drawn without putting any back.
+  while (others.length > 0) order.push(...others.splice(nextInt(random, 0, others.length - 1), 1));
+  return order;
+}
+
+/**
+ * Talk of one other port: what bought here would do best there. The port told is the first
+ * in the period's order that pays, so there is talk whenever any port pays. Within a period
+ * it may change, when an earlier port in the order starts to pay or the one told of stops.
+ */
 export function tavernRumour(world: World, state: GameState): Rumour | null {
   if (state.place.kind !== 'port') return null;
   const here = state.place.port;
   const period = Math.floor(dayNumber(state, world) / world.harbour.rumourDays);
-  const others = world.ports.filter((port) => port.id !== here);
-  const there = others[nextInt(randomFor('rumour', state.seed, here, period), 0, others.length - 1)];
-  if (there === undefined) return null;
-  let best: Rumour | null = null;
-  let bestRatio = 1;
-  for (const good of world.goods) {
-    const sell = sellPrice(world, state, there.id, good.id);
-    const ratio = sell / buyPrice(world, state, here, good.id);
-    if (ratio > bestRatio) {
-      bestRatio = ratio;
-      best = { port: there.id, good: good.id, sell: sellIncome(world, state, there.id, good.id, 1) };
-    }
+  for (const there of rumourOrder(world, state.seed, here, period)) {
+    const rumour = bestAt(world, state, here, there);
+    if (rumour !== null) return rumour;
   }
-  return best;
+  return null;
 }

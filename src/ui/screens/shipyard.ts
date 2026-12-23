@@ -1,7 +1,7 @@
 // The shipyard: repairs, and the ships sold in this port.
 
 import {
-  buyShipRefusal, dailyCost, dayNumber, repairQuote, repairRefusal, shipQuote, shipType, type Command, type Ship,
+  buyShipRefusal, careerOver, dailyCost, dayNumber, repairQuote, repairRefusal, shipQuote, shipType, type Command, type Ship,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { button, counter, element } from '../dom.ts';
@@ -34,7 +34,9 @@ export const shipyardScreen: Screen = (root, app, show) => {
   function send(command: Command): void {
     const result = app.act(command);
     message.textContent = result.ok ? '' : result.reason;
-    refresh();
+    // Repairs take days: if the last year has gone by meanwhile, the yard is shut.
+    if (careerOver(world, state)) show('port');
+    else refresh();
   }
 
   function card(type: Ship, mine: boolean): HTMLElement {

@@ -1,0 +1,43 @@
+// The question of retiring, with the life as it would be told today.
+
+import { retirementForecast } from '../../sim/index.ts';
+import type { Screen } from '../app.ts';
+import { lifeView } from '../career-view.ts';
+import { retireWords } from '../career-words.ts';
+import { button, element, mount } from '../dom.ts';
+import { openHelp } from '../help.ts';
+
+export const retireScreen: Screen = (root, app, show) => {
+  const { world } = app;
+  const state = app.state!;
+  const forecast = retirementForecast(world, state);
+  const message = element('p', { id: 'message', className: 'warning' });
+  message.setAttribute('role', 'status');
+
+  const retire = button('Retire for good', () => {
+    const result = app.act({ type: 'retire' });
+    if (result.ok) show('summary');
+    else message.textContent = result.reason;
+  }, 'small');
+  const notYet = button('Not yet', () => show('port'), 'quiet small');
+
+  const listening = new AbortController();
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    show('port');
+  }, { signal: listening.signal });
+  const clear = mount(
+    root,
+    element('h2', { text: 'Retire from the sea?' }),
+    element('div', { id: 'consequences', className: 'card' }, ...retireWords(forecast).map((text) => element('p', { text }))),
+    lifeView(world, forecast.summary, element('h3', { text: 'If you retire today' })),
+    message,
+    element('div', { className: 'row foot' }, retire, notYet, button('Help (F1)', () => openHelp(root, app), 'quiet small')),
+  );
+  notYet.focus();
+  return () => {
+    listening.abort();
+    clear();
+  };
+};

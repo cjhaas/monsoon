@@ -98,9 +98,11 @@ export function headingAlong(points: readonly Position[], km: number): number {
 }
 
 /** How far the ship goes in one step from `sailedKm` along these points, at this time. */
-function stepKm(world: World, state: GameState, points: Position[], sailedKm: number, day: number): number {
-  const wind = windAt(world, state.seed, pointAlong({ points }, sailedKm), day);
-  const speed = speedKmPerDay(world, state.ship, headingAlong(points, sailedKm), wind);
+function stepKm(
+  world: World, seed: number, ship: ShipState, points: Position[], sailedKm: number, day: number,
+): number {
+  const wind = windAt(world, seed, pointAlong({ points }, sailedKm), day);
+  const speed = speedKmPerDay(world, ship, headingAlong(points, sailedKm), wind);
   return speed / world.config.stepsPerDay;
 }
 
@@ -112,6 +114,27 @@ const same = (a: Position, b: Position) => a.longitude === b.longitude && a.lati
 // Port-to-port routes round closed coasts, kept like the open ones in routes.ts: by world,
 // then by the two ports and the zones closed. A closed season asks for them again and again.
 const closedRoutes = new WeakMap<World, Map<string, ReturnType<typeof findRoute>>>();
+
+/**
+ * The way from a port or a point to another with these coasts closed: round them, never into
+ * them. The one reckoning of a course's way: the chart's, and the favours list's.
+ */
+export function wayRound(
+  world: World, from: string | Position, to: string | Position, closedZoneIds: readonly string[],
+): ReturnType<typeof findRoute> {
+  const ports = typeof from === 'string' && typeof to === 'string';
+  if (ports && closedZoneIds.length === 0) return portRoute(world, from, to);
+  const zones = world.wind.closedZones.filter((zone) => closedZoneIds.includes(zone.id));
+  const blocked = zones.map((zone) => zone.polygon.map(([longitude, latitude]) => ({ longitude, latitude })));
+  const at = (end: string | Position) => (typeof end === 'string' ? anchorageOf(world, end) : end);
+  if (!ports) return findRoute(world.grid, at(from), at(to), { blocked });
+  let cache = closedRoutes.get(world);
+  if (cache === undefined) closedRoutes.set(world, (cache = new Map()));
+  const key = [from, to, ...zones.map((zone) => zone.id)].join(' ');
+  let result = cache.get(key);
+  if (result === undefined) cache.set(key, (result = findRoute(world.grid, at(from), at(to), { blocked })));
+  return result;
+}
 
 /** The route `setCourse` would take to a destination, or why it would be refused. */
 export function routeTo(world: World, state: GameState, destination: Place): RouteTo {
@@ -142,20 +165,8 @@ export function routeTo(world: World, state: GameState, destination: Place): Rou
   }
 
   const closed = world.wind.closedZones.filter((zone) => isClosed(world, state.seed, zone.id, day));
-  const blocked = closed.map((zone) => zone.polygon.map(([longitude, latitude]) => ({ longitude, latitude })));
-  let result: ReturnType<typeof findRoute>;
-  if (state.place.kind !== 'port' || destination.kind !== 'port') {
-    result = findRoute(world.grid, from, to, { blocked });
-  } else if (closed.length === 0) {
-    result = portRoute(world, state.place.port, destination.port);
-  } else {
-    let cache = closedRoutes.get(world);
-    if (cache === undefined) closedRoutes.set(world, (cache = new Map()));
-    const key = [state.place.port, destination.port, ...closed.map((zone) => zone.id)].join(' ');
-    const known = cache.get(key);
-    result = known ?? findRoute(world.grid, from, to, { blocked });
-    cache.set(key, result);
-  }
+  const here = state.place.kind === 'port' ? state.place.port : from;
+  const result = wayRound(world, here, destination.kind === 'port' ? destination.port : to, closed.map((zone) => zone.id));
   if (result.ok) return result;
 
   if (closed.length > 0 && findRoute(world.grid, from, to).ok) {
@@ -195,7 +206,7 @@ export function sail(world: World, state: GameState, events: SimEvent[]): void {
   const day = (state.step - 1) / world.config.stepsPerDay;
   course.sailedKm = Math.min(
     course.lengthKm,
-    course.sailedKm + stepKm(world, state, course.points, course.sailedKm, day),
+    course.sailedKm + stepKm(world, state.seed, state.ship, course.points, course.sailedKm, day),
   );
   if (course.sailedKm < course.lengthKm) {
     state.place = { kind: 'sea', position: pointAlong(course, course.sailedKm) };
@@ -223,17 +234,34 @@ function usualYear(world: World): World {
   return usual;
 }
 
-/** Days to go `lengthKm` along these points from `sailed`, each step in the usual wind of its own day. */
-function daysAlong(world: World, state: GameState, points: Position[], sailed: number, lengthKm: number): number {
+/**
+ * Days to go `lengthKm` along these points from `sailed`, each step in the usual wind of its
+ * own day. Infinity, without finishing the reckoning, if the voyage would end `before` days
+ * after the start of the game or later.
+ */
+function daysAlong(
+  world: World, seed: number, ship: ShipState, startStep: number, points: Position[], sailed: number, lengthKm: number,
+  before = Infinity,
+): number {
   const usual = usualYear(world);
   let km = sailed;
   let steps = 0;
   while (km < lengthKm) {
-    const step = stepKm(usual, state, points, km, (state.step + Math.floor(steps)) / world.config.stepsPerDay);
+    const step = stepKm(usual, seed, ship, points, km, (startStep + Math.floor(steps)) / world.config.stepsPerDay);
     steps += Math.min(1, (lengthKm - km) / step);
     km += step;
+    // The same sum as the caller's arrival, which only grows from here.
+    if (startStep / world.config.stepsPerDay + steps / world.config.stepsPerDay >= before) return Infinity;
   }
   return steps / world.config.stepsPerDay;
+}
+
+/**
+ * The whole days of a voyage as the player is told them: the one rounding, for the chart and
+ * the favours list alike. A day begun counts; the noise of adding fractions does not.
+ */
+export function shownVoyageDays(days: number): number {
+  return Math.ceil(Math.round(days * 1e9) / 1e9);
 }
 
 export type Estimate = { ok: true; route: Route; days: number } | { ok: false; reason: string };
@@ -243,18 +271,40 @@ export function estimateVoyage(world: World, state: GameState, destination: Plac
   const result = routeTo(world, state, destination);
   if (!result.ok) return result;
   const { route } = result;
-  return { ok: true, route, days: daysAlong(world, state, route.points, 0, route.lengthKm) };
+  return { ok: true, route, days: daysAlong(world, state.seed, state.ship, state.step, route.points, 0, route.lengthKm) };
+}
+
+/**
+ * Days this ship would take over a route by the usual winds, leaving `leaving` days after the
+ * start; Infinity if it could not arrive sooner than `before` days after the start.
+ */
+export function usualVoyageDays(
+  world: World, ship: ShipState, seed: number, route: Pick<Route, 'points' | 'lengthKm'>, leaving: number,
+  before = Infinity,
+): number {
+  return daysAlong(world, seed, ship, leaving * world.config.stepsPerDay, route.points, 0, route.lengthKm, before);
+}
+
+/** Whether a zone is closed on this day in a year with no shift. */
+export function usuallyClosed(world: World, zoneId: string, day: number): boolean {
+  return isClosed(usualYear(world), 0, zoneId, day);
+}
+
+/** The closed zones in which this port lies, whether or not they are closed just now. */
+export function zonesOfPort(world: World, portId: string) {
+  return world.wind.closedZones.filter((zone) => inZone(world, zone.polygon, anchorageOf(world, portId)));
 }
 
 /** How far the next step will take the ship along its course, or null with no course. */
 export function nextStepKm(world: World, state: GameState): number | null {
   const { course } = state;
   if (course === null) return null;
-  return stepKm(world, state, course.points, course.sailedKm, timeInDays(world, state));
+  return stepKm(world, state.seed, state.ship, course.points, course.sailedKm, timeInDays(world, state));
 }
 
 /** The days left on the present course by the usual winds, or null with no course. */
 export function courseDaysLeft(world: World, state: GameState): number | null {
   const { course } = state;
-  return course === null ? null : daysAlong(world, state, course.points, course.sailedKm, course.lengthKm);
+  if (course === null) return null;
+  return daysAlong(world, state.seed, state.ship, state.step, course.points, course.sailedKm, course.lengthKm);
 }

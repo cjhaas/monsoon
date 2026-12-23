@@ -1,13 +1,18 @@
 import type { App, Screen, ScreenName, Show } from './app.ts';
+import { audienceScreen } from './screens/audience.ts';
 import { calendarScreen } from './screens/calendar.ts';
 import { chartScreen } from './screens/chart.ts';
+import { favoursScreen } from './screens/favours.ts';
 import { ledgerScreen } from './screens/ledger.ts';
 import { loadScreen } from './screens/load.ts';
 import { marketScreen } from './screens/market.ts';
 import { newGameScreen } from './screens/new-game.ts';
 import { portScreen } from './screens/port.ts';
+import { propertyScreen } from './screens/property.ts';
+import { retireScreen } from './screens/retire.ts';
 import { saveScreen } from './screens/save.ts';
 import { shipyardScreen } from './screens/shipyard.ts';
+import { summaryScreen } from './screens/summary.ts';
 import { tavernScreen } from './screens/tavern.ts';
 import { titleScreen } from './screens/title.ts';
 import { waitScreen } from './screens/wait.ts';
@@ -25,6 +30,11 @@ const SCREENS: Record<ScreenName, Screen> = {
   ledger: ledgerScreen,
   chart: chartScreen,
   save: saveScreen,
+  audience: audienceScreen,
+  favours: favoursScreen,
+  property: propertyScreen,
+  retire: retireScreen,
+  summary: summaryScreen,
 };
 
 /** One screen at a time on the root. */

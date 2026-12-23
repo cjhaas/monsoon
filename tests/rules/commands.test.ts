@@ -65,7 +65,7 @@ describe('dispatch', () => {
     const state = newState(world, 5);
     const commands = legalCommands(state, world);
     expect(new Set(commands.map((command) => command.type))).toEqual(
-      new Set(['advanceTime', 'setCourse', 'hireCrew', 'dismissCrew', 'buySupplies', 'buy', 'sleep', 'waitForWind']),
+      new Set(['advanceTime', 'setCourse', 'hireCrew', 'dismissCrew', 'buySupplies', 'buy', 'sleep', 'waitForWind', 'giveGift', 'askAudience', 'retire']),
     );
     for (const command of commands) expect(dispatch(structuredClone(state), command, world).ok).toBe(true);
   });

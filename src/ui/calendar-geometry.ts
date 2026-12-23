@@ -12,6 +12,10 @@ export interface Span {
   width: number;
 }
 
+/** The calendar's drawing, and the part of it that the year runs across, beside the names. */
+export const WIDTH = 1824;
+export const STRIP: Strip = { left: 444, width: WIDTH - 444 };
+
 /** 1 January is 0. */
 export function dayOfYear({ month, day }: { month: number; day: number }): number {
   return MONTH_LENGTHS.slice(0, month - 1).reduce<number>((sum, length) => sum + length, 0) + day - 1;

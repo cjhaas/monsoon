@@ -2,10 +2,11 @@
   "endDate": { "year": 1519, "month": 12, "day": 31 },
   "shortCareers": 50,
   "fullCareers": 2000,
-  "shortReplayFirst": 4,
+  "shortReplayFirst": 5,
   "fullReplayEvery": 20,
   "maxDaysKeptInPort": 366,
   "maxCommandsWithoutTime": 300,
+  "retireWithinDays": 400,
   "workerYoungGenerationMb": 2,
   "trader": {
     "supplyMarginFraction": 0.1,
@@ -23,9 +24,10 @@
   "waiter": {
     "daysAfterTurn": 25,
     "partners": {
-      "kilwa": "calicut", "mombasa": "calicut", "mogadishu": "calicut", "aden": "calicut", "muscat": "calicut",
-      "hormuz": "calicut", "cambay": "aden", "goa": "aden", "calicut": "aden", "colombo": "aden"
+      "kilwa": "calicut", "mombasa": "calicut", "malindi": "calicut", "mogadishu": "calicut", "aden": "calicut", "muscat": "calicut",
+      "hormuz": "calicut", "cambay": "aden", "goa": "aden", "calicut": "aden", "cochin": "aden", "colombo": "aden"
     }
   },
+  "courtier": { "reserveSilver": 20000, "workingSilver": 600, "errandMinSilver": 5000, "giftSpareSilver": 10000, "waitFirstDays": 30, "minShareWithHouse": 0.5 },
   "random": { "maxAdvanceDays": 40, "seaPointChance": 0.25, "otherCommandsPerWait": 4 }
 }

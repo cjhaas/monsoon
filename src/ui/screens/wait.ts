@@ -5,7 +5,7 @@ import type { Screen } from '../app.ts';
 import { button, element } from '../dom.ts';
 import { isFarOff, outlookWords, rangeWords, waitCost, waitQuestion } from '../port-words.ts';
 import { addEvent, dayWords, eventWords, type LogEntry } from '../sailing-words.ts';
-import { dateWords, portName, silverWords } from '../words.ts';
+import { dateWords, portName, silverWords, namesOf } from '../words.ts';
 import { inPort } from './in-port.ts';
 
 export const waitScreen: Screen = (root, app, show) => {
@@ -80,7 +80,7 @@ export const waitScreen: Screen = (root, app, show) => {
     const runs: LogEntry[] = [];
     for (const event of result.events) addEvent(runs, day, event, before);
     const happened = runs.map((run) => {
-      const words = eventWords(run.event, run.days);
+      const words = eventWords(run.event, run.days, namesOf(world));
       return element('li', { className: words.loss ? 'loss' : '', text: words.text });
     });
     const done = button('Done', () => show('port'));

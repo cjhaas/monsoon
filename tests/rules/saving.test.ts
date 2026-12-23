@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MonsoonApi } from '../../src/shell/api';
 import { createSaveStore, RENAME_TRIES, RENAME_WAIT_MS, type SaveFiles } from '../../src/shell/save-store';
-import { readSummary } from '../../src/sim';
+import { dispatch, fromSave, hashState, readSummary, toSave, type GameState } from '../../src/sim';
+import { isRetiredSlot, retiredSlot, slotNames } from '../../src/shell/slots';
 import { autosaveDue, type AutosaveQuestion } from '../../src/ui/autosave';
 import { createApp } from '../../src/ui/session';
 import { createWriteQueue, plainReason } from '../../src/ui/write-queue';
@@ -104,6 +105,178 @@ describe('the game in play', () => {
   it('refuses a command as the game does, and saves nothing for it', () => {
     const { app } = playing();
     expect(app.act({ type: 'sell', good: 'rice', quantity: 1 }).ok).toBe(false);
+  });
+});
+
+describe('a retired career', () => {
+  let folder: string;
+  beforeEach(() => {
+    folder = fs.mkdtempSync(join(tmpdir(), 'monsoon-retired-'));
+  });
+  afterEach(() => fs.rmSync(folder, { recursive: true, force: true }));
+
+  /** The app over real save files, on which writes to chosen slots can be made to fail. */
+  function onDisk() {
+    const store = createSaveStore(folder, 5);
+    const failing = { slots: (_slot: string) => false };
+    const host: MonsoonApi = {
+      saves: {
+        list: async () => store.listNewestFirst(),
+        read: async (slot) => store.read(slot),
+        write: async (slot, text) => {
+          if (failing.slots(slot)) throw new Error('the disk is full');
+          store.write(slot, text);
+        },
+      },
+    };
+    const app = createApp(world, host, false);
+    const held = (slot: string): GameState => {
+      const read = fromSave(world, store.read(slot)[0]!.text!);
+      if (!read.ok) throw new Error(read.reason);
+      return read.state;
+    };
+    /** Begins a game with this seed and retires from it. */
+    const retire = async (seed: number) => {
+      app.begin(newState(world, seed));
+      expect(app.act({ type: 'retire' }).ok).toBe(true);
+      const state = app.state!;
+      await app.settled();
+      app.leave();
+      await app.settled();
+      return state;
+    };
+    return { app, store, failing, held, retire, careers: () => store.list().filter(isRetiredSlot) };
+  }
+
+  it('has a slot of its own, which the autosaves of a later game leave alone', async () => {
+    const { app, store, held, retire, careers } = onDisk();
+    const state = await retire(1);
+    const slot = retiredSlot(hashState(state));
+    expect(careers()).toEqual([slot]);
+    expect(slotNames(world.config.saveSlots)).not.toContain(slot);
+    const kept = store.read(slot);
+
+    app.begin(newState(world, 2));
+    for (let day = 0; day < 30; day += 1) app.act({ type: 'sleep' });
+    app.leave();
+    await app.settled();
+    expect(held('autosave').retired).toBeNull();
+    expect(store.read(slot)).toEqual(kept);
+    expect(hashState(held(slot))).toBe(hashState(state));
+  });
+
+  it('never replaces another: two retirements keep two saves', async () => {
+    const { held, retire, careers } = onDisk();
+    const first = await retire(1);
+    const second = await retire(2);
+    expect(careers()).toHaveLength(2);
+    expect(hashState(held(retiredSlot(hashState(first))))).toBe(hashState(first));
+    expect(hashState(held(retiredSlot(hashState(second))))).toBe(hashState(second));
+  });
+
+  it('says so when the autosave fails, though its own save worked', async () => {
+    const { app, failing, careers } = onDisk();
+    failing.slots = (slot) => slot === 'autosave';
+    app.begin(newState(world, 1));
+    app.act({ type: 'retire' });
+    await app.settled();
+    expect(careers()).toHaveLength(1);
+    expect(app.saveProblem).toBe('The game could not be saved: the disk is full');
+  });
+
+  it('says so when its own save fails, though the autosave worked, and tries again on the way out', async () => {
+    const { app, failing, held, careers } = onDisk();
+    failing.slots = isRetiredSlot;
+    app.begin(newState(world, 1));
+    app.act({ type: 'retire' });
+    await app.settled();
+    expect(app.state!.retired).not.toBeNull();
+    expect(held('autosave').retired).not.toBeNull();
+    expect(app.saveProblem).toBe('The game could not be saved: the disk is full');
+    expect(careers()).toEqual([]);
+    failing.slots = () => false;
+    app.leave();
+    await app.settled();
+    expect(careers()).toHaveLength(1);
+  });
+});
+
+describe('a retired career with no slot of its own', () => {
+  let folder: string;
+  beforeEach(() => {
+    folder = fs.mkdtempSync(join(tmpdir(), 'monsoon-kept-'));
+  });
+  afterEach(() => fs.rmSync(folder, { recursive: true, force: true }));
+
+  /** A retired career saved in Slot 1 alone, and the app over real save files. */
+  function opened() {
+    const store = createSaveStore(folder, 5);
+    const failing = { slots: (_slot: string) => false };
+    const written: string[] = [];
+    const host: MonsoonApi = {
+      saves: {
+        list: async () => store.listNewestFirst(),
+        read: async (slot) => store.read(slot),
+        write: async (slot, text) => {
+          if (failing.slots(slot)) throw new Error('the disk is full');
+          written.push(slot);
+          store.write(slot, text);
+        },
+      },
+    };
+    const state = newState(world, 1);
+    expect(dispatch(state, { type: 'retire' }, world).ok).toBe(true);
+    store.write('slot-1', toSave(world, state));
+    const load = () => {
+      const read = fromSave(world, store.read('slot-1')[0]!.text!);
+      if (!read.ok) throw new Error(read.reason);
+      return read.state;
+    };
+    const app = createApp(world, host, false);
+    const open = async () => {
+      app.begin(load());
+      app.keepCareer();
+      await app.settled();
+    };
+    return { app, store, failing, written, open, slot: retiredSlot(hashState(load())) };
+  }
+
+  it('is written to one when it is opened, and only the first time', async () => {
+    const { app, written, open, slot } = opened();
+    await open();
+    expect(written).toEqual([slot]);
+    app.leave();
+    await open();
+    expect(written).toEqual([slot]);
+    expect(app.saveProblem).toBeNull();
+  });
+
+  it('is not written again where another slot of its own kind already holds it', async () => {
+    const { store, written, open } = opened();
+    store.write(retiredSlot('by-another-name'), store.read('slot-1')[0]!.text!);
+    await open();
+    expect(written).toEqual([]);
+  });
+
+  it('is said not to have been saved, saves nothing else, and is tried when opened again', async () => {
+    const { app, failing, written, open, slot } = opened();
+    failing.slots = isRetiredSlot;
+    await open();
+    expect(app.saveProblem).toBe('The game could not be saved: the disk is full');
+    app.leave();
+    await app.settled();
+    expect(written).toEqual([]);
+    failing.slots = () => false;
+    await open();
+    expect(written).toEqual([slot]);
+  });
+
+  it('leaves a game still being played alone', async () => {
+    const { app, written } = opened();
+    app.begin(newState(world, 2));
+    app.keepCareer();
+    await app.settled();
+    expect(written).toEqual([]);
   });
 });
 

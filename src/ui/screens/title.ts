@@ -1,4 +1,5 @@
-import type { Screen } from '../app.ts';
+import { screenFor, type Screen } from '../app.ts';
+import { CONTINUE_RETIRED } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
 import { openHelp } from '../help.ts';
 import { openSaved } from '../open-saved.ts';
@@ -32,7 +33,7 @@ export const titleScreen: Screen = (root, app, show) => {
     if (!open || left === null || app.saveProblem === null) return;
     const back = button('Return to the game', () => {
       app.begin(left, true);
-      show(left.place.kind === 'sea' ? 'chart' : 'port');
+      show(screenFor(left));
     });
     newGame.before(
       element('p', { id: 'save-problem', className: 'warning', text: `⚠ ${app.saveProblem}` }),
@@ -51,6 +52,8 @@ export const titleScreen: Screen = (root, app, show) => {
     reason.remove();
     resume.removeAttribute('aria-describedby');
     resume.disabled = false;
+    // Not to look like a game to be played.
+    if (newest.loaded.state.retired !== null) resume.textContent = CONTINUE_RETIRED;
     resume.addEventListener('click', () => openSaved(root, app, show, newest.loaded, newest.passedOver));
   });
 

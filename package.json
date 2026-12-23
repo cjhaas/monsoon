@@ -14,12 +14,13 @@
     "build:map": "node tools/build-map.ts",
     "report:routes": "node tools/draw-routes.ts",
     "report:wind": "node tools/draw-wind.ts",
-    "test:screens": "npm run build && playwright test",
+    "test:screens": "npm run build && env -u WAYLAND_DISPLAY xvfb-run -a -s \"-screen 0 1920x1200x24\" playwright test",
+    "test:screens:shown": "npm run build && playwright test",
     "soak": "node tools/soak/run.ts",
     "build": "vite build && vite build -c vite.shell.config.ts --mode main && vite build -c vite.shell.config.ts --mode preload",
     "package:win": "npm run build && node tools/package-win.ts",
     "install:win": "node tools/install-win.ts",
-    "smoke": "npm run build && node tools/smoke.ts",
+    "smoke": "npm run build && env -u WAYLAND_DISPLAY xvfb-run -a -s \"-screen 0 1920x1200x24\" node tools/smoke.ts",
     "smoke:win": "node tools/smoke-win.ts"
   },
   "dependencies": {

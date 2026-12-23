@@ -49,3 +49,28 @@ describe('what happened lately', () => {
     expect(lines(log)).toEqual([[40, '⚠ Wages went unpaid for 2 days; 48 silver is owed.']]);
   });
 });
+
+describe('the words for standing', () => {
+  const band = (type: 'bandGained' | 'bandLost'): SimEvent =>
+    ({ type, patron: 'aden', shownAs: 'the Emir of Aden', band: 'trusted', bandName: 'Trusted' });
+
+  it('names the band gained, and is no loss', () => {
+    expect(eventWords(band('bandGained'))).toEqual({
+      text: 'Your standing with the Emir of Aden has risen to Trusted', loss: false,
+    });
+  });
+
+  it('marks a band lost as a loss', () => {
+    expect(eventWords(band('bandLost'))).toEqual({
+      text: '⚠ Your standing with the Emir of Aden has fallen below Trusted', loss: true,
+    });
+  });
+
+  it('marks a favour failed as a loss, and one done as none', () => {
+    const patron = { patron: 'aden', shownAs: 'the Emir of Aden', favour: 1, standing: 3 };
+    expect(eventWords({ type: 'favourFailed', ...patron }).loss).toBe(true);
+    expect(eventWords({ type: 'favourDone', ...patron, payment: 700 })).toEqual({
+      text: 'The favour for the Emir of Aden is done: +700 silver', loss: false,
+    });
+  });
+});

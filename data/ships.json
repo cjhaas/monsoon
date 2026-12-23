@@ -23,7 +23,7 @@
     "sturdiness": 60,
     "price": 1600,
     "hull": "sewn",
-    "soldAt": ["kilwa", "mombasa", "mogadishu"]
+    "soldAt": ["kilwa", "mombasa", "malindi", "mogadishu"]
   },
   {
     "id": "gujarati-merchantman",

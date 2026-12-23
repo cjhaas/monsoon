@@ -18,5 +18,5 @@ export function autosaveDue({ reason, changed, daysSince, everyDays, events }: A
   // A game merely looked at must not replace the autosave of another.
   if (!changed) return false;
   if (reason !== 'command') return true;
-  return daysSince >= everyDays || events.some((event) => event.type === 'arrived');
+  return daysSince >= everyDays || events.some((event) => event.type === 'arrived' || event.type === 'retired');
 }

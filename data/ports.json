@@ -1,6 +1,7 @@
 [
   { "id": "kilwa", "name": "Kilwa", "longitude": 39.52, "latitude": -8.96, "labelSide": "left", "picture": "placeholder.webp" },
   { "id": "mombasa", "name": "Mombasa", "longitude": 39.67, "latitude": -4.05, "labelSide": "left", "picture": "placeholder.webp" },
+  { "id": "malindi", "name": "Malindi", "longitude": 40.12, "latitude": -3.22, "labelSide": "right", "picture": "placeholder.webp" },
   { "id": "mogadishu", "name": "Mogadishu", "longitude": 45.34, "latitude": 2.04, "labelSide": "left", "picture": "placeholder.webp" },
   { "id": "aden", "name": "Aden", "longitude": 45.03, "latitude": 12.79, "labelSide": "top", "picture": "placeholder.webp" },
   { "id": "muscat", "name": "Muscat", "longitude": 58.59, "latitude": 23.61, "labelSide": "left", "picture": "placeholder.webp" },
@@ -8,5 +9,6 @@
   { "id": "cambay", "name": "Cambay", "longitude": 72.62, "latitude": 22.31, "labelSide": "right", "picture": "placeholder.webp" },
   { "id": "goa", "name": "Goa", "longitude": 73.83, "latitude": 15.49, "labelSide": "right", "picture": "placeholder.webp" },
   { "id": "calicut", "name": "Calicut", "longitude": 75.78, "latitude": 11.25, "labelSide": "right", "picture": "placeholder.webp" },
+  { "id": "cochin", "name": "Cochin", "longitude": 76.24, "latitude": 9.97, "labelSide": "right", "picture": "placeholder.webp" },
   { "id": "colombo", "name": "Colombo", "longitude": 79.85, "latitude": 6.93, "labelSide": "bottom", "picture": "placeholder.webp" }
 ]

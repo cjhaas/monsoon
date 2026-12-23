@@ -252,7 +252,7 @@ describe('any run of commands', () => {
       }),
       { numRuns: 40, seed: 1480 },
     );
-  });
+  }, 30_000);
 });
 
 describe('a broken upkeep.json is refused', () => {

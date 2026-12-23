@@ -1,7 +1,7 @@
 // Going into a saved game, with a word first when it is not the latest the slot was given.
 
 import { dayNumber } from '../sim/index.ts';
-import type { App, Show } from './app.ts';
+import { screenFor, type App, type Show } from './app.ts';
 import { button, element, overlay } from './dom.ts';
 import type { Loaded, PassedOver } from './saved.ts';
 import { dateWords, slotTitle } from './words.ts';
@@ -16,9 +16,12 @@ export function openSaved(
   const { state, skipped, version } = loaded;
   const enter = () => {
     // An earlier version is not what Continue would find, until it has been saved again.
-    app.begin(state, version !== 'latest');
+    // A retired career is only read: nothing of it is to be saved over another game.
+    app.begin(state, version !== 'latest' && state.retired === null);
+    // A career that only an ordinary slot holds would be lost to a later game.
+    app.keepCareer();
     // A game saved at sea goes on from the chart, where its clock runs.
-    show(state.place.kind === 'sea' ? 'chart' : 'port');
+    show(screenFor(state));
   };
   if (passedOver === null && skipped.length === 0) {
     enter();

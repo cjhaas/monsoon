@@ -1,6 +1,10 @@
+import { AUTOSAVE_SLOT, isRetiredSlot } from '../shell/slots.ts';
 import { formatDate, fromDayNumber, type World } from '../sim/index.ts';
 
-export const slotTitle = (slot: string) => (slot === 'autosave' ? 'Autosave' : `Slot ${slot.replace('slot-', '')}`);
+export function slotTitle(slot: string): string {
+  if (isRetiredSlot(slot)) return 'Retired career';
+  return slot === AUTOSAVE_SLOT ? 'Autosave' : `Slot ${slot.replace('slot-', '')}`;
+}
 
 export function portName(world: World, port: string | null): string {
   if (port === null) return 'At sea';
@@ -18,4 +22,11 @@ export function owedWords(owed: number): string {
 
 export function silverWords(silver: number): string {
   return `${silver.toLocaleString('en-GB')} silver`;
+}
+
+export const goodName = (world: World, id: string) => world.goods.find((entry) => entry.id === id)!.name.toLowerCase();
+
+/** The names the news lines use. */
+export function namesOf(world: World) {
+  return { port: (id: string) => portName(world, id), good: (id: string) => goodName(world, id) };
 }

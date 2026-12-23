@@ -102,7 +102,7 @@ describe('the marks on the land', () => {
   it('all lie on land', () => {
     const wet = marks.filter((mark) => !onLand(coast, mark.longitude, mark.latitude));
     expect(wet.map(key)).toEqual([]);
-  });
+  }, 30_000);
 
   it('are only added to by zooming in', () => {
     const zooms = [minPixelsPerDegree(chart), 30, 45, 60, 90, 120, 150, chart.maxPixelsPerDegree];

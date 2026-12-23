@@ -2,10 +2,14 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  dispatch, hashState, legalCommands, toDayNumber, type Command, type GameState, type World,
+  dispatch, hashState, legalCommands, toDayNumber, type Command, type Favour, type GameState, type Offer, type World,
 } from '../../src/sim';
 import { playCareer, replayFailures } from '../../tools/soak/career.ts';
-import { checkSave, dayChecks, isListed, send } from '../../tools/soak/checks.ts';
+import {
+  checkSave, dayChecks, houseShareFault, isListed, offerFaults, outsideOfferFault, retirementFaults, send, stateFaults,
+  wealthFault,
+} from '../../tools/soak/checks.ts';
+import { PLAYERS, windingUp, worthOf } from '../../tools/soak/players.ts';
 import { careerSpec, isReplayed } from '../../tools/soak/run-soak.ts';
 import { readSettings } from '../../tools/soak/settings.ts';
 import { fixedWorld } from '../rules/fixed-data';
@@ -121,6 +125,155 @@ describe('a command from a player', () => {
   });
 });
 
+const favour = (id: number, patron: string): Favour => ({
+  id, patron, acceptedDay: 0, firstDay: null, lastDay: 300, deadline: 'thisSeason', change: 'spring-turn', great: false,
+  kind: 'stayAway', port: 'goa',
+});
+
+describe('the checks on favours and standing', () => {
+  it('report more than three favours', () => {
+    const state = game({ favours: ['kilwa', 'malindi', 'aden', 'hormuz'].map((patron, i) => favour(i + 1, patron)) });
+    expect(stateFaults(world, state)).toEqual(['4 favours are held, more than 3.']);
+    expect(dayChecks(world, 366)(state)).toContain('4 favours are held, more than 3.');
+    state.favours.pop();
+    expect(stateFaults(world, state)).toEqual([]);
+  });
+
+  it('report two favours for one patron', () => {
+    const state = game({ favours: [favour(1, 'aden'), favour(2, 'aden')] });
+    expect(stateFaults(world, state)).toEqual(['Two favours are held for the patron "aden".']);
+  });
+
+  it.each([101, -1, 2.5])('report a standing of %s', (standing) => {
+    const state = game();
+    state.patrons['aden']!.standing = standing;
+    expect(stateFaults(world, state)).toEqual([`Standing with "aden" is ${standing}, not a whole number from 0 to 100.`]);
+  });
+});
+
+/** A game just after an audience at Calicut that drew an offer, and the offer. */
+function offered(): { state: GameState; offer: Offer } {
+  for (let seed = 1; seed < 20; seed += 1) {
+    const state = newState(world, seed);
+    dispatch(state, { type: 'askAudience' }, world);
+    const { offer } = state.patrons['calicut']!;
+    if (offer !== null) return { state, offer };
+  }
+  throw new Error('No offer was drawn.');
+}
+
+describe('the check of an offer', () => {
+  it('passes one as drawn', () => {
+    const { state, offer } = offered();
+    expect(offerFaults(world, state, offer)).toEqual([]);
+  });
+
+  it('reports, by the rule and from outside it, more goods than could be carried', () => {
+    const { state } = offered();
+    const offer: Offer = {
+      patron: 'calicut', firstDay: null, lastDay: 300, acceptBy: 20, deadline: 'thisSeason', change: 'spring-turn',
+      great: false, kind: 'deliver', good: 'rice', units: 10_000, payment: 1,
+    };
+    expect(offerFaults(world, state, offer)).toEqual([
+      expect.stringMatching(/^An offer breaks a rule: /),
+      expect.stringMatching(/^An offer fails the check from outside: the goods are larger than the hold/),
+    ]);
+  });
+
+  it('reports from outside an errand that cannot be done in the days, and too few ports', () => {
+    const { state } = offered();
+    const terms = { patron: 'calicut', firstDay: null, deadline: 'thisSeason', change: 'spring-turn', great: false } as const;
+    const { minDaysToOffer } = world.patrons;
+    const days = (lastDay: number) => outsideOfferFault(world, state, { ...terms, lastDay, kind: 'envoy', port: 'mombasa', payment: 1 });
+    expect(days(minDaysToOffer)).toBe('mombasa cannot be reached and left in time');
+    expect(days(300)).toBeNull();
+    expect(days(minDaysToOffer - 1)).toBe(`only ${minDaysToOffer - 1} days are left`);
+    expect(outsideOfferFault(world, state, { ...terms, lastDay: 22, kind: 'deliver', good: 'horses', units: 1, payment: 1 }))
+      .toMatch(/^fewer than two ports serve the errand in time/);
+    expect(outsideOfferFault(world, state, { ...terms, lastDay: 300, kind: 'stayAway', port: 'cochin' }))
+      .toBe('no trade there lately');
+  });
+});
+
+describe('the checks at the end of a career', () => {
+  const retired = () => {
+    const state = game();
+    dispatch(state, { type: 'retire' }, world);
+    return state;
+  };
+
+  it('report a career that did not end in a retirement', () => {
+    expect(retirementFaults(world, game())).toEqual(['The career did not end in a retirement.']);
+    expect(retirementFaults(world, retired())).toEqual([]);
+  });
+
+  it('report commands listed or taken after retirement', () => {
+    const faults = retirementFaults(
+      world, retired(), () => ({ ok: true, steps: 0, events: [] }), () => [{ type: 'sleep' }],
+    );
+    expect(faults).toContain('Commands are still listed after retirement: sleep.');
+    expect(faults).toContain('A command was taken after retirement: askAudience.');
+  });
+
+  it('report wealth that is not silver less debts, whatever cargo is aboard', () => {
+    const state = game({ silver: 1000, owed: 100, cargo: { rice: 5 } });
+    state.patrons['aden']!.debt = 300;
+    expect(worthOf(state)).toBe(600);
+    expect(wealthFault(world, state, worthOf(state))).toEqual([]);
+    expect(wealthFault(world, state, 1000)).toEqual(['Wealth is reckoned as 1000, but silver less debts is 600.']);
+  });
+
+  it('report too few courtiers holding property', () => {
+    const career = (player: string, held: number) => ({ player, property: Array<string>(held).fill('house') });
+    const results = [career('courtier', 1), career('courtier', 0), career('courtier', 0), career('waiter', 0)];
+    expect(houseShareFault(results, 0.5)).toEqual(['Only 0.333 of courtier careers hold property at the end, under the floor of 0.5.']);
+    expect(houseShareFault(results, 0.3)).toEqual([]);
+  });
+
+  it('sells what is aboard, then retires, but not where a sale would break a promise', () => {
+    const state = game();
+    state.cargo['rice'] = 2;
+    state.cargoFrom['rice'] = { colombo: 2 };
+    const view = () => ({ world, state, listed: legalCommands(state, world) });
+    expect(windingUp(view())).toEqual({ type: 'sell', good: 'rice', quantity: 2 });
+    state.favours = [{ ...favour(1, 'aden'), kind: 'stayAway', port: 'calicut' }];
+    expect(windingUp(view())).toEqual({ type: 'retire' });
+  });
+});
+
+describe('the courtier', () => {
+  const years = { ...settings, endDate: { year: 1484, month: 12, day: 31 } };
+  const spec = { seed: 3, player: 'courtier', port: 'calicut' } as const;
+
+  it('asks audiences, takes favours and finishes some, and the same again', { timeout: 120_000 }, () => {
+    const result = playCareer(world, years, spec);
+    expect(result.failures).toEqual([]);
+    const sum = (pick: (values: number[]) => number[]) => pick([]).reduce((total, value) => total + value, 0);
+    expect(sum(() => Object.values(result.audiences).map((tally) => tally.asked))).toBeGreaterThan(0);
+    expect(sum(() => Object.values(result.favours).map((tally) => tally.offered))).toBeGreaterThan(0);
+    expect(sum(() => Object.values(result.favours).map((tally) => tally.taken))).toBeGreaterThan(0);
+    expect(sum(() => Object.values(result.favours).map((tally) => tally.done))).toBeGreaterThan(0);
+    expect(replayFailures(world, result, playCareer(world, years, spec))).toEqual([]);
+  });
+});
+
+describe('the end of every player\u2019s career', () => {
+  const short = { ...settings, endDate: { year: 1481, month: 3, day: 31 } };
+
+  it.each(PLAYERS)('is a retirement for the %s', { timeout: 60_000 }, (player) => {
+    const result = playCareer(world, short, { seed: 5, player, port: 'calicut' });
+    expect(result.failures).toEqual([]);
+    expect(result.retired).toBe(true);
+    expect(result.age).toBe(20);
+  });
+
+  it('is failed when no port is reached to retire in', () => {
+    // Given no days after the end date in which to retire.
+    const result = playCareer(world, { ...short, retireWithinDays: 0 }, { seed: 5, player: 'ledger-trader', port: 'calicut' });
+    expect(result.failures.map((failure) => failure.problem)).toEqual(['The career did not end in a retirement.']);
+  });
+});
+
 describe('a career', () => {
   const short = { ...settings, endDate: { year: 1481, month: 3, day: 31 } };
   const spec = { seed: 5, player: 'ledger-trader', port: 'calicut' } as const;
@@ -151,14 +304,16 @@ describe('a career', () => {
 
 describe('the deal', () => {
   it('spreads the careers evenly over players and ports', () => {
-    const specs = Array.from({ length: 40 }, (_, k) => careerSpec(world, k));
-    expect(new Set(specs.map((spec) => `${spec.player} ${spec.port}`)).size).toBe(40);
-    expect(specs.map((spec) => spec.seed)).toEqual(Array.from({ length: 40 }, (_, k) => k + 1));
+    const specs = Array.from({ length: 240 }, (_, k) => careerSpec(world, k));
+    const pairs = specs.map((spec) => `${spec.player} ${spec.port}`);
+    expect(new Set(pairs).size).toBe(PLAYERS.length * world.ports.length);
+    expect(new Set(pairs.map((pair) => pairs.filter((each) => each === pair).length))).toEqual(new Set([4]));
+    expect(specs.map((spec) => spec.seed)).toEqual(Array.from({ length: 240 }, (_, k) => k + 1));
   });
 
   it('replays one career in twenty, of every player', () => {
     const replayed = Array.from({ length: 2000 }, (_, k) => k).filter((k) => isReplayed(k, settings.fullReplayEvery));
     expect(replayed).toHaveLength(100);
-    expect(new Set(replayed.map((k) => careerSpec(world, k).player)).size).toBe(4);
+    expect(new Set(replayed.map((k) => careerSpec(world, k).player)).size).toBe(PLAYERS.length);
   });
 });

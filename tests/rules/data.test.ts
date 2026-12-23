@@ -6,8 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { readWorld } from '../../src/shell/read-data';
 import { buildWorld, checkReferences, DATA_FILES, type DataFile, type RawFiles } from '../../src/sim';
 import { dataDir, rawData, testWorld } from './helpers';
+import { readSettings } from '../../tools/soak/settings.ts';
 
 type Row = Record<string, unknown>;
+
+const adenAt = testWorld().ports.findIndex((port) => port.id === 'aden');
 
 /** The real data with one change made to one row of one list file. */
 function broken(file: DataFile, row: number, change: (values: Row) => void): RawFiles {
@@ -23,22 +26,30 @@ function problemsOf(files: RawFiles): string[] {
 }
 
 describe('real data', () => {
-  it('loads with ten ports, nine goods and three ships', () => {
+  it('loads with the ports the design names, nine goods and three ships', () => {
     const world = testWorld();
-    expect(world.ports.map((port) => port.id)).toEqual([
-      'kilwa', 'mombasa', 'mogadishu', 'aden', 'muscat', 'hormuz', 'cambay', 'goa', 'calicut', 'colombo',
-    ]);
+    expect(world.ports.map((port) => port.id).sort()).toEqual([
+      'kilwa', 'mombasa', 'malindi', 'mogadishu', 'aden', 'muscat', 'hormuz', 'cambay', 'goa', 'calicut', 'cochin',
+      'colombo',
+    ].sort());
     expect(world.goods.map((good) => good.id)).toEqual([
       'pepper', 'cinnamon', 'gold', 'ivory', 'horses', 'cotton-cloth', 'pearls', 'frankincense', 'rice',
     ]);
     expect(world.ships.map((ship) => ship.id)).toEqual(['sanbuq', 'mtepe', 'gujarati-merchantman']);
   });
 
+  it('gives the soak\'s waiter a partner port for every port', () => {
+    const ids = testWorld().ports.map((port) => port.id);
+    const { partners } = readSettings().waiter;
+    const faults = ids.filter((id) => !ids.includes(partners[id] ?? '') || partners[id] === id);
+    expect(faults).toEqual([]);
+  });
+
   it('sells each ship where the design says, with the right hulls', () => {
     const ships = testWorld().ships.map((ship) => [ship.id, ship.hull, ship.soldAt]);
     expect(ships).toEqual([
       ['sanbuq', 'sewn', ['aden', 'muscat', 'hormuz']],
-      ['mtepe', 'sewn', ['kilwa', 'mombasa', 'mogadishu']],
+      ['mtepe', 'sewn', ['kilwa', 'mombasa', 'malindi', 'mogadishu']],
       ['gujarati-merchantman', 'nailed', ['cambay']],
     ]);
   });
@@ -73,8 +84,8 @@ describe('broken data is refused, naming the file and field', () => {
     ],
     [
       'an out-of-range latitude',
-      broken('ports.json', 3, (port) => (port.latitude = 91)),
-      /^ports\.json, row 4 \(id "aden"\), field latitude: /,
+      broken('ports.json', adenAt, (port) => (port.latitude = 91)),
+      new RegExp(`^ports\\.json, row ${adenAt + 1} \\(id "aden"\\), field latitude: `),
     ],
     [
       'an extra unknown field',

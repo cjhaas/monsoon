@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildWorld, closedSeason, comingChanges, dispatch, fromDayNumber, hashState, isClosed, legalCommands,
-  repairQuote, sellIncome, sellPrice, shipQuote, shipType, buyPrice, tavernRumour, toDayNumber, turnDays,
-  usualDay, windForecast,
-  type Command, type DispatchResult, type GameState, type World,
+  buildWorld, closedSeason, comingChanges, dispatch, fromDayNumber, hashState, isClosed, legalCommands, repairQuote, sellIncome, sellPrice, shipQuote, shipType, buyPrice, tavernRumour, toDayNumber, turnDays, usualDay, windForecast, type Command, type DispatchResult, type GameState, type World, rumourOrder, seedRandom, nextInt,
 } from '../../src/sim';
 import { newState, rawData } from './helpers';
 import { fixedWorld } from './fixed-data';
@@ -173,7 +170,7 @@ describe('the forecast', () => {
       }
     }
     expect(faults.slice(0, 5)).toEqual([]);
-  });
+  }, 60_000);
 
   it('does not have the true day in its middle most years', () => {
     const state = newState(world, 1);
@@ -355,33 +352,106 @@ describe('the tavern rumour', () => {
     return { state, rumour: tavernRumour(w, state) };
   };
 
-  it('tells truly what would sell best at another port', () => {
-    for (let seed = 1; seed <= 30; seed += 1) {
-      const { state, rumour } = rumourAt(0, seed);
-      expect(rumour).not.toBeNull();
-      const { port, good, sell } = rumour!;
-      expect(port).not.toBe('calicut');
-      // What one unit would fetch, as the market there would show it.
-      expect(sell).toBe(sellIncome(world, state, port, good, 1));
-      const ratio = (id: string) => sellPrice(world, state, port, id) / buyPrice(world, state, 'calicut', id);
-      expect(ratio(good)).toBeGreaterThan(1);
-      expect(ratio(good)).toBe(Math.max(...world.goods.map((entry) => ratio(entry.id))));
+  const ratio = (state: GameState, here: string, there: string, good: string) =>
+    sellIncome(world, state, there, good, 1) / buyPrice(world, state, here, good);
+  /** The other ports where something bought here would sell for more. */
+  const paying = (state: GameState, here: string) =>
+    world.ports
+      .filter((port) => port.id !== here && world.goods.some((good) => ratio(state, here, port.id, good.id) > 1))
+      .map((port) => port.id);
+
+  it('tells truly what would sell best at another port, whenever any port would pay', () => {
+    const faults: string[] = [];
+    let told = 0;
+    for (const { id: here } of world.ports) {
+      for (let seed = 1; seed <= 30; seed += 1) {
+        const state = game({ place: at(here) }, seed);
+        const rumour = tavernRumour(world, state);
+        const open = paying(state, here);
+        if (rumour === null) {
+          if (open.length > 0) faults.push(`${here}, seed ${seed}: silent, though ${open.join(', ')} would pay`);
+          continue;
+        }
+        told += 1;
+        const { port, good, sell } = rumour;
+        expect(open).toContain(port);
+        // What one unit would fetch, as the market there would show it.
+        expect(sell).toBe(sellIncome(world, state, port, good, 1));
+        expect(ratio(state, here, port, good)).toBe(Math.max(...world.goods.map((entry) => ratio(state, here, port, entry.id))));
+      }
     }
+    expect(faults.slice(0, 5)).toEqual([]);
+    expect(told).toBeGreaterThan(0);
   });
 
-  it('speaks of the same port all through one period, and then may change', () => {
-    const { rumourDays } = harbour;
-    const first = rumourAt(0).rumour;
-    for (let on = 1; on < rumourDays; on += 1) expect(rumourAt(on).rumour).toEqual(first);
-    const ports = Array.from({ length: 20 }, (_, i) => rumourAt(i * rumourDays).rumour?.port);
-    expect(new Set(ports).size).toBeGreaterThan(3);
+  // Every market alike, so that stocks alone say which port pays.
+  const level: World = {
+    ...world,
+    economy: { ...world.economy, markets: world.economy.markets.map((row) => ({ ...row, price: 100, stock: 10 })) },
+  };
 
-    const state = game();
-    const port = tavernRumour(world, state)?.port;
-    for (let on = 1; on < rumourDays; on += 1) {
-      accepted(state, { type: 'sleep' });
-      expect(tavernRumour(world, state)?.port).toBe(port);
+  it.each(world.ports.map((port) => port.id).filter((id) => id !== 'calicut'))(
+    'is not silent about %s when it alone would pay',
+    (only) => {
+      for (let seed = 1; seed <= 10; seed += 1) {
+        const state = newState(level, seed);
+        for (const port of level.ports) {
+          if (port.id === 'calicut') continue;
+          for (const good of level.goods) state.markets[port.id]![good.id] = port.id === only ? 1 : 1_000_000;
+        }
+        expect(tavernRumour(level, state)?.port, `seed ${seed}`).toBe(only);
+      }
+    },
+  );
+
+  /** A port pays when one unit sold there would fetch more than one unit costs here. */
+  const pays = (state: GameState, here: string, there: string) =>
+    world.goods.some((good) => sellIncome(world, state, there, good.id, 1) > buyPrice(world, state, here, good.id));
+
+  it('tells of the first port in the period’s order that pays, and of no price at or under the cost here', () => {
+    const faults: string[] = [];
+    const periodOf = (day: number) => Math.floor(day / harbour.rumourDays);
+    for (const { id: here } of world.ports) {
+      for (let seed = 1; seed <= 15; seed += 1) {
+        for (const day of [0, 3, 40, 41, 200, 365]) {
+          // Stocks far from rest, so that many prices lie close to one another.
+          const state = game({ place: at(here), step: day * stepsPerDay }, seed);
+          const random = seedRandom(seed * 1000 + day);
+          for (const stocks of Object.values(state.markets)) {
+            for (const good of Object.keys(stocks)) stocks[good] = nextInt(random, 2, 400);
+          }
+          const order = rumourOrder(world, seed, here, periodOf(day));
+          expect([...order].sort()).toEqual(world.ports.map((port) => port.id).filter((id) => id !== here).sort());
+          const rumour = tavernRumour(world, state);
+          const first = order.find((there) => pays(state, here, there));
+          if (rumour?.port !== first) faults.push(`${here}, seed ${seed}, day ${day}: ${rumour?.port}, not ${first}`);
+          if (rumour && !(rumour.sell > buyPrice(world, state, here, rumour.good))) {
+            faults.push(`${here}, seed ${seed}, day ${day}: ${rumour.good} fetches ${rumour.sell}, no more than it costs`);
+          }
+        }
+      }
     }
+    expect(faults.slice(0, 5)).toEqual([]);
+  });
+
+  it('keeps one order through a period and takes another for the next', () => {
+    const orders = (day: number) => rumourOrder(world, 1, 'calicut', Math.floor(day / harbour.rumourDays)).join();
+    expect(orders(harbour.rumourDays - 1)).toBe(orders(0));
+    expect(orders(harbour.rumourDays)).not.toBe(orders(0));
+    const told = Array.from({ length: 20 }, (_, i) => rumourAt(i * harbour.rumourDays).rumour?.port);
+    expect(new Set(told).size).toBeGreaterThan(3);
+  });
+
+  it('says nothing of a good that would fetch no more than it costs, though its price there is higher', () => {
+    // What a port pays for the next unit is under its price at this stock: here 111 against
+    // a cost of 110, and one unit sold there fetches less than that.
+    const state = newState(level, 1);
+    for (const port of level.ports) for (const good of level.goods) state.markets[port.id]![good.id] = 1_000_000;
+    for (const good of level.goods) state.markets.calicut![good.id] = 10;
+    state.markets.mombasa!.rice = 8;
+    expect(sellPrice(level, state, 'mombasa', 'rice')).toBeGreaterThan(buyPrice(level, state, 'calicut', 'rice'));
+    expect(sellIncome(level, state, 'mombasa', 'rice', 1)).toBeLessThanOrEqual(buyPrice(level, state, 'calicut', 'rice'));
+    expect(tavernRumour(level, state)).toBeNull();
   });
 
   it('depends on the seed, changes nothing, and is silent at sea', () => {

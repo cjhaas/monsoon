@@ -1,0 +1,14 @@
+{
+  "startAge": 20,
+  "careerLastYear": 1520,
+  "silverPerPoint": 50000,
+  "silverPointsMax": 10,
+  "closingLines": [
+    { "fromScore": 0, "line": "You end your days in a rented room by the harbour, listening for news of other captains’ voyages." },
+    { "fromScore": 2, "line": "You have a small place of your own near the water, and enough put by to eat well. The harbour still knows your face." },
+    { "fromScore": 8, "line": "You retire to a house of your own, with a store behind it and good friends along the quay." },
+    { "fromScore": 20, "line": "You are a merchant of standing. Your door is open to captains, and your advice is asked before a voyage is made." },
+    { "fromScore": 40, "line": "Your holdings are rich and your household is large. Rulers send to you when they need a trusted hand." },
+    { "fromScore": 70, "line": "Yours is a great house, and its word carries in several ports. Captains not yet born will trade on what you built." }
+  ]
+}

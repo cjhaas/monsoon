@@ -291,6 +291,8 @@ The planner updates this after every task so a fresh session can pick up.
 
 **Notes for the next planner session**
 
+- **2026-12-22, later: milestone 2 is planned in `docs/plan-milestone-2.md` (patrons and retirement, the owner's choice). Work from that file; nothing below is current.**
+
 - **Where the planner stopped, end of 2026-12-22 (read this first; it replaces every older note below about commits, remotes and what is next).** Milestone 1 is complete: task 22 passed, the full soak is read, the Windows game is installed (shortcut on the desktop) and the handover was given. The owner has not played yet and wants to keep going. **Next: plan milestone 2.** Read `docs/monsoon-concept.md` for what lies beyond the first milestone (the "Out" list at the top of this file names the candidates: the eastern half of the ocean, patrons and audiences, rivals, combat, origins, fleets, storms, the blank chart, generated art, audio), propose a short milestone 2 scope to the owner as numbered choices, then write `docs/plan-milestone-2.md` in the shape of this file and work it with a builder and a checker for each task (`docs/planner.md`). Carry over the "Left as they are" list in the task 22 row. **Git:** the repository is public at `git@github.com:cjhaas/monsoon.git`, branch `main`, SHA-256 object format, MIT licence; the owner has committed and pushed milestone 1. Commits still happen only when the owner asks (section 7, item 1), and the command now ends with `git push`.
 
 - **Where the planner stopped on 2026-12-22 (read this first).** Task 21 has passed. Two things were in hand:

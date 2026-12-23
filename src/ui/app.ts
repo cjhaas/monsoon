@@ -26,6 +26,8 @@ export interface App {
   /** Saves as need be and puts the game down. */
   leave(): void;
   saveTo(slot: string): Promise<WriteResult>;
+  /** Gives the retired career in hand a slot of its own, if no slot of that kind holds it. */
+  keepCareer(): void;
   /** Resolves when no save is still being written. */
   settled(): Promise<void>;
   quit(): Promise<void>;
@@ -37,7 +39,14 @@ export interface App {
   failSaves(reason: string | null): void;
 }
 
-export type ScreenName = 'title' | 'newGame' | 'load' | 'port' | 'market' | 'tavern' | 'shipyard' | 'wait' | 'calendar' | 'ledger' | 'chart' | 'save';
+export type ScreenName = 'title' | 'newGame' | 'load' | 'port' | 'market' | 'tavern' | 'shipyard' | 'wait' | 'calendar' | 'ledger' | 'chart' | 'save' | 'audience' | 'favours'
+  | 'property' | 'retire' | 'summary';
+
+/** Where a game taken up is gone on with: a retired career is only ever read. */
+export function screenFor(state: GameState): ScreenName {
+  if (state.retired !== null) return 'summary';
+  return state.place.kind === 'sea' ? 'chart' : 'port';
+}
 
 export type Show = (name: ScreenName) => void;
 

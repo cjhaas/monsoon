@@ -1,12 +1,14 @@
 import type { Page } from '@playwright/test';
 import { MAP_WIDTH } from '../../src/chart/view';
+import { toSave } from '../../src/sim';
 import { HELP } from '../../src/ui/help';
-import { testWorld } from '../rules/helpers';
+import { newState, testWorld } from '../rules/helpers';
 import { expect, test, type Game } from './fixtures';
 
 const world = testWorld();
 const QUERY = 'debug=1&seed=1';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
 const help = (page: Page) => page.getByRole('dialog', { name: 'Controls' });
 const view = (page: Page) => page.evaluate(() => window.monsoonChart!.view());
 const clock = (page: Page) => page.evaluate(() => window.monsoonChart!.clock());
@@ -102,6 +104,34 @@ const CHECKS: Record<string, (game: Game) => Promise<void>> = {
     await page.keyboard.press('Home');
     expect((await view(page)).ppd).toBeLessThan(closer);
   },
+  async audience({ page }) {
+    for (const key of ['a', 'A']) {
+      await page.keyboard.press(key);
+      await expect(page.locator('#standing')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  },
+  async favours({ page }) {
+    // A debt is enough for the list to be in the menu.
+    const state = newState(world, 1);
+    state.patrons['aden']!.debt = 100;
+    await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, state));
+    await button(page, 'Load').click();
+    await button(page, 'Load Slot 1').click();
+    await button(page, 'Load it').click();
+    for (const key of ['f', 'F']) {
+      await page.keyboard.press(key);
+      await expect(page.locator('.favours-view')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  },
+  async retire({ page }) {
+    for (const key of ['r', 'R']) {
+      await page.keyboard.press(key);
+      await expect(page.getByRole('heading', { name: 'Retire from the sea?' })).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  },
   async leave({ page }) {
     for (const name of ['Market', 'Tavern', 'Shipyard', 'Wait for the wind', 'Wind calendar', 'Ledger', 'Save', 'Load']) {
       await button(page, name).click();
@@ -112,7 +142,7 @@ const CHECKS: Record<string, (game: Game) => Promise<void>> = {
   async focus({ page }) {
     await button(page, 'Market').focus();
     await page.keyboard.press('Tab');
-    await expect(button(page, 'Tavern')).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Audience (A)' })).toBeFocused();
   },
   async press({ page }) {
     for (const key of ['Enter', ' ']) {

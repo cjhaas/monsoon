@@ -154,13 +154,13 @@ describe('a short crew', () => {
 });
 
 describe('the closed coast', () => {
-  it('keeps ships in Cambay, Goa and Calicut in July, and no others', () => {
+  it('keeps ships in Cambay, Goa, Calicut and Cochin in July, and no others', () => {
     for (const port of world.ports) {
       const state = inPort(usual, port.id, day(7, 15));
       const before = hashState(state);
       const elsewhere = port.id === 'colombo' ? 'aden' : 'colombo';
       const result = dispatch(state, sail(toPort(elsewhere)), usual);
-      const closed = ['cambay', 'goa', 'calicut'].includes(port.id);
+      const closed = ['cambay', 'goa', 'calicut', 'cochin'].includes(port.id);
       expect(result.ok, port.id).toBe(!closed);
       if (!result.ok) {
         expect(result.reason).toMatch(/closed: no ship may leave/);
@@ -168,6 +168,12 @@ describe('the closed coast', () => {
       }
     }
     expect(dispatch(inPort(usual, 'calicut', day(1, 15)), sail(toPort('colombo')), usual).ok).toBe(true);
+  });
+
+  it('has Cochin inside it and Malindi outside it', () => {
+    const zones = (port: string) => closedZonesAt(usual, 1, shipPosition(usual, inPort(usual, port, day(7, 15))), day(7, 15));
+    expect(zones('cochin').map((zone) => zone.id)).toEqual(['west-india']);
+    expect(zones('malindi')).toEqual([]);
   });
 
   it('cannot be made for, but can be passed by', () => {
@@ -262,7 +268,7 @@ describe('under way', () => {
     fc.integer({ min: 0, max: seaTiles.length - 1 }).map((i) => ({ kind: 'sea', position: seaTiles[i]! }) as const),
   );
 
-  it('is never on land, and never gets further from where it is bound', async () => {
+  it('is never on land, and never gets further from where it is bound', { timeout: 30_000 }, async () => {
     await fc.assert(
       fc.property(anyPort, anyDestination, fc.integer({ min: 0, max: 700 }), fc.nat(1000), (from, to, today, seed) => {
         const state = inPort(world, from, today, seed);

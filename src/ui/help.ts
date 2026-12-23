@@ -2,6 +2,8 @@
 
 import { MAP_KEYS } from '../chart/keys.ts';
 import type { App } from './app.ts';
+import { patronHelp } from './audience-words.ts';
+import { careerHelp } from './career-words.ts';
 import { button, element, overlay } from './dom.ts';
 
 export const GAME_KEYS = {
@@ -12,6 +14,9 @@ export const GAME_KEYS = {
   sail: ['Enter'],
   back: ['Escape'],
   help: ['F1'],
+  audience: ['a', 'A'],
+  favours: ['f', 'F'],
+  retire: ['r', 'R'],
   fullScreen: ['F11'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -49,6 +54,9 @@ export const HELP: readonly { group: string; entries: readonly HelpEntry[] }[] =
   {
     group: 'In port',
     entries: [
+      { id: 'audience', control: named(GAME_KEYS.audience), does: 'Ask for an audience, where there is a ruler' },
+      { id: 'favours', control: named(GAME_KEYS.favours), does: 'The favours list, when you hold a favour or owe a debt' },
+      { id: 'retire', control: named(GAME_KEYS.retire), does: 'Retire from the sea; you are asked first' },
       { id: 'leave', control: named(GAME_KEYS.back), does: 'Back to port from the market, tavern and the rest' },
       { id: 'focus', control: 'Tab', does: 'Move from one button to the next' },
       { id: 'press', control: 'Enter or Space', does: 'Press the button marked' },
@@ -77,15 +85,25 @@ export function openHelp(root: HTMLElement, app: App): void {
     take();
     if (focused instanceof HTMLElement) focused.focus();
   };
-  const groups = HELP.map(({ group, entries }) =>
-    element('section', {}, element('h3', { text: group }), element('dl', {}, ...entries
-      .filter((entry) => inApp || !entry.appOnly)
-      .flatMap((entry) => [element('dt', { text: entry.control }), element('dd', { id: `help-${entry.id}`, text: entry.does })]))));
+  // The screens of the patrons have their own help, on what is meant there.
+  const aboutPatrons = root.dataset['screen'] === 'audience' || root.dataset['screen'] === 'favours'
+    // The favours list laid over the chart.
+    || root.querySelector('.overlay .favours-view') !== null;
+  const aboutCareer = ['property', 'retire', 'summary'].includes(root.dataset['screen'] ?? '');
+  const about = aboutCareer ? careerHelp(app.world) : aboutPatrons ? patronHelp(app.world) : null;
+  const title = aboutCareer ? 'Property, age and retirement' : aboutPatrons ? 'Patrons and favours' : 'Controls';
+  const groups = about !== null
+    ? about.map(({ heading, lines }) =>
+      element('section', {}, element('h3', { text: heading }), ...lines.map((text) => element('p', { text }))))
+    : HELP.map(({ group, entries }) =>
+      element('section', {}, element('h3', { text: group }), element('dl', {}, ...entries
+        .filter((entry) => inApp || !entry.appOnly)
+        .flatMap((entry) => [element('dt', { text: entry.control }), element('dd', { id: `help-${entry.id}`, text: entry.does })]))));
   const done = button('Close', close);
-  const box = element('section', { className: 'card help' },
-    element('h2', { text: 'Controls' }), element('div', { className: 'help-groups' }, ...groups), done);
+  const box = element('section', { className: about === null ? 'card help' : 'card help about' },
+    element('h2', { text: title }), element('div', { className: 'help-groups' }, ...groups), done);
   box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', 'Controls');
+  box.setAttribute('aria-label', title);
   const take = overlay(root, close, box);
   done.focus();
 }

@@ -11,7 +11,8 @@ export function shipType(world: World, ship: { type: string }): Ship {
   return type;
 }
 
-function supplySpace(world: World, food: number, water: number): number {
+/** Hold units taken by this much food and water. */
+export function supplySpace(world: World, food: number, water: number): number {
   return (
     Math.ceil(food / world.upkeep.foodRationsPerHoldUnit) +
     Math.ceil(water / world.upkeep.waterRationsPerHoldUnit)
@@ -22,9 +23,30 @@ function cargoSpace(world: World, state: GameState): number {
   return world.goods.reduce((sum, good) => sum + (state.cargo[good.id] ?? 0) * good.holdSpace, 0);
 }
 
-/** Hold units taken up by what is aboard, supplies and cargo together. */
+/** The envoys\u2019 parties aboard. */
+export function envoyParties(state: GameState): number {
+  return state.favours.filter((favour) => favour.kind === 'envoy' && favour.party === 'aboard').length;
+}
+
+/** Hold units the envoys\u2019 parties take. */
+export function envoySpace(world: World, state: GameState): number {
+  return envoyParties(state) * world.patrons.envoyHoldUnits;
+}
+
+/** Those who eat and drink at sea: the crew, and the envoys\u2019 parties, who do no work and draw no wage. */
+export function mouths(world: World, state: GameState): number {
+  return state.ship.crew + envoyParties(state) * world.patrons.envoyPartySize;
+}
+
+/** Rations of food and of water that those aboard get through in a day at sea. */
+export function seaRations(world: World, state: GameState): { food: number; water: number } {
+  const { foodPerCrewPerDay, waterPerCrewPerDay } = world.upkeep;
+  return { food: mouths(world, state) * foodPerCrewPerDay, water: mouths(world, state) * waterPerCrewPerDay };
+}
+
+/** Hold units taken up by what is aboard: supplies, cargo and envoys\u2019 parties. */
 export function holdUsed(world: World, state: GameState): number {
-  return supplySpace(world, state.food, state.water) + cargoSpace(world, state);
+  return supplySpace(world, state.food, state.water) + cargoSpace(world, state) + envoySpace(world, state);
 }
 
 export function holdFree(world: World, state: GameState): number {
@@ -32,8 +54,11 @@ export function holdFree(world: World, state: GameState): number {
 }
 
 /** `holdUsed`, shared out. Food and water are each rounded up to whole units of space. */
-export function holdParts(world: World, state: GameState): { cargo: number; food: number; water: number } {
-  return { cargo: cargoSpace(world, state), food: supplySpace(world, state.food, 0), water: supplySpace(world, 0, state.water) };
+export function holdParts(world: World, state: GameState): { cargo: number; food: number; water: number; envoys: number } {
+  return {
+    cargo: cargoSpace(world, state), food: supplySpace(world, state.food, 0), water: supplySpace(world, 0, state.water),
+    envoys: envoySpace(world, state),
+  };
 }
 
 /** Silver that falls due for one day: wages, and in port the crew's keep as well. */
@@ -47,13 +72,13 @@ export function crewCost(world: World, crew: number, where: 'port' | 'sea'): num
   return crew * (wagePerCrewPerDay + (where === 'port' ? portUpkeepPerCrewPerDay : 0));
 }
 
-/** Whole days the food aboard will feed the present crew. */
+/** Whole days the food aboard will feed those now aboard, at sea. */
 export function foodDays(world: World, state: GameState): number {
-  return Math.floor(state.food / (state.ship.crew * world.upkeep.foodPerCrewPerDay));
+  return Math.floor(state.food / seaRations(world, state).food);
 }
 
 export function waterDays(world: World, state: GameState): number {
-  return Math.floor(state.water / (state.ship.crew * world.upkeep.waterPerCrewPerDay));
+  return Math.floor(state.water / seaRations(world, state).water);
 }
 
 /** Takes up to `count` people off the crew, never below the minimum, and returns how many. */
@@ -65,8 +90,8 @@ function loseCrew(world: World, state: GameState, count: number): number {
 
 function eatAndDrink(world: World, state: GameState, events: SimEvent[]): void {
   const { upkeep } = world;
-  const foodNeeded = state.ship.crew * upkeep.foodPerCrewPerDay;
-  const waterNeeded = state.ship.crew * upkeep.waterPerCrewPerDay;
+  // The parties eat as the crew does; only the crew die of a shortage.
+  const { food: foodNeeded, water: waterNeeded } = seaRations(world, state);
   const hungry = state.food < foodNeeded;
   const thirsty = state.water < waterNeeded;
   state.food = Math.max(0, state.food - foodNeeded);
@@ -146,7 +171,7 @@ export function suppliesRefusal(world: World, state: GameState, food: number, wa
   if (state.place.kind !== 'port') return 'The ship is at sea: supplies can be bought only in port.';
   if (food === 0 && water === 0) return 'Nothing was asked for.';
   if (purchaseCost(world, food, water) > state.silver) return 'There is not enough silver for these supplies.';
-  const needed = supplySpace(world, state.food + food, state.water + water) + cargoSpace(world, state);
+  const needed = supplySpace(world, state.food + food, state.water + water) + cargoSpace(world, state) + envoySpace(world, state);
   if (needed > shipType(world, state.ship).holdSpace) {
     return 'There is not room in the hold for these supplies.';
   }

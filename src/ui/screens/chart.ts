@@ -5,18 +5,20 @@ import { createChart, type Chart } from '../../chart/chart.ts';
 import { paintScene, townAt, type Drawn } from '../../chart/scene.ts';
 import { MAP_HEIGHT, MAP_WIDTH, project, unproject, type Pixel, type View } from '../../chart/view.ts';
 import {
-  courseDaysLeft, dayNumber, distanceKm, estimateVoyage, foodDays, headingAlong, nextStepKm, pointAlong, shipPosition,
+  careerOver, courseDaysLeft, dayNumber, distanceKm, estimateVoyage, foodDays, headingAlong, nextStepKm, pointAlong, shipPosition, shownVoyageDays,
   shipType, timeInDays, waterDays, windAt,
   type Command, type Estimate, type GameState, type Place, type Position, type SimEvent,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { calendarView } from '../calendar-view.ts';
+import { overAtSeaWords } from '../career-words.ts';
+import { favoursView } from '../favours-view.ts';
 import { tickClock } from '../clock.ts';
 import { button, element, overlay } from '../dom.ts';
 import { loadView, saveView } from '../save-views.ts';
 import { GAME_KEYS, openHelp } from '../help.ts';
 import { dayWords, eventWords, supplyWarning, windWords, type LogEntry } from '../sailing-words.ts';
-import { dateWords, owedWords, portName, silverWords } from '../words.ts';
+import { dateWords, owedWords, portName, silverWords, namesOf } from '../words.ts';
 
 declare global {
   interface Window {
@@ -58,6 +60,7 @@ export const chartScreen: Screen = (root, app, show) => {
   const line = (id: string, className = '') => element('p', { id, className });
   const date = line('date', 'panel-date');
   const where = line('where');
+  const over = line('career-over', 'warning');
   const shortOnCourse = line('course-warning', 'warning');
   const windArrow = element('span', { className: 'wind-arrow', text: '↑' });
   windArrow.setAttribute('aria-hidden', 'true');
@@ -89,6 +92,7 @@ export const chartScreen: Screen = (root, app, show) => {
   const events = element('ul', { className: 'events' });
   const back = button('Back to port', () => show('port'), 'quiet');
   const calendar = button('Wind calendar', () => openCalendar(), 'quiet');
+  const favours = button('Favours', () => openFavours(), 'quiet');
   const save = button('Save', () => openSave(), 'quiet');
   const load = button('Load', () => openLoad(), 'quiet');
   const help = button('Help (F1)', () => openHelp(root, app), 'quiet');
@@ -100,6 +104,7 @@ export const chartScreen: Screen = (root, app, show) => {
     { className: 'chart-panel' },
     date,
     where,
+    over,
     shortOnCourse,
     element('p', {}, windArrow, windText),
     facts,
@@ -107,7 +112,7 @@ export const chartScreen: Screen = (root, app, show) => {
     pause,
     element('div', { className: 'row' }, ...speeds),
     element('div', { className: 'row' }, follow, calendar),
-    element('div', { className: 'row' }, save, load, help),
+    element('div', { className: 'row four' }, save, load, favours, help),
     problem,
     proposalText,
     element('div', { className: 'row' }, accept, cancel),
@@ -134,7 +139,7 @@ export const chartScreen: Screen = (root, app, show) => {
       const water = waterDays(world, state);
       lines.push(
         element('p', { id: 'proposal-destination', text: `To ${name}` }),
-        element('p', { text: `${Math.round(estimate.route.lengthKm).toLocaleString('en-GB')} km, about ${dayWords(Math.ceil(estimate.days))} by the usual winds` }),
+        element('p', { text: `${Math.round(estimate.route.lengthKm).toLocaleString('en-GB')} km, about ${dayWords(shownVoyageDays(estimate.days))} by the usual winds` }),
         element('p', { text: `Aboard: food for ${dayWords(food)}, water for ${dayWords(water)}` }),
       );
       const warning = supplyWarning(estimate.days, food, water);
@@ -154,9 +159,10 @@ export const chartScreen: Screen = (root, app, show) => {
     else {
       const to = bound ? portName(world, bound) : 'a point at sea';
       const left = courseDaysLeft(world, state)!;
-      where.textContent = `At sea, bound for ${to}: about ${dayWords(Math.ceil(left))} by the usual winds`;
+      where.textContent = `At sea, bound for ${to}: about ${dayWords(shownVoyageDays(left))} by the usual winds`;
       short = supplyWarning(left, foodDays(world, state), waterDays(world, state));
     }
+    over.textContent = underWay() && careerOver(world, state) ? overAtSeaWords(world.career.careerLastYear) : '';
     shortOnCourse.textContent = short ?? '';
     shortOnCourse.hidden = short === null;
     const wind = windAt(world, state.seed, shipPosition(world, state), timeInDays(world, state));
@@ -187,7 +193,7 @@ export const chartScreen: Screen = (root, app, show) => {
     problem.title = app.saveProblem ?? '';
     events.replaceChildren(
       ...app.log.slice(-4).map((entry) => {
-        const words = eventWords(entry.event, entry.days);
+        const words = eventWords(entry.event, entry.days, namesOf(world));
         return element('li', { className: words.loss ? 'loss' : '', text: `${dateWords(world, entry.day)}: ${words.text}` });
       }),
     );
@@ -282,6 +288,10 @@ export const chartScreen: Screen = (root, app, show) => {
 
   function openCalendar(): void {
     openCover(calendar, calendarView(world, state));
+  }
+
+  function openFavours(): void {
+    openCover(favours, favoursView(world, state));
   }
 
   function openSave(): void {

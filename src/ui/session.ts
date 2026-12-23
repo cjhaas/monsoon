@@ -2,14 +2,15 @@
 // saves the game when it should. No screen changes the game by any other way.
 
 import type { MonsoonApi } from '../shell/api.ts';
-import { AUTOSAVE_SLOT } from '../shell/slots.ts';
+import { AUTOSAVE_SLOT, isRetiredSlot, retiredSlot } from '../shell/slots.ts';
 import {
-  dayNumber, dispatch, toSave, type Command, type DispatchResult, type GameState, type SimEvent, type World,
+  dayNumber, dispatch, hashState, toSave, type Command, type DispatchResult, type GameState, type SimEvent, type World,
 } from '../sim/index.ts';
 import type { App } from './app.ts';
 import { autosaveDue, type AutosaveQuestion } from './autosave.ts';
 import { addEvent } from './sailing-words.ts';
-import { createWriteQueue, type WriteResult } from './write-queue.ts';
+import { readSlot } from './saved.ts';
+import { createWriteQueue, plainReason, type WriteResult } from './write-queue.ts';
 
 export function createApp(world: World, host: MonsoonApi, debug: boolean): App {
   /** Set by tests, through the debug handle, to make writing fail. */
@@ -21,6 +22,8 @@ export function createApp(world: World, host: MonsoonApi, debug: boolean): App {
   const listeners = new Set<() => void>();
   let changed = false;
   let savedDay = 0;
+  /** The careers being looked for, and written where no slot of their own holds them. */
+  let keeping: Promise<void> = Promise.resolve();
 
   function problem(reason: string | null): void {
     app.saveProblem = reason === null ? null : `The game could not be saved: ${reason}`;
@@ -35,11 +38,38 @@ export function createApp(world: World, host: MonsoonApi, debug: boolean): App {
     if (!autosaveDue({ reason, changed, daysSince: day - savedDay, everyDays, events })) return;
     changed = false;
     savedDay = day;
-    void queue.save(AUTOSAVE_SLOT, toSave(world, state)).then((result) => {
-      // A game that could not be written is still to be written.
-      if (!result.ok) changed = true;
-      problem(result.ok ? null : result.reason);
-    });
+    const text = toSave(world, state);
+    const writes = [queue.save(AUTOSAVE_SLOT, text)];
+    // A retired career is kept besides in a slot of its own, which no later game writes.
+    if (state.retired !== null) writes.push(queue.save(retiredSlot(hashState(state)), text));
+    // Each answered as it comes, so that what is wrong is known by the time the queue is idle;
+    // and one write that worked does not hide another that failed.
+    let failure: string | null = null;
+    for (const write of writes) {
+      void write.then((result) => {
+        if (!result.ok) {
+          // A game that could not be written is still to be written.
+          changed = true;
+          failure = result.reason;
+        }
+        problem(failure);
+      });
+    }
+  }
+
+  /** Writes a retired career to its own slot unless a slot of that kind already holds it. */
+  async function keep(career: string, text: string): Promise<void> {
+    try {
+      await queue.idle();
+      for (const slot of (await host.saves.list()).filter(isRetiredSlot)) {
+        const held = await readSlot(world, host, slot);
+        if (held.kind === 'game' && hashState(held.loaded.state) === career) return;
+      }
+      const result = await queue.save(retiredSlot(career), text);
+      if (!result.ok) problem(result.reason);
+    } catch (error) {
+      problem(plainReason(error));
+    }
   }
 
   const app: App = {
@@ -86,11 +116,18 @@ export function createApp(world: World, host: MonsoonApi, debug: boolean): App {
       return queue.save(slot, toSave(world, app.state!));
     },
 
-    settled: () => queue.idle(),
+    keepCareer(): void {
+      const { state } = app;
+      if (state === null || state.retired === null) return;
+      const [career, text] = [hashState(state), toSave(world, state)];
+      keeping = keeping.then(() => keep(career, text));
+    },
+
+    settled: () => keeping.then(() => queue.idle()),
 
     async beforeClose(): Promise<void> {
       autosave('quitting', []);
-      await queue.idle();
+      await app.settled();
     },
 
     async quit(): Promise<void> {

@@ -47,6 +47,9 @@ export function counter(name: string, onChange: () => void) {
 /** The layers laid over screens, the topmost last: only it hears the keys. */
 const layers: HTMLElement[] = [];
 
+/** Whether a cover lies over the screen: a screen\u2019s own keys must then leave the key to it. */
+export const covered = () => layers.length > 0;
+
 /**
  * Lays a cover over what is on the root, which keeps everything as it was but cannot be used.
  * Escape calls `onEscape`. Returns what takes the cover off again.

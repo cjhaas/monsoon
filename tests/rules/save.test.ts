@@ -77,7 +77,7 @@ describe('saving and loading', () => {
     }
     expect(seen.port).toBeGreaterThan(0);
     expect(seen.sea).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it('plays on after a load exactly as if never saved', () => {
     const { start, state: straight, played } = randomGame(7, 1000);
@@ -85,7 +85,7 @@ describe('saving and loading', () => {
     const resumed = loaded(toSave(world, start));
     for (const command of played.slice(500)) play(resumed, command);
     expect(hashState(resumed)).toBe(hashState(straight));
-  }, 20_000);
+  }, 30_000);
 
   it('gives a summary of the game, in port and at sea', () => {
     const world = fixedWorld();
@@ -190,16 +190,198 @@ describe('migrations', () => {
   });
 });
 
+/** The text of a save of an older version, made from a game as it is now, less what it did not have. */
+function olderSave(version: number, state: GameState, strip: (old: Record<string, unknown>) => void = () => {}): string {
+  const old = structuredClone(state) as unknown as Record<string, unknown>;
+  if (version < 9) {
+    delete old['portsCalled'];
+    delete old['voyages'];
+    delete old['retired'];
+  }
+  if (version < 8) {
+    for (const entry of Object.values(old['patrons'] as Record<string, Record<string, unknown>>)) {
+      delete entry['title'];
+      delete entry['property'];
+    }
+    for (const favour of old['favours'] as Record<string, unknown>[]) delete favour['calledElsewhere'];
+  }
+  if (version < 7) {
+    delete old['lastTradeDay'];
+    for (const entry of Object.values(old['patrons'] as Record<string, Record<string, unknown>>)) delete entry['debt'];
+  }
+  if (version < 6) delete old['cargoFrom'];
+  if (version < 5) {
+    delete old['favours'];
+    delete old['nextFavourId'];
+    for (const entry of Object.values(old['patrons'] as Record<string, Record<string, unknown>>)) {
+      for (const field of ['offer', 'offerUntil', 'favoursDone', 'greatFavoursDone', 'favoursFailed']) delete entry[field];
+    }
+  }
+  if (version < 4) delete old['patrons'];
+  if (version < 3) {
+    const markets = old['markets'] as Record<string, unknown>;
+    delete markets['malindi'];
+    delete markets['cochin'];
+  }
+  strip(old);
+  const port = state.place.kind === 'port' ? state.place.port : null;
+  const day = Math.floor(state.step / world.config.stepsPerDay);
+  const body = { version, summary: { port, day, silver: state.silver }, state: old };
+  return JSON.stringify({ format: 'monsoon-save', ...body, checksum: hashState(body) });
+}
+
+/** A market as the data has it at rest, read from the rows themselves. */
+const resting = (port: string) =>
+  Object.fromEntries(world.economy.markets.filter((row) => row.port === port).map((row) => [row.good, row.stock]));
+
+describe('a version 8 save', () => {
+  it('is read still sailing, its ports and voyages reckoned from the ledger', () => {
+    const state = newState(world, 1);
+    const seen = state.ledger['calicut']!;
+    state.step = 40 * world.config.stepsPerDay;
+    // Calicut and Colombo each seen twice, Aden once: five visits, the first of them no voyage.
+    const twice = { ...seen, before: { day: 0, prices: seen.prices } };
+    state.ledger = { colombo: twice, calicut: twice, aden: seen };
+    const text = olderSave(8, state);
+    expect(text).not.toMatch(/portsCalled|voyages|retired/);
+    const read = loaded(text);
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect([read.portsCalled, read.voyages, read.retired]).toEqual([['aden', 'calicut', 'colombo'], 4, null]);
+    expect({ ...read, portsCalled: null, voyages: 0 }).toEqual({ ...state, portsCalled: null, voyages: 0 });
+    expect(readSummary(text)).toEqual({ ok: true, summary: { port: 'calicut', day: 40, silver: state.silver } });
+  });
+});
+
+describe('a version 7 save', () => {
+  it('is read with no title and no property, a house’s goods held free to be paid for', () => {
+    const state = newState(world, 1);
+    state.favours = [{
+      kind: 'houseGoods', good: 'pepper', units: 4, sum: 368, calledElsewhere: true, patron: 'calicut', id: 1,
+      acceptedDay: 0, firstDay: null, lastDay: 100, deadline: 'roundTrip', change: 'autumn-turn', great: false,
+    }];
+    state.nextFavourId = 2;
+    const text = olderSave(7, state);
+    expect(text).not.toMatch(/calledElsewhere|"title"|"property"/);
+    const read = loaded(text);
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect(read).toEqual(state);
+    expect(Object.values(read.patrons).map((entry) => [entry.title, entry.property]))
+      .toEqual(world.patrons.patrons.map(() => [false, []]));
+    expect(dispatch(read, { type: 'completeFavour', favour: 1 }, world).ok).toBe(true);
+  });
+});
+
+describe('a version 6 save', () => {
+  it('is read owing no house and remembering no trade, its favour and offer kept', () => {
+    const state = newState(world, 1);
+    const errand = {
+      kind: 'deliver', good: 'gold', units: 4, firstDay: null, lastDay: 100, deadline: 'roundTrip',
+      change: 'autumn-turn', great: false, payment: 4700,
+    } as const;
+    state.favours = [{ ...errand, patron: 'aden', id: 1, acceptedDay: 0 }];
+    state.nextFavourId = 2;
+    Object.assign(state.patrons['calicut']!, { offer: { ...errand, patron: 'calicut', acceptBy: 20 }, offerUntil: 30 });
+    const read = loaded(olderSave(6, state));
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect(read).toEqual(state);
+    expect(Object.values(read.lastTradeDay)).toEqual(world.ports.map(() => null));
+    expect(Object.values(read.patrons).map((entry) => entry.debt)).toEqual(world.patrons.patrons.map(() => 0));
+  });
+});
+
+describe('a version 5 save', () => {
+  it('is read, its cargo of unknown origin and any standing offer withdrawn', () => {
+    const state = newState(world, 1);
+    state.cargo['rice'] = 3;
+    state.cargoFrom['rice'] = { unknown: 3 };
+    const offer = {
+      patron: 'calicut', kind: 'deliver', good: 'gold', units: 4, firstDay: null, lastDay: 100, deadline: 'roundTrip',
+      change: 'autumn-turn', great: false, payment: 4700, acceptBy: 20,
+    } as const;
+    const withOffer = structuredClone(state);
+    Object.assign(withOffer.patrons['calicut']!, { offer, offerUntil: 30 });
+    const read = loaded(olderSave(5, withOffer, (old) => {
+      delete (old['patrons'] as Record<string, { offer: Record<string, unknown> }>)['calicut']!.offer['acceptBy'];
+    }));
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect(read).toEqual(state);
+  });
+});
+
+describe('a version 4 save', () => {
+  it('is read with no favours, its standings and the calls its ledger knows of kept', () => {
+    const state = newState(world, 1);
+    state.step = 500 * world.config.stepsPerDay;
+    Object.assign(state.patrons['kilwa']!, { standing: 25, highestBand: 'known', lastCallDay: 0 });
+    Object.assign(state.patrons['aden']!, { lastCallDay: 321, giftsGiven: 2, giftYear: 1481 });
+    state.ledger['aden'] = { ...state.ledger['calicut']!, day: 321, arrived: 321 };
+    const text = olderSave(4, state, (old) => {
+      // Version 4 had no way to say a patron was never called on.
+      for (const entry of Object.values(old['patrons'] as Record<string, Record<string, unknown>>)) entry['lastCallDay'] ??= 0;
+    });
+    const read = loaded(text);
+    expect(checkInvariants(world, read)).toEqual([]);
+    // Kilwa was never seen, so never called on, whatever the save says.
+    state.patrons['kilwa']!.lastCallDay = null;
+    expect(read).toEqual({ ...state, portsCalled: ['aden', 'calicut'], voyages: 1 });
+    expect(read.favours).toEqual([]);
+    expect(read.nextFavourId).toBe(1);
+  });
+});
+
+describe('a version 3 save', () => {
+  it('is read as a stranger to every patron, each last called on when its port was last seen', () => {
+    const state = newState(world, 1);
+    const seen = state.ledger['calicut']!;
+    state.step = 500 * world.config.stepsPerDay;
+    state.ledger = { calicut: { ...seen, day: 40, arrived: 38 } };
+    const read = loaded(olderSave(3, state));
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect({ ...read, patrons: null }).toEqual({ ...state, patrons: null });
+    expect(Object.keys(read.patrons).sort()).toEqual(world.patrons.patrons.map((patron) => patron.id).sort());
+    for (const [id, entry] of Object.entries(read.patrons)) {
+      // A port the ledger has never seen was never called at.
+      const lastCallDay = id === 'calicut' ? 40 : null;
+      expect(entry, id).toEqual({
+        standing: 0, highestBand: 'stranger', lastCallDay, giftYear: 1482, giftsGiven: 0,
+        offer: null, offerUntil: null, favoursDone: 0, greatFavoursDone: 0, favoursFailed: 0, debt: 0,
+        title: false, property: [],
+      });
+    }
+  });
+});
+
+describe('a version 2 save', () => {
+  it('is read, Malindi and Cochin given their resting stocks and the other markets kept', () => {
+    const state = newState(world, 1);
+    play(state, { type: 'setCourse', destination: { kind: 'port', port: 'mombasa' } });
+    play(state, { type: 'advanceTime', steps: 10 * world.config.stepsPerDay });
+    const text = olderSave(2, state);
+    const read = loaded(text);
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect(Object.keys(read.markets).sort()).toEqual(world.ports.map((port) => port.id).sort());
+    expect(read.markets['malindi']).toEqual(resting('malindi'));
+    expect(read.markets['cochin']).toEqual(resting('cochin'));
+    const { malindi, cochin, ...others } = read.markets;
+    const { malindi: _m, cochin: _c, ...before } = state.markets;
+    expect(others).toEqual(before);
+    expect({ ...read, markets: null, patrons: null }).toEqual({ ...state, markets: null, patrons: null });
+    expect(readSummary(text)).toEqual({ ok: true, summary: { port: null, day: 10, silver: state.silver } });
+  });
+});
+
 describe('a version 1 save', () => {
   it('is read, each port’s arrival taken to be the day it was last seen', () => {
     const state = newState(world, 1);
     const seen = state.ledger['calicut']!;
     state.step = 40 * world.config.stepsPerDay;
     state.ledger = { calicut: { ...seen, day: 7, arrived: 7 }, colombo: { ...seen, day: 31, arrived: 31 } };
-    const old = structuredClone(state) as unknown as { ledger: Record<string, Record<string, unknown>> };
-    for (const entry of Object.values(old.ledger)) delete entry['arrived'];
-    const body = { version: 1, summary: { port: 'calicut', day: 40, silver: state.silver }, state: old };
-    const read = fromSave(world, JSON.stringify({ format: 'monsoon-save', ...body, checksum: hashState(body) }));
-    expect(read).toEqual({ ok: true, state });
+    const text = olderSave(1, state, (old) => {
+      for (const entry of Object.values(old['ledger'] as Record<string, Record<string, unknown>>)) delete entry['arrived'];
+    });
+    const read = loaded(text);
+    // Patrons came later: see the version 3 save.
+    expect({ ...read, patrons: null }).toEqual({ ...state, patrons: null, portsCalled: ['calicut', 'colombo'], voyages: 1 });
+    expect(checkInvariants(world, read)).toEqual([]);
   });
 });

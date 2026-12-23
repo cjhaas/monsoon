@@ -1,4 +1,6 @@
+import type { Favour } from './favours.ts';
 import type { Position } from './grid.ts';
+import { newStandings, type PatronState } from './patrons.ts';
 import { seedRandom, type RandomState } from './random.ts';
 import { recordArrival, restingMarkets } from './trade.ts';
 import type { World } from './world.ts';
@@ -50,6 +52,8 @@ export interface GameState {
   owed: number;
   /** Units aboard, by good id. */
   cargo: Record<string, number>;
+  /** Of the cargo, how many units of each good were bought at each port: see cargo.ts. */
+  cargoFrom: Record<string, Record<string, number>>;
   /** Stock of each good, by port id and then good id. */
   markets: Record<string, Record<string, number>>;
   /** By port id; a port never visited has no entry. */
@@ -58,6 +62,20 @@ export interface GameState {
   stakes: number;
   /** The day the last one was given, or null before the first. */
   lastStakeDay: number | null;
+  /** By port id: the last day anything was bought or sold there, or null if it never was. */
+  lastTradeDay: Record<string, number | null>;
+  /** Standing with each patron, by patron id. */
+  patrons: Record<string, PatronState>;
+  /** The favours accepted and not yet finished or failed. */
+  favours: Favour[];
+  /** The id the next favour accepted will have. */
+  nextFavourId: number;
+  /** The ids of the different ports the ship has called at, the start port among them. */
+  portsCalled: string[];
+  /** Arrivals in a port from the sea. */
+  voyages: number;
+  /** The day the captain retired, or null while the career lasts. */
+  retired: { day: number } | null;
   ship: ShipState;
   place: Place;
   course: Course | null;
@@ -82,10 +100,18 @@ export function newGame(world: World, seed: number, startPort = world.config.def
     water: startingSupplyDays * startingCrew * world.upkeep.waterPerCrewPerDay,
     owed: 0,
     cargo: Object.fromEntries(world.goods.map((good) => [good.id, 0])),
+    cargoFrom: Object.fromEntries(world.goods.map((good) => [good.id, {}])),
     markets: restingMarkets(world),
     ledger: {},
+    lastTradeDay: Object.fromEntries(world.ports.map((port) => [port.id, null])),
     stakes: 0,
     lastStakeDay: null,
+    patrons: newStandings(world, 0, startPort),
+    favours: [],
+    nextFavourId: 1,
+    portsCalled: [startPort],
+    voyages: 0,
+    retired: null,
     ship: { type: type.id, hull: type.sturdiness, crew: startingCrew },
     place: { kind: 'port', port: startPort },
     course: null,

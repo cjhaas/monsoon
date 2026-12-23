@@ -275,6 +275,8 @@ button.small {
 .port-money { min-height: calc(1.4 * (var(--type-large) + var(--type-small))); }
 .port-money p { margin: 0; }
 .port-money #owed { font-size: var(--type-small); }
+.port-when { min-height: calc(1.4 * (var(--type-large) + var(--type-small))); }
+#age { font-size: var(--type-small); }
 
 .port-body {
   display: flex;
@@ -303,6 +305,8 @@ button.small {
 .port-right {
   display: flex;
   flex: 1;
+  /* A long label must not take room from the picture. */
+  min-width: 0;
   flex-direction: column;
   gap: var(--space-small);
 }
@@ -311,7 +315,7 @@ button.small {
   flex-direction: column;
   gap: var(--space-small);
 }
-.port-menu button { min-height: 80px; }
+.port-menu button { min-height: 80px; white-space: nowrap; }
 
 .port-summary {
   display: flex;
@@ -339,6 +343,7 @@ button.small {
 .hold-cargo { background: var(--colour-hull); }
 .hold-food { background: var(--colour-gold); }
 .hold-water { background: var(--colour-shallow-sea); }
+.hold-envoys { background: var(--colour-secondary); }
 
 .goods {
   border-collapse: collapse;
@@ -434,3 +439,130 @@ button.small {
 .goods.ledger th, .goods.ledger td { padding: 2px 8px; vertical-align: top; }
 .goods.ledger .number { text-align: right; }
 .goods.ledger .mark { min-height: 1.3em; font-weight: 600; }
+
+/* --- Audiences and favours --- */
+
+/* Eight buttons in the port's menu need them closer set, and less room for the news. */
+.port-menu.crowded button { min-height: 64px; }
+.port-menu.crowded + .port-lately .events { max-height: 260px; }
+
+[data-screen='audience'] .screen { gap: 10px; }
+.audience-top { display: flex; align-items: baseline; gap: var(--space-large); }
+.audience-top h2 { line-height: 1.1; }
+[data-screen='audience'] .screen .card { width: 1600px; box-sizing: border-box; gap: 4px; padding: 8px var(--space-medium); }
+[data-screen='audience'] [hidden] { display: none; }
+.audience { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.audience #nothing { width: 1600px; text-align: center; }
+[data-screen='audience'] .screen #gift-card { flex-direction: row; align-items: center; gap: var(--space-medium); }
+#gift-card > p { flex: 1; }
+/* The reason under the button, with room to be read. */
+#gift-card .offer { flex: none; flex-direction: column; gap: 2px; width: 780px; text-align: center; }
+#gift-card button { flex: none; }
+.audience #property:empty { display: none; }
+.standing-bar { display: flex; width: 100%; border: var(--line) solid var(--colour-lapis); }
+.band {
+  flex-basis: 0;
+  padding: 0 4px;
+  border-right: var(--line) solid var(--colour-lapis);
+  background: var(--colour-panel);
+  text-align: center;
+  font-size: var(--type-small);
+}
+.band:last-child { border-right: 0; }
+.band.now { background: var(--colour-lapis); color: var(--colour-panel); font-weight: 600; }
+.standing-marks { position: relative; width: 100%; height: 30px; }
+.standing-mark { position: absolute; transform: translateX(-50%); font-size: var(--type-small); font-weight: 600; white-space: nowrap; }
+.title-given, .great { font-weight: 600; color: var(--colour-lapis); }
+.result { text-align: center; max-width: 1600px; }
+.foot { align-items: center; }
+
+.favours-view { display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }
+.favours-view .card { width: 1300px; box-sizing: border-box; gap: 2px; padding: 8px var(--space-medium); }
+.favours-view #debts { gap: 0; }
+
+.broken-warning { display: flex; align-items: center; justify-content: center; gap: var(--space-medium); }
+.broken-warning[hidden] { display: none; }
+.broken-warning button { min-width: 0; }
+
+.help.about .help-groups section { width: 480px; }
+.help.about .help-groups section:first-child { width: 480px; }
+.help.about p + p { margin-top: var(--space-small); }
+
+.calendar .due rect { fill: var(--colour-lapis); }
+.calendar .due text { fill: var(--colour-panel); }
+/* Four across: each as wide as its word needs. */
+.chart-panel .row.four > * { flex: auto; padding-inline: 4px; }
+/* What a trade broke: one line for each thing, clear of the edges. */
+[data-screen='market'] #message { white-space: pre-line; max-width: 1700px; }
+/* The days a favour's last day may be, and the number of one not yet known. */
+.calendar .due.unsure rect { fill: var(--colour-panel); stroke: var(--colour-lapis); stroke-width: 2; stroke-dasharray: 5 3; }
+.calendar .due.unsure text { fill: var(--colour-lapis); }
+#due-list { max-width: 1760px; }
+.calendar .due-span { stroke: var(--colour-lapis); stroke-width: 2; }
+
+/* --- Property, retirement and the life summary --- */
+
+.port-menu button.retire { margin-top: var(--space-small); }
+/* Nine entries: a property holder with favours, at a ruler's port. */
+.port-menu.full { gap: 8px; }
+.port-menu.full button { min-height: 58px; }
+.port-menu.full + .port-lately .events { max-height: 220px; }
+/* A save that failed is said above the list, which gives up room for it. */
+.port-menu.crowded + .port-lately:has(#save-problem) .events { max-height: 160px; }
+.port-menu.full + .port-lately:has(#save-problem) .events { max-height: 120px; }
+#career-over, #last-year { font-weight: 600; }
+
+#property { display: flex; flex-direction: column; gap: var(--space-small); }
+[data-screen='property'] [hidden] { display: none; }
+[data-screen='property'] .property-row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-large);
+  width: 1600px;
+  box-sizing: border-box;
+}
+.property-what { display: flex; flex-direction: column; gap: 4px; width: 820px; }
+.property-what h3 { font-size: var(--type-large); }
+.property-place { font-size: var(--type-small); color: var(--colour-secondary); }
+.property-action { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; }
+.property-action button { min-width: 160px; }
+.held-since { font-weight: 600; color: var(--colour-lapis); }
+
+[data-screen='summary'] .screen, [data-screen='retire'] .screen { gap: 10px; }
+[data-screen='retire'] h2 { font-size: 48px; line-height: 1.1; }
+[data-screen='summary'] h2 { line-height: 1.1; }
+[data-screen='summary'] [hidden] { display: none; }
+#consequences { width: 1600px; box-sizing: border-box; gap: 0; padding: 6px var(--space-medium); align-items: center; text-align: center; }
+.life {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 1600px;
+  box-sizing: border-box;
+  padding: 10px var(--space-medium);
+  background: var(--colour-panel);
+  border: var(--line) solid var(--colour-gold);
+  outline: var(--line) solid var(--colour-vermilion);
+  outline-offset: -7px;
+  font-variant-numeric: tabular-nums;
+}
+.life h3 { font-size: var(--type-large); }
+#life-span, #retired { color: var(--colour-secondary); }
+#closing-line {
+  max-width: 1400px;
+  text-align: center;
+  /* No line of one word. */
+  text-wrap: balance;
+  font: 600 40px / 1.25 var(--font-heading);
+}
+.life-figures { display: flex; justify-content: center; gap: var(--space-large); margin: 0; white-space: nowrap; }
+/* Nine figures at their largest need them closer. */
+.life-figures:has(#figure-debts) { gap: var(--space-medium); }
+.life-figures div { text-align: center; }
+.life-figures dt { color: var(--colour-secondary); font-size: var(--type-small); }
+.life-figures dd { margin: 0; font-weight: 600; }
+.houses { border-collapse: collapse; width: 1500px; font-size: var(--type-small); }
+.houses th, .houses td { padding: 1px var(--space-small); border-bottom: 1px solid var(--colour-land-edge); text-align: left; }
+.houses thead th { color: var(--colour-secondary); font-weight: 400; }
+.houses tr.untouched th, .houses tr.untouched td { color: var(--colour-secondary); font-weight: 400; }

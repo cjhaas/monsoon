@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { formatDate, fromDayNumber, toSave } from '../../src/sim';
-import { newState, testWorld } from '../rules/helpers';
+import { newState, testWorld, travelled } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
 
 const world = testWorld();
@@ -11,7 +11,7 @@ const silver = (amount: number) => `${amount.toLocaleString('en-GB')} silver`;
 
 /** A save that is nothing like a new game, so that loading it can be told apart. */
 function savedGame(): string {
-  const state = Object.assign(newState(world, 7), { silver: 1234 });
+  const state = Object.assign(travelled(world, newState(world, 7)), { silver: 1234 });
   state.place = { kind: 'port', port: 'muscat' };
   return toSave(world, state);
 }
@@ -29,7 +29,7 @@ test('the title, a new game at Aden, and back', async ({ open }) => {
   await screenshot(page, 'title');
 
   await page.getByRole('button', { name: 'New game' }).click();
-  await expect(page.getByRole('radio')).toHaveCount(10);
+  await expect(page.getByRole('radio')).toHaveCount(world.ports.length);
   const standard = world.ports.find((port) => port.id === world.config.defaultStartPort)!;
   await expect(page.getByRole('radio', { name: standard.name })).toBeChecked();
   await screenshot(page, 'new-game');

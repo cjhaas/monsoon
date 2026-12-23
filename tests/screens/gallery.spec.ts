@@ -5,16 +5,21 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { mkdirSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAP_WIDTH } from '../../src/chart/view';
-import { dayNumber, fromDayNumber, type GameState } from '../../src/sim';
+import { dayNumber, fromDayNumber, toSave, type GameState } from '../../src/sim';
 import { testWorld } from '../rules/helpers';
+import { beforeRetiringFullest, burdened, dayOn, loadSlot, middling, onDay, owning, poor, rich, richest } from './career-states';
 import { expect, test, type Game } from './fixtures';
+import {
+  captain, carrying, fullest, holding, JOBS, known, load, offering, stand,
+} from './patron-states';
 
 const world = testWorld();
 const FOLDER = 'reports/screens/gallery';
 const QUERY = 'debug=1&seed=1';
 const GROUPS = [
   'Title and new game', 'Port', 'Market and tavern', 'Shipyard', 'Waiting', 'Wind calendar', 'Chart and sailing',
-  'Ledger', 'Saving and loading', 'When things go wrong', 'Help', 'A short career',
+  'Ledger', 'Saving and loading', 'When things go wrong', 'Help', 'A short career', 'Audiences and favours',
+  'Property and retirement',
 ];
 
 /** How many pictures each group has so far, whichever test took them. */
@@ -169,7 +174,7 @@ test.describe('the gallery', () => {
     expect(money).toEqual({ moved: 0, offDate: 0, underSilver: true, inBand: true });
     // The top band holds its line at its fullest: the longest port name and date, a large debt.
     const spill = await page.locator('.port-top').evaluate((band) => {
-      const texts: Record<string, string> = { '#date': '30 September 1499', '#days-in-port': 'Day 888 in port', '#silver': '0 silver', '#owed': '⚠ Owed: 8,888 silver' };
+      const texts: Record<string, string> = { '#date': '30 September 1499', '#age': 'aged 39', '#days-in-port': 'Day 888 in port', '#silver': '0 silver', '#owed': '⚠ Owed: 8,888 silver' };
       band.querySelector('h2')!.textContent = 'Mogadishu';
       for (const [id, text] of Object.entries(texts)) band.querySelector(id)!.textContent = text;
       const buttons = [...band.querySelectorAll('button')];
@@ -436,6 +441,172 @@ test.describe('the gallery', () => {
     expect(loaded.silver).toBe(saved.silver);
     expect(loaded.cargo).toEqual(saved.cargo);
     await career('loaded-again');
+  });
+
+  test('audiences and favours', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const shot = camera(() => page, 'Audiences and favours');
+    const home = async () => {
+      if (await page.locator('.port-menu').count() === 0) await button(page, 'Back to port').click();
+    };
+    /** Loads a state and goes to its audience. */
+    const audience = async (state: GameState, name: string) => {
+      if (await page.locator('#standing').count()) await home();
+      await load(page, state);
+      await button(page, 'Audience (A)').click();
+      await shot(name);
+    };
+
+    await audience(offering(captain(), null), 'audience-no-offer');
+    for (const [kind, job] of Object.entries(JOBS)) {
+      await audience(offering(captain(), job), `audience-offer-${kind.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);
+    }
+    await audience(offering(stand(captain(), 'calicut', 65), { ...JOBS.deliver, great: true, units: 18, payment: 4200 }), 'audience-great-favour-and-title');
+    const dated = known();
+    await audience(offering(dated.state, dated.job), 'audience-offer-known-day');
+    await audience(offering(captain(), { ...JOBS.deliver, deadline: 'firstArrivals', acceptBy: 8 }), 'audience-offer-to-be-withdrawn');
+    await audience(offering(stand(captain(), 'calicut', 0), null), 'audience-standing-stranger');
+    await audience(offering(stand(captain(), 'calicut', 90), null), 'audience-standing-of-the-house');
+    const owing = captain('calicut', 100);
+    owing.patrons['calicut']!.debt = 920;
+    await audience(owing, 'audience-debt');
+    await audience(carrying(holding(offering(captain(), null), 'calicut', JOBS.deliver), 'rice', 2, 'colombo'), 'audience-goods-held-ready');
+    await button(page, 'Hand over').click();
+    await shot('audience-after-handing-over');
+    await audience(holding(offering(captain(), null), 'calicut', JOBS.houseGoods), 'audience-sum-held');
+    await audience(holding(offering(captain(), null), 'calicut', JOBS.envoy), 'audience-envoy-held');
+    await audience(fullest(), 'audience-fullest');
+    await page.keyboard.press('F1');
+    await shot('audience-help');
+    await page.keyboard.press('Escape');
+    await home();
+    await shot('audience-port-menu');
+    await button(page, 'Favours (F)').click();
+    await shot('favours-list-full');
+    await home();
+    await button(page, 'Wind calendar').click();
+    await shot('favours-calendar-marks');
+    await home();
+    await button(page, 'Set sail').click();
+    await button(page, 'Favours').click();
+    await shot('favours-over-the-chart');
+    await button(page, 'Back to the chart').click();
+    await shot('favours-chart-panel');
+    await home();
+
+    const debts = holding(holding(captain('kilwa'), 'aden', { ...JOBS.deliver, deadline: 'thisSeason' }), 'malindi', JOBS.houseGoods);
+    debts.patrons['calicut']!.debt = 920;
+    await load(page, debts);
+    await button(page, 'Favours (F)').click();
+    await shot('favours-late-and-debt');
+    await home();
+
+    const near = known();
+    await load(page, holding(holding(near.state, 'calicut', near.job), 'aden', { ...JOBS.envoy, port: 'cambay' }));
+    await button(page, 'Favours (F)').click();
+    await shot('favours-list-known-day');
+    await home();
+    await button(page, 'Wind calendar').click();
+    await shot('favours-calendar-known-day');
+    await home();
+
+    // What is still to be done, a closed coast to wait for, and a day or two to spare.
+    const summer = Object.assign(captain('colombo'), { step: 232 * world.config.stepsPerDay });
+    holding(summer, 'calicut', JOBS.houseGoods);
+    holding(summer, 'cochin', JOBS.deliver);
+    holding(summer, 'aden', { ...JOBS.envoy, port: 'calicut' });
+    await load(page, summer);
+    await button(page, 'Favours (F)').click();
+    await shot('favours-list-still-to-do');
+    await home();
+
+    const close = holding(captain('cochin'), 'calicut', JOBS.houseGoods, { calledElsewhere: true });
+    close.favours[0]!.firstDay = 0;
+    Object.assign(close.favours[0]!, { deadline: 'firstArrivals', change: 'autumn-turn', lastDay: 8 });
+    await load(page, close);
+    await button(page, 'Favours (F)').click();
+    await shot('favours-list-close-thing');
+    await home();
+
+    await load(page, holding(captain('colombo'), 'calicut', JOBS.stayAway));
+    await button(page, 'Market').click();
+    await shot('audience-market-warning');
+    await page.locator('#good-rice').getByRole('button', { name: /^Buy/ }).click();
+    await shot('audience-market-confirmation');
+    await button(page, 'Buy anyway').click();
+    await shot('audience-market-after-breaking');
+    await home();
+    await shot('audience-port-lately-broken');
+  });
+
+  test('property, age, retirement and the end of the career', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const shot = camera(() => page, 'Property and retirement');
+    /** Back to where a save can be loaded from, then loads this state. */
+    const take = async (state: GameState) => {
+      const home = button(page, /^Back to (the title screen|port|the audience)$|^Not yet$/);
+      while (await page.locator('.port-menu').count() === 0 && await home.count() > 0) await home.first().click();
+      await loadSlot(page, state);
+    };
+    const property = async (state: GameState, name: string) => {
+      await take(state);
+      await button(page, 'Audience (A)').click();
+      await button(page, 'Property and title').click();
+      await shot(name);
+    };
+    const standing = (value: number, silver: number) => offering(stand(captain('calicut', silver), 'calicut', value), null);
+
+    await property(standing(20, 900), 'property-cannot-buy-yet');
+    await property(standing(65, 60_000), 'property-can-buy');
+    await button(page, 'Buy a house in the merchant quarter').click();
+    await shot('property-confirmation');
+    await button(page, 'Buy it').click();
+    await shot('property-just-bought');
+    await property(owning(standing(90, 12_000), 'calicut', ['house', 'compound', 'land']), 'property-held-all-three');
+    await page.keyboard.press('F1');
+    await shot('property-help');
+    await page.keyboard.press('Escape');
+    await take(captain());
+    await shot('age-in-port');
+    await take(burdened());
+    await button(page, 'Retire (R)').click();
+    await shot('retire-confirmation');
+    await take(beforeRetiringFullest());
+    await button(page, 'Retire (R)').click();
+    await shot('retire-confirmation-fullest');
+    for (const [name, make] of [['poor', poor], ['middling', middling], ['rich', rich], ['fullest', richest]] as const) {
+      await take(make());
+      await shot(`summary-${name}`);
+    }
+    await button(page, 'Back to the title screen').click();
+    await expect(button(page, 'Continue: the life of a retired captain')).toBeVisible();
+    await shot('title-continue-retired');
+    await button(page, 'Load').click();
+    // Each of the four lives opened above from a slot the player saves in now has its own.
+    await expect(page.locator('[id^="slot-row-retired-"]')).toHaveCount(4);
+    // The retired careers are at the foot of the list.
+    await page.locator('.slots').evaluate((list) => (list.scrollTop = list.scrollHeight));
+    await shot('load-list-retired');
+    await button(page, 'Back').click();
+    await button(page, 'New game').click();
+    await button(page, 'Begin').click();
+
+    const after = onDay(burdened(), dayOn(1521, 1, 2));
+    after.favours.forEach((favour) => (favour.lastDay = dayOn(1521, 6, 1)));
+    await take(after);
+    await shot('port-after-1520');
+    await button(page, 'Favours (F)').click();
+    await shot('favours-after-1520');
+    await take(onDay(captain(), dayOn(1520, 3, 1)));
+    await shot('port-last-year');
+    const atSea = onDay(captain(), dayOn(1521, 2, 1));
+    atSea.place = { kind: 'sea', position: { longitude: 70, latitude: 6 } };
+    await button(page, 'Title').click();
+    await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, atSea));
+    await button(page, 'Load').click();
+    await button(page, 'Load Slot 1').click();
+    await expect(page.locator('#career-over')).toBeVisible();
+    await shot('sailing-after-1520');
   });
 
   // Last, so that it sees what every test before it pictured.

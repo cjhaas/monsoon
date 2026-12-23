@@ -1,11 +1,13 @@
 // The data files, built into the page.
 
+import career from '../../data/career.json';
 import chart from '../../data/chart.json';
 import config from '../../data/config.json';
 import economy from '../../data/economy.json';
 import goods from '../../data/goods.json';
 import harbour from '../../data/harbour.json';
 import grid from '../../data/map/grid.json';
+import patrons from '../../data/patrons.json';
 import ports from '../../data/ports.json';
 import sailing from '../../data/sailing.json';
 import ships from '../../data/ships.json';
@@ -25,4 +27,6 @@ export const DATA: Record<DataFile, unknown> = {
   'economy.json': economy,
   'harbour.json': harbour,
   'chart.json': chart,
+  'patrons.json': patrons,
+  'career.json': career,
 };

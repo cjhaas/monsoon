@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import {
-  buyRefusal, checkInvariants, comingChanges, dispatch, hashState, isSea, legalCommands, newGame, nextInt, routeTo,
-  seedRandom, sellRefusal, shipType, suppliesRefusal, tileCentre,
+  buyRefusal, careerOver, checkInvariants, comingChanges, dispatch, hashState, isSea, legalCommands, newGame, nextInt, routeTo,
+  seedRandom, sellRefusal, shipType, suppliesRefusal, tileCentre, toDayNumber,
   type Command, type GameState, type Position, type RandomState,
 } from '../../src/sim';
 import { testWorld } from './helpers';
@@ -24,9 +24,13 @@ for (let row = 0; row < grid.rows; row += 1) {
 
 const COMMANDS = 2000;
 const SAMPLE_EVERY = 100;
+const SAMPLE_EVERY_PAST = 10;
 /** A random captain soon goes broke, so a fresh one takes over this often, every other one rich. */
 const GAME_LENGTH = 100;
 const RICH_SILVER = 100_000;
+/** How often a captain in port retires. */
+const RETIRE_ONE_IN = 60;
+const lastDay = toDayNumber({ year: world.career.careerLastYear, month: 12, day: 31 }, world.config.startDate);
 
 /** The largest count from 1 that `refusal` allows, or 1 if it allows none. */
 function most(refusal: (count: number) => string | null, ceiling: number): number {
@@ -37,7 +41,10 @@ function most(refusal: (count: number) => string | null, ceiling: number): numbe
 
 /** A legal command: a type from the list, then its fields varied within what is allowed. */
 export function choose(random: RandomState, state: GameState): Command {
-  const listed = legalCommands(state, world);
+  const all = legalCommands(state, world);
+  // Retiring ends a game, so it is chosen only when nothing else is left: see `randomPlay`.
+  const others = all.filter((command) => command.type !== 'retire');
+  const listed = others.length > 0 ? others : all;
   // Waiting can pass a year at a stroke, so it is picked less often than the rest.
   const types = [...new Set(listed.map((command) => command.type))];
   const type = pick(random, types.flatMap((entry) => (entry === 'waitForWind' ? [entry] : [entry, entry, entry, entry])));
@@ -95,14 +102,39 @@ function examples(state: GameState): Command[] {
     ...comingChanges(world, state).map((change): Command => ({ type: 'waitForWind', change: change.id })),
     { type: 'repair', points: 1 },
     ...world.ships.map((ship): Command => ({ type: 'buyShip', ship: ship.id })),
+    ...world.patrons.patrons.map((patron): Command => ({ type: 'giveGift', patron: patron.id })),
+    ...world.patrons.patrons.map((patron): Command => ({ type: 'payDebt', patron: patron.id })),
+    { type: 'askAudience' },
+    { type: 'acceptFavour' },
+    { type: 'declineFavour' },
+    { type: 'retire' },
+    ...world.patrons.patrons.flatMap((patron) =>
+      (['house', 'compound', 'land'] as const).map((tier): Command => ({ type: 'buyProperty', patron: patron.id, tier }))),
+    // Every favour held, and one that is not.
+    ...[...state.favours.map((favour) => favour.id), state.nextFavourId].map(
+      (favour): Command => ({ type: 'completeFavour', favour }),
+    ),
   ];
 }
 
 const movesTime = new Set<Command['type']>(['advanceTime', 'sleep', 'waitForWind', 'repair']);
-function freshGame(random: RandomState, seed: number, rich: boolean): GameState {
+export function freshGame(random: RandomState, seed: number, rich: boolean): GameState {
   const result = newGame(world, seed, pick(random, portIds));
   if (!result.ok) throw new Error(result.reason);
-  if (rich) result.state.silver = RICH_SILVER;
+  if (rich) {
+    result.state.silver = RICH_SILVER;
+    // Well thought of, and lately trading everywhere, so that every kind of favour is asked.
+    for (const entry of Object.values(result.state.patrons)) {
+      entry.standing = nextInt(random, 40, 100);
+      entry.highestBand = world.patrons.bands.findLast((band) => band.from <= entry.standing)!.id;
+    }
+    for (const port of portIds) result.state.lastTradeDay[port] = 0;
+    // Some are very rich and have served greatly, so that property of every tier is bought.
+    if (nextInt(random, 0, 1) === 0) {
+      result.state.silver = 10 * RICH_SILVER;
+      for (const entry of Object.values(result.state.patrons)) Object.assign(entry, { favoursDone: 1, greatFavoursDone: 1 });
+    }
+  }
   return result.state;
 }
 
@@ -111,19 +143,36 @@ export function randomPlay(seed: number): void {
   it('stays sound and always lets time pass', () => {
     let state!: GameState;
     const random = seedRandom(seed + 1000);
+    const reached = { retired: 0, overAtSea: 0, overInPort: 0 };
     for (let i = 0; i < COMMANDS; i += 1) {
-      if (i % GAME_LENGTH === 0) state = freshGame(random, seed * 100 + i / GAME_LENGTH, i % (2 * GAME_LENGTH) > 0);
-      const command = choose(random, state);
+      if (i % GAME_LENGTH === 0 || state.retired !== null) {
+        const game = Math.floor(i / GAME_LENGTH);
+        state = freshGame(random, seed * 100 + game, i % (2 * GAME_LENGTH) > 0);
+        // Every fourth game starts in the last weeks of the last year.
+        if (game % 4 === 3) state.step = nextInt(random, lastDay - 40, lastDay) * stepsPerDay;
+      }
+      const retiring = nextInt(random, 0, RETIRE_ONE_IN - 1) === 0 && state.place.kind === 'port';
+      const command: Command = retiring ? { type: 'retire' } : choose(random, state);
       const step = state.step;
       const result = dispatch(state, command, world);
       const where = `seed ${seed}, command ${i}, ${JSON.stringify(command)}`;
       expect(result.ok ? '' : result.reason, where).toBe('');
       expect(checkInvariants(world, state), where).toEqual([]);
       if (movesTime.has(command.type)) expect(state.step, where).toBeGreaterThan(step);
+      if (state.retired !== null) {
+        reached.retired += 1;
+        expect(legalCommands(state, world), where).toEqual([]);
+      } else if (careerOver(world, state)) {
+        reached[state.place.kind === 'sea' ? 'overAtSea' : 'overInPort'] += 1;
+        if (state.place.kind === 'port') expect(legalCommands(state, world), where).toEqual([{ type: 'retire' }]);
+      }
 
-      if (i % SAMPLE_EVERY !== 0) continue;
+      // Past the end of the career the samples come closer, so that those states are tried too.
+      const past = state.retired !== null || careerOver(world, state);
+      if (i % (past ? SAMPLE_EVERY_PAST : SAMPLE_EVERY) !== 0) continue;
       const listed = legalCommands(state, world);
-      expect(listed.some((entry) => movesTime.has(entry.type)), where).toBe(true);
+      const ended = state.retired !== null || (state.place.kind === 'port' && careerOver(world, state));
+      if (!ended) expect(listed.some((entry) => movesTime.has(entry.type)), where).toBe(true);
       const before = hashState(state);
       for (const entry of listed) {
         const copy = structuredClone(state);
@@ -132,16 +181,23 @@ export function randomPlay(seed: number): void {
       const types = new Set(listed.map((entry) => entry.type));
       const ports = new Set(listed.flatMap((entry) =>
         entry.type === 'setCourse' && entry.destination.kind === 'port' ? [entry.destination.port] : []));
+      const buyable = new Set(listed.flatMap((entry) => (entry.type === 'buyProperty' ? [`${entry.patron} ${entry.tier}`] : [])));
+      const completable = new Set(listed.flatMap((entry) => (entry.type === 'completeFavour' ? [entry.favour] : [])));
       for (const example of examples(state)) {
         const unlisted =
           example.type === 'setCourse' && example.destination.kind === 'port'
             ? !ports.has(example.destination.port)
-            : !types.has(example.type);
+            : example.type === 'buyProperty'
+              ? !buyable.has(`${example.patron} ${example.tier}`)
+              : example.type === 'completeFavour'
+              ? !completable.has(example.favour)
+              : !types.has(example.type);
         if (!unlisted) continue;
         const copy = structuredClone(state);
         expect(dispatch(copy, example, world).ok, `${where}: unlisted ${JSON.stringify(example)}`).toBe(false);
         expect(hashState(copy)).toBe(before);
       }
     }
+    expect(Object.values(reached).every((count) => count > 0), JSON.stringify(reached)).toBe(true);
   }, 60_000);
 }

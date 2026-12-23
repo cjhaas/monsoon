@@ -1,6 +1,10 @@
 // Time passes one fixed step at a time: the ship moves, and each day's end has its costs.
 
+import { noteVoyage } from './career.ts';
 import type { SimEvent } from './events.ts';
+import { favourArrival, favoursDayEnd } from './favours.ts';
+import { yieldDayEnd } from './grants.ts';
+import { notePatronCall, patronsDayEnd } from './patrons.ts';
 import { closedZonesAt, sail } from './sailing.ts';
 import type { GameState } from './state.ts';
 import { marketDayEnd, recordArrival, recordPrices } from './trade.ts';
@@ -33,11 +37,21 @@ export function passTime(world: World, state: GameState, steps: number) {
     taken += 1;
     sail(world, state, events);
     const arrived = events.some((event) => event.type === 'arrived');
-    if (arrived) recordArrival(world, state);
+    if (arrived) {
+      noteVoyage(state);
+      recordArrival(world, state);
+      notePatronCall(world, state);
+      favourArrival(world, state, events);
+    }
     if (state.step % world.config.stepsPerDay === 0) {
+      // Before the day's charges, so that the year's yield can meet them.
+      yieldDayEnd(world, state, events);
       upkeepDayEnd(world, state, events);
       hullDamage(world, state, events);
       marketDayEnd(world, state);
+      patronsDayEnd(world, state, events);
+      favoursDayEnd(world, state, events);
+      // After the standings, which the prices go by.
       recordPrices(world, state);
     }
     if (arrived) break;

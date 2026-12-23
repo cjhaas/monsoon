@@ -76,7 +76,7 @@ if (built.ok) {
   }
   // `?screen=chart` (with `&view=whole` or `close`) or the name of a screen of the port goes
   // straight there in a new game, for tests; `&port=` says where it starts.
-  const screens = ['chart', 'port', 'market', 'tavern', 'shipyard', 'wait', 'calendar', 'ledger', 'save', 'load'] as const;
+  const screens = ['chart', 'port', 'market', 'tavern', 'shipyard', 'wait', 'calendar', 'ledger', 'save', 'load', 'audience', 'favours'] as const;
   const screen = screens.find((name) => name === asked.get('screen'));
   const made = screen ? newGame(world, chooseSeed(window.location.search), asked.get('port') ?? undefined) : null;
   if (made?.ok) {

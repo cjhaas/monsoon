@@ -13,6 +13,14 @@ export function outlookWords({ name, earliest, latest }: ForecastEntry, today: n
   return `${name} in ${from} to ${to} days`;
 }
 
+/** What is in the hold, part by part; envoys' parties are named only when there are any. */
+export function holdWords(
+  used: number, space: number, parts: { cargo: number; food: number; water: number; envoys: number }, parties: number,
+): string {
+  const aboard = parties === 0 ? '' : `, ${parties === 1 ? 'envoy\u2019s party' : 'envoys\u2019 parties'} ${parts.envoys}`;
+  return `Hold ${used} of ${space}: cargo ${parts.cargo}, food ${parts.food}, water ${parts.water}${aboard}`;
+}
+
 export interface SinceVisit {
   text: string;
   /** Which way the buying price went; null on a first visit or no change. */

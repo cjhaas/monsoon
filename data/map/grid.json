@@ -213,6 +213,10 @@
    "column": 43,
    "row": 155
   },
+  "malindi": {
+   "column": 45,
+   "row": 152
+  },
   "mogadishu": {
    "column": 68,
    "row": 129
@@ -240,6 +244,10 @@
   "calicut": {
    "column": 203,
    "row": 88
+  },
+  "cochin": {
+   "column": 205,
+   "row": 93
   },
   "colombo": {
    "column": 221,

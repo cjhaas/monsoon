@@ -71,7 +71,7 @@ describe('sea grid', () => {
         expect(tileAt(grid, longitude, latitude)).toEqual({ column, row });
       }
     }
-  });
+  }, 30_000);
 
   it('knows sea from land, and counts nothing outside the grid as sea', () => {
     expect(seaAt(65, 10)).toBe(true);
@@ -94,7 +94,7 @@ describe('sea grid', () => {
     }
   });
 
-  it('joins all ten ports by sea, with no sea tile cut off', () => {
+  it('joins every port by sea, with no sea tile cut off', () => {
     const main = flood(anchorage('kilwa'));
     for (const port of ports) expect(main.has(key(anchorage(port.id))), port.id).toBe(true);
     const seaTiles = grid.tiles.join('').split('0').length - 1;

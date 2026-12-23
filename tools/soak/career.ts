@@ -2,10 +2,11 @@
 
 import {
   dayNumber, dispatch, fromDayNumber, hashState, legalCommands, newGame, nextInt, seedRandom, toDayNumber,
-  formatDate, type Command, type GameState, type SimEvent, type World,
+  formatDate, lifeSummary, patronAt, repairQuote, unitsNotFrom, type Command, type Favour, type GameState, type SimEvent,
+  type World,
 } from '../../src/sim/index.ts';
-import { checkSave, dayChecks, send } from './checks.ts';
-import { makePlayer, worthOf, type PlayerName } from './players.ts';
+import { checkSave, dayChecks, offerFaults, retirementFaults, send, stateFaults, wealthFault } from './checks.ts';
+import { makePlayer, windingUp, worthOf, type PlayerName } from './players.ts';
 import type { SoakSettings } from './settings.ts';
 
 export interface CareerSpec {
@@ -31,6 +32,25 @@ export interface Voyage {
   lostCrew: boolean;
 }
 
+/** What became of the favours of one patron and kind. */
+export interface FavourTally {
+  offered: number;
+  taken: number;
+  done: number;
+  failed: number;
+  /** Still held on retiring, and so given up. */
+  held: number;
+}
+
+export interface AudienceTally {
+  asked: number;
+  /** Audiences with nothing on offer, whatever the reason. */
+  nothing: number;
+  /** Audiences at which an offer was due to be drawn, and those at which none could be. */
+  drawn: number;
+  drawnNothing: number;
+}
+
 export interface CareerResult extends CareerSpec {
   /** The first of them; `failureCount` counts them all. */
   failures: Failure[];
@@ -53,6 +73,28 @@ export interface CareerResult extends CareerSpec {
   /** Profit by "from|to": the port bought in and the port sold in. */
   trades: Record<string, number>;
   voyages: Voyage[];
+  /** By "patron|kind|great", great being "great" or "ordinary". */
+  favours: Record<string, FavourTally>;
+  /** Failed favours by "kind|reason". */
+  failReasons: Record<string, number>;
+  /** By "patron|month", the month as 1 to 12. */
+  audiences: Record<string, AudienceTally>;
+  /** By patron id: the band at the end and the highest ever held. */
+  standing: Record<string, { band: string; highest: string }>;
+  titles: string[];
+  property: { patron: string; tier: string }[];
+  propertySpent: number;
+  yearlyYield: number;
+  age: number;
+  score: number;
+  /** The place of the closing line in the data, from 0. */
+  closingLine: number;
+  /** Times a sum owed to a house began, and what is owed at the end. */
+  debtsBegun: number;
+  owingAtEnd: number;
+  retired: boolean;
+  /** The highest silver at the end of any day. */
+  mostSilver: number;
 }
 
 interface Lot {
@@ -66,6 +108,7 @@ const FAILURES_KEPT = 50;
 export function playCareer(world: World, settings: SoakSettings, spec: CareerSpec): CareerResult {
   const { stepsPerDay, startDate } = world.config;
   const endStep = (toDayNumber(settings.endDate, startDate) + 1) * stepsPerDay;
+  const stopStep = endStep + settings.retireWithinDays * stepsPerDay;
   const started = newGame(world, spec.seed, spec.port);
   if (!started.ok) throw new Error(started.reason);
   let state = started.state;
@@ -73,6 +116,32 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
   const result: CareerResult = {
     ...spec, failures: [], failureCount: 0, finalHash: '', silver: 0, worth: 0, daysAtSea: 0, daysInPort: 0, voyagesCompleted: 0,
     stakes: 0, hunger: 0, thirst: 0, deserted: 0, shipsBought: 0, bought: {}, sold: {}, profit: {}, trades: {}, voyages: [],
+    favours: {}, failReasons: {}, audiences: {}, standing: {}, titles: [], property: [], propertySpent: 0, yearlyYield: 0,
+    age: 0, score: 0, closingLine: 0, debtsBegun: 0, owingAtEnd: 0, retired: false, mostSilver: 0,
+  };
+  /** Every favour taken, as it was last seen. */
+  const taken = new Map<number, Favour>();
+  const see = (at: GameState) => {
+    for (const favour of at.favours) taken.set(favour.id, structuredClone(favour));
+  };
+  const tally = (patron: string, kind: string, great: boolean): FavourTally =>
+    (result.favours[`${patron}|${kind}|${great ? 'great' : 'ordinary'}`] ??= { offered: 0, taken: 0, done: 0, failed: 0, held: 0 });
+  const tallyOf = (favour: Favour) => tally(favour.patron, favour.kind, favour.great);
+  const whyFailed = (favour: Favour, at: GameState): string => {
+    switch (favour.kind) {
+      case 'deliver': {
+        const home = world.patrons.patrons.find((patron) => patron.id === favour.patron)!.port;
+        return unitsNotFrom(at, favour.good, home) < favour.units
+          ? 'last day passed with the goods not aboard' : 'goods aboard but not handed over in time';
+      }
+      case 'houseGoods':
+        if (!favour.calledElsewhere) return 'sum unpaid: no other port called at';
+        return at.silver < favour.sum ? 'sum unpaid: not enough silver' : 'sum unpaid: not brought back in time';
+      case 'envoy':
+        return favour.party === 'aboard' ? 'the named port not reached' : 'reply not brought back in time';
+      case 'stayAway':
+        return 'traded at the rival port';
+    }
   };
   const fail = (problem: string, at: GameState = state) => {
     result.failureCount += 1;
@@ -96,6 +165,23 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
         result[event.cause] += event.count;
         if (voyage !== null) voyage.lostCrew = true;
       } else if (event.type === 'crewLeft') result.deserted += event.count;
+      else if (event.type === 'favourAccepted') {
+        see(at);
+        tallyOf(taken.get(event.favour)!).taken += 1;
+      } else if (event.type === 'favourDone' || event.type === 'replyDelivered' || event.type === 'stayAwayKept') {
+        const favour = taken.get(event.favour)!;
+        tallyOf(favour).done += 1;
+        // Goods handed over are no longer there to be sold.
+        if (favour.kind === 'deliver') spend(favour.good, favour.units);
+      } else if (event.type === 'favourFailed' || event.type === 'envoyFailed' || event.type === 'stayAwayBroken') {
+        const favour = taken.get(event.favour)!;
+        tallyOf(favour).failed += 1;
+        const reason = `${favour.kind}|${whyFailed(favour, at)}`;
+        result.failReasons[reason] = (result.failReasons[reason] ?? 0) + 1;
+      } else if (event.type === 'goodsAboard') {
+        (lots[event.good] ??= []).push({ port: lastPort, units: event.units, unitCost: event.sum / event.units });
+      } else if (event.type === 'debtBegun') result.debtsBegun += 1;
+      else if (event.type === 'propertyBought') result.propertySpent += event.price;
       else if (event.type === 'arrived') {
         result.voyagesCompleted += 1;
         lastPort = event.port;
@@ -111,8 +197,22 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
     }
   };
 
+  /** Takes units from the lots, first bought first; `each` hears of every lot drawn on. */
+  function spend(good: string, units: number, each: (lot: Lot, units: number) => void = () => {}): void {
+    const held = lots[good] ?? [];
+    for (let left = units; left > 0 && held.length > 0; ) {
+      const lot = held[0]!;
+      const some = Math.min(left, lot.units);
+      each(lot, some);
+      lot.units -= some;
+      left -= some;
+      if (lot.units === 0) held.shift();
+    }
+  }
+
   const endOfDay = (at: GameState) => {
     for (const problem of check(at)) fail(problem, at);
+    result.mostSilver = Math.max(result.mostSilver, at.silver);
     if (at.place.kind === 'sea') result.daysAtSea += 1;
     else result.daysInPort += 1;
   };
@@ -127,8 +227,9 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
       if (!sent.ok) return false;
       left -= sent.steps;
       note(sent.events, at);
+      see(at);
       if (at.step % stepsPerDay === 0) endOfDay(at);
-      if (at.step >= endStep || sent.events.some((event) => event.type === 'arrived')) break;
+      if (at.step >= stopStep || sent.events.some((event) => event.type === 'arrived')) break;
     }
     return true;
   };
@@ -142,7 +243,7 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
     const { result: sent, problems } = send(world, state, command, listed);
     for (const problem of problems) fail(problem);
     if (!sent.ok) return false;
-    if (command.type === 'repair') copy.silver -= command.points * world.harbour.repairSilverPerHullPoint;
+    if (command.type === 'repair') copy.silver -= repairQuote(world, copy, command.points).silver;
     // Its events are counted from the copy, day by day.
     if (!passDays(copy, sent.steps, legalCommands(copy, world))) return false;
     if (command.type === 'repair') copy.ship.hull += command.points;
@@ -153,17 +254,49 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
     return true;
   };
 
+  /** An audience, with the offer it draws checked at once, from where it was drawn. */
+  const audience = (command: Command, listed: readonly Command[]): boolean => {
+    const patron = patronAt(world, (state.place as { port: string }).port)!;
+    const before = state.patrons[patron.id]!;
+    const today = dayNumber(state, world);
+    const due = before.debt === 0 && !state.favours.some((favour) => favour.patron === patron.id)
+      && (before.offerUntil === null || today >= before.offerUntil);
+    const { result: sent, problems } = send(world, state, command, listed);
+    for (const problem of problems) fail(problem);
+    if (!sent.ok) return false;
+    const heard = sent.events.find((event) => event.type === 'audience')!;
+    const { month } = fromDayNumber(today, startDate);
+    const count = (result.audiences[`${patron.id}|${month}`] ??= { asked: 0, nothing: 0, drawn: 0, drawnNothing: 0 });
+    count.asked += 1;
+    if (heard.offer === null) count.nothing += 1;
+    if (due) {
+      count.drawn += 1;
+      const offer = state.patrons[patron.id]!.offer;
+      if (offer === null) count.drawnNothing += 1;
+      else {
+        tally(patron.id, offer.kind, offer.great).offered += 1;
+        for (const problem of offerFaults(world, state, offer)) fail(problem);
+      }
+    }
+    note(sent.events, state);
+    return true;
+  };
+
   let idle = 0;
   try {
-    while (state.step < endStep) {
+    while (state.retired === null && state.step < stopStep) {
       const listed = legalCommands(state, world);
-      const command = player({ world, state, listed });
+      const view = { world, state, listed };
+      const command = state.step < endStep ? player(view) : windingUp(view);
       const step = state.step;
       if (command.type === 'advanceTime') {
         if (!passDays(state, command.steps, listed)) break;
       } else if (command.type === 'waitForWind' || command.type === 'repair') {
         if (!longCommand(command, listed)) break;
+      } else if (command.type === 'askAudience') {
+        if (!audience(command, listed)) break;
       } else {
+        if (command.type === 'retire') for (const favour of state.favours) tallyOf(favour).held += 1;
         const silver = state.silver;
         const atSea = state.place.kind === 'sea';
         const { result: sent, problems } = send(world, state, command, listed);
@@ -185,21 +318,17 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
           const { good, quantity } = command;
           const price = (state.silver - silver) / quantity;
           result.sold[good] = (result.sold[good] ?? 0) + quantity;
-          // First bought, first sold.
-          for (let left = quantity; left > 0; ) {
-            const lot = lots[good]![0]!;
-            const units = Math.min(left, lot.units);
+          spend(good, quantity, (lot, units) => {
             const gain = units * (price - lot.unitCost);
             result.profit[good] = (result.profit[good] ?? 0) + gain;
             const route = `${lot.port}|${lastPort}`;
             result.trades[route] = (result.trades[route] ?? 0) + gain;
-            lot.units -= units;
-            left -= units;
-            if (lot.units === 0) lots[good]!.shift();
-          }
+          });
         }
       }
 
+      see(state);
+      for (const problem of stateFaults(world, state)) fail(problem);
       idle = state.step === step ? idle + 1 : 0;
       if (idle > settings.maxCommandsWithoutTime) {
         fail(`The player is stuck: ${idle} commands with no time passing, the last ${JSON.stringify(command)}.`);
@@ -215,12 +344,26 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
   } catch (error) {
     fail(`The game could not be played on: ${(error as Error).stack ?? String(error)}`);
   }
-  if (state.step < endStep) fail('The career did not reach its end date.');
+  if (state.retired === null && state.step < endStep) fail('The career did not reach its end date.');
+  else for (const problem of retirementFaults(world, state)) fail(problem);
 
   result.finalHash = hashState(state);
   result.silver = state.silver;
-  result.worth = worthOf(world, state, lastPort);
+  result.worth = worthOf(state);
+  for (const problem of wealthFault(world, state, result.worth)) fail(problem);
   result.stakes = state.stakes;
+  const summary = lifeSummary(world, state);
+  for (const patron of summary.patrons) {
+    result.standing[patron.id] = { band: patron.band.id, highest: state.patrons[patron.id]!.highestBand };
+    if (patron.title !== null) result.titles.push(patron.id);
+    for (const { tier } of patron.properties) result.property.push({ patron: patron.id, tier });
+    result.owingAtEnd += patron.debt;
+  }
+  result.yearlyYield = summary.yearlyYield;
+  result.age = summary.age;
+  result.score = summary.score;
+  result.closingLine = world.career.closingLines.findIndex((row) => row.line === summary.closingLine);
+  result.retired = summary.retired;
   return result;
 }
 
