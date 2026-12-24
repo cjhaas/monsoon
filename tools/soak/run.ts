@@ -1,11 +1,12 @@
 // npm run soak                                    the full soak
 // npm run soak -- --careers 200                   fewer careers
+// npm run soak -- --player courtier --careers 400 careers of one player only, with its own report
 // npm run soak -- --seed 7 --player waiter --port aden    one career again, with its failures
 
 import { parseArgs } from 'node:util';
 import { playAndReplay } from './career.ts';
 import { PLAYERS, type PlayerName } from './players.ts';
-import { isReplayed, reportPath, runSoak } from './run-soak.ts';
+import { fullReportPath, isReplayed, playerReportPath, runSoak } from './run-soak.ts';
 import { readSettings } from './settings.ts';
 import { soakWorld } from './world.ts';
 
@@ -14,7 +15,13 @@ const { values } = parseArgs({
 });
 const settings = readSettings();
 
-if (values.seed !== undefined || values.player !== undefined || values.port !== undefined) {
+const only = values.seed === undefined && values.port === undefined ? values.player as PlayerName | undefined : undefined;
+if (only !== undefined && !PLAYERS.includes(only)) {
+  console.error(`--player takes one of ${PLAYERS.join(', ')}.`);
+  process.exit(2);
+}
+
+if (values.seed !== undefined || values.port !== undefined) {
   const { seed, player, port } = values;
   if (seed === undefined || port === undefined || !PLAYERS.includes(player as PlayerName)) {
     console.error(`One career needs --seed, --port and --player (${PLAYERS.join(', ')}).`);
@@ -33,9 +40,13 @@ if (values.seed !== undefined || values.player !== undefined || values.port !== 
     console.error('--careers takes a whole number of at least 1.');
     process.exit(2);
   }
-  const { results, runFailures, report } = await runSoak(settings, careers, (k) => isReplayed(k, settings.fullReplayEvery));
+  const path = only === undefined ? fullReportPath : playerReportPath(only);
+  // With one player there is no turn of players to spread the replays over.
+  const replayed = only === undefined
+    ? (k: number) => isReplayed(k, settings.fullReplayEvery) : (k: number) => k % settings.fullReplayEvery === 0;
+  const { results, runFailures, report } = await runSoak(settings, careers, replayed, path, only);
   const failures = results.reduce((total, result) => total + result.failureCount, runFailures.length);
   console.log(report.split('\n## Recorded voyages')[0]);
-  console.log(`The whole report: ${reportPath}`);
+  console.log(`The whole report: ${path}`);
   process.exitCode = failures > 0 ? 1 : 0;
 }

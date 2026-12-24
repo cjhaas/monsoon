@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { comingChanges, type DeadlineKind, type Favour, type FavourVoyage } from '../../src/sim';
 import {
-  betweenWords, daysLeftWords, deadlineKindWords, deadlineWords, listWords, nothingWords, patronHelp, standingHereWords, taskWords, voyageWords, whereWords,
+  betweenWords, daysLeftWords, deadlineKindWords, deadlineWords, heldStateWords, listWords, nothingWords, patronHelp, standingHereWords, taskWords, voyageWords, whereWords,
 } from '../../src/ui/audience-words';
 import { addEvent, eventWords, type LogEntry } from '../../src/ui/sailing-words';
 import { fixedWorld } from './fixed-data';
@@ -104,6 +104,17 @@ describe('the audience’s words', () => {
   const rice = { ...envoy, kind: 'deliver', good: 'rice', units: 12 } as unknown as Favour;
   const short = (aboard: number, more: Partial<FavourVoyage> = {}) =>
     voyage({ before: { kind: 'goods', aboard, wanted: 12 }, ...more });
+
+  it('says in words that none of the goods wanted is aboard, and what does not count', () => {
+    const at = state(50);
+    expect(heldStateWords(world, at, rice, 'calicut')).toBe('None of the 12 units of rice wanted is aboard yet.');
+    at.cargo['rice'] = 2;
+    at.cargoFrom['rice'] = { calicut: 2 };
+    expect(heldStateWords(world, at, rice, 'calicut'))
+      .toBe('None of the 12 units of rice wanted is aboard yet. 2 more aboard do not count: bought here.');
+    at.cargoFrom['rice'] = { colombo: 2 };
+    expect(heldStateWords(world, at, rice, 'calicut')).toBe('2 of the 12 units of rice wanted are aboard.');
+  });
 
   it('says how many of the goods count, and in the patron’s port where the rest must come from', () => {
     expect(voyageWords(world, state(50), rice, short(3, { here: true, days: 0 })))

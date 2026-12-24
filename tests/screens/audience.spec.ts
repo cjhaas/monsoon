@@ -112,7 +112,7 @@ test.describe('the audience', () => {
     ['goods ready', () => carrying(holding(held(captain()), 'calicut', JOBS.deliver), 'rice', 2, 'colombo'),
       '2 of the 2 units of rice wanted are aboard.', 'Hand over', null],
     ['goods bought here', () => carrying(holding(held(captain()), 'calicut', JOBS.deliver), 'rice', 2, 'calicut'),
-      '0 of the 2 units of rice wanted are aboard. 2 more aboard do not count: bought here.', 'Hand over', 'must come from another port'],
+      'None of the 2 units of rice wanted is aboard yet. 2 more aboard do not count: bought here.', 'Hand over', 'must come from another port'],
     ['a sum ready', () => holding(held(captain()), 'calicut', JOBS.houseGoods, { calledElsewhere: true }),
       'so the house will take it', 'Pay the sum', null],
     ['a sum before calling elsewhere', () => holding(held(captain()), 'calicut', JOBS.houseGoods),

@@ -105,7 +105,10 @@ interface Lot {
 
 const FAILURES_KEPT = 50;
 
-export function playCareer(world: World, settings: SoakSettings, spec: CareerSpec): CareerResult {
+/** The checks a test stands in for, to see that each is made and what it says recorded. */
+const CHECKS = { offerFaults, stateFaults, wealthFault };
+
+export function playCareer(world: World, settings: SoakSettings, spec: CareerSpec, checks = CHECKS): CareerResult {
   const { stepsPerDay, startDate } = world.config;
   const endStep = (toDayNumber(settings.endDate, startDate) + 1) * stepsPerDay;
   const stopStep = endStep + settings.retireWithinDays * stepsPerDay;
@@ -275,7 +278,7 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
       if (offer === null) count.drawnNothing += 1;
       else {
         tally(patron.id, offer.kind, offer.great).offered += 1;
-        for (const problem of offerFaults(world, state, offer)) fail(problem);
+        for (const problem of checks.offerFaults(world, state, offer)) fail(problem);
       }
     }
     note(sent.events, state);
@@ -287,7 +290,7 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
     while (state.retired === null && state.step < stopStep) {
       const listed = legalCommands(state, world);
       const view = { world, state, listed };
-      const command = state.step < endStep ? player(view) : windingUp(view);
+      const command = state.step < endStep ? player(view) : windingUp(view, spec.player === 'courtier');
       const step = state.step;
       if (command.type === 'advanceTime') {
         if (!passDays(state, command.steps, listed)) break;
@@ -328,7 +331,7 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
       }
 
       see(state);
-      for (const problem of stateFaults(world, state)) fail(problem);
+      for (const problem of checks.stateFaults(world, state)) fail(problem);
       idle = state.step === step ? idle + 1 : 0;
       if (idle > settings.maxCommandsWithoutTime) {
         fail(`The player is stuck: ${idle} commands with no time passing, the last ${JSON.stringify(command)}.`);
@@ -350,7 +353,7 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
   result.finalHash = hashState(state);
   result.silver = state.silver;
   result.worth = worthOf(state);
-  for (const problem of wealthFault(world, state, result.worth)) fail(problem);
+  for (const problem of checks.wealthFault(world, state, result.worth)) fail(problem);
   result.stakes = state.stakes;
   const summary = lifeSummary(world, state);
   for (const patron of summary.patrons) {

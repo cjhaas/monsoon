@@ -214,7 +214,9 @@ export function heldStateWords(world: World, state: GameState, favour: Favour, p
       const good = goodName(world, favour.good);
       const count = unitsNotFrom(state, favour.good, port);
       const bought = (state.cargo[favour.good] ?? 0) - count;
-      const aboard = `${Math.min(count, favour.units)} of the ${units(favour.units, good)} wanted ${count === 1 ? 'is' : 'are'} aboard.`;
+      const wanted = `of the ${units(favour.units, good)} wanted`;
+      const aboard = count === 0 ? `None ${wanted} is aboard yet.`
+        : `${Math.min(count, favour.units)} ${wanted} ${count === 1 ? 'is' : 'are'} aboard.`;
       return bought > 0 ? `${aboard} ${bought} more aboard ${bought === 1 ? 'does' : 'do'} not count: bought here.` : aboard;
     }
     case 'houseGoods':

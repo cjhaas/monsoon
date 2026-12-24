@@ -1,8 +1,10 @@
 // Each check of the soak test is shown its fault.
 
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  dispatch, hashState, legalCommands, toDayNumber, type Command, type Favour, type GameState, type Offer, type World,
+  dispatch, hashState, legalCommands, portRoute, shipType, toDayNumber, usuallyClosed, usualVoyageDays, type Command, type Favour, type GameState, type Offer, type World,
 } from '../../src/sim';
 import { playCareer, replayFailures } from '../../tools/soak/career.ts';
 import {
@@ -10,7 +12,7 @@ import {
   wealthFault,
 } from '../../tools/soak/checks.ts';
 import { PLAYERS, windingUp, worthOf } from '../../tools/soak/players.ts';
-import { careerSpec, isReplayed } from '../../tools/soak/run-soak.ts';
+import { careerSpec, isReplayed, runSoak } from '../../tools/soak/run-soak.ts';
 import { readSettings } from '../../tools/soak/settings.ts';
 import { fixedWorld } from '../rules/fixed-data';
 import { newState } from '../rules/helpers';
@@ -195,6 +197,93 @@ describe('the check of an offer', () => {
   });
 });
 
+describe('the check of an offer from outside, at its limits', () => {
+  const terms = { patron: 'calicut', firstDay: null, deadline: 'thisSeason', change: 'spring-turn', great: false } as const;
+  const envoy = (state: GameState, lastDay: number) =>
+    outsideOfferFault(world, state, { ...terms, lastDay, kind: 'envoy', port: 'mombasa', payment: 1 });
+
+  /** The whole days from today to Mombasa and back, sailing today with no coast held closed. */
+  const thereAndBack = (state: GameState) => {
+    const type = shipType(world, state.ship);
+    const ship = { type: type.id, hull: type.sturdiness, crew: type.crewNeeded };
+    const today = state.step / stepsPerDay;
+    let time = today;
+    for (const [from, to] of [['calicut', 'mombasa'], ['mombasa', 'calicut']] as const) {
+      const way = portRoute(world, from, to);
+      if (!way.ok) throw new Error(way.reason);
+      time += usualVoyageDays(world, ship, state.seed, way.route, time);
+    }
+    return Math.floor(time) - today;
+  };
+
+  /** The fewest days left of which the share allowed holds so many. */
+  const leftFor = (days: number) => Math.ceil(days / world.patrons.fitShare);
+
+  it('allows the errand the share of the days left, and not a day more', () => {
+    const state = game();
+    const left = leftFor(thereAndBack(state));
+    expect(envoy(state, left)).toBeNull();
+    expect(envoy(state, left - 1)).toBe('mombasa cannot be reached and left in time');
+  });
+
+  // One test for each place a closed coast is looked at: in each only that one port is on it.
+  it.each([
+    ['the port she sets out from', 'calicut', 'colombo', 'colombo'],
+    ['the port she is bound for', 'colombo', 'calicut', 'colombo'],
+    ['the house she comes home to', 'colombo', 'colombo', 'calicut'],
+  ])('holds a closed coast against %s', (_, from, port, house) => {
+    const zone = world.wind.closedZones[0]!;
+    let closes = 0;
+    while (!usuallyClosed(world, zone.id, closes)) closes += 1;
+    const patron = world.patrons.patrons.find((entry) => entry.port === house)!.id;
+    const fault = (day: number) => outsideOfferFault(
+      world, game({ step: day * stepsPerDay, place: { kind: 'port', port: from } }),
+      { ...terms, patron, lastDay: day + 40, kind: 'envoy', port, payment: 1 },
+    );
+    expect(fault(closes)).toBe(`${port} cannot be reached and left in time`);
+    // The same days in the open season will do.
+    expect(fault(closes - 120)).toBeNull();
+  });
+
+  it('waits for a closed coast to open', () => {
+    const zone = world.wind.closedZones[0]!;
+    let day = 0;
+    while (!usuallyClosed(world, zone.id, day)) day += 1;
+    const state = game({ step: day * stepsPerDay });
+    expect(envoy(state, day + leftFor(thereAndBack(state)))).toBe('mombasa cannot be reached and left in time');
+    expect(envoy(state, day + 400)).toBeNull();
+  });
+});
+
+describe('the checks a career makes', () => {
+  const months = { ...settings, endDate: { year: 1481, month: 3, day: 31 } };
+  const spec = { seed: 3, player: 'courtier', port: 'calicut' } as const;
+  const sound = { offerFaults, stateFaults, wealthFault };
+  const said = (checks: typeof sound) => playCareer(world, months, spec, checks).failures.map((failure) => failure.problem);
+
+  it('include the offer each audience draws', { timeout: 60_000 }, () => {
+    expect(said({ ...sound, offerFaults: (_, __, offer) => [`offer of ${offer.patron}`] })).toContain('offer of calicut');
+  });
+
+  it('include favours and standing after each command', { timeout: 60_000 }, () => {
+    expect(said({ ...sound, stateFaults: () => ['the state'] })).toContain('the state');
+  });
+
+  it('include the wealth it ends with', { timeout: 60_000 }, () => {
+    const result = playCareer(world, months, spec, { ...sound, wealthFault: (_, __, worth) => [`wealth ${worth}`] });
+    expect(result.failures.map((failure) => failure.problem)).toEqual([`wealth ${result.worth}`]);
+  });
+});
+
+describe('the check of the run as a whole', () => {
+  it('is made of the share of courtiers holding property', { timeout: 120_000 }, async () => {
+    // Too few months for any courtier to buy a house.
+    const months = { ...settings, endDate: { year: 1481, month: 3, day: 31 } };
+    const { runFailures } = await runSoak(months, PLAYERS.length, () => false, join(tmpdir(), 'monsoon-soak-check.md'));
+    expect(runFailures).toEqual([expect.stringMatching(/courtier careers hold property/)]);
+  });
+});
+
 describe('the checks at the end of a career', () => {
   const retired = () => {
     const state = game();
@@ -221,6 +310,9 @@ describe('the checks at the end of a career', () => {
     expect(worthOf(state)).toBe(600);
     expect(wealthFault(world, state, worthOf(state))).toEqual([]);
     expect(wealthFault(world, state, 1000)).toEqual(['Wealth is reckoned as 1000, but silver less debts is 600.']);
+    // A single silver out either way.
+    expect(wealthFault(world, state, 599)).toHaveLength(1);
+    expect(wealthFault(world, state, 601)).toHaveLength(1);
   });
 
   it('report too few courtiers holding property', () => {
@@ -228,6 +320,9 @@ describe('the checks at the end of a career', () => {
     const results = [career('courtier', 1), career('courtier', 0), career('courtier', 0), career('waiter', 0)];
     expect(houseShareFault(results, 0.5)).toEqual(['Only 0.333 of courtier careers hold property at the end, under the floor of 0.5.']);
     expect(houseShareFault(results, 0.3)).toEqual([]);
+    expect(houseShareFault(results, 0.34)).toHaveLength(1);
+    // A share just at the floor meets it.
+    expect(houseShareFault([career('courtier', 1), career('courtier', 0)], 0.5)).toEqual([]);
   });
 
   it('sells what is aboard, then retires, but not where a sale would break a promise', () => {

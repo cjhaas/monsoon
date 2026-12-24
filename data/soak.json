@@ -1,6 +1,6 @@
 {
   "endDate": { "year": 1519, "month": 12, "day": 31 },
-  "shortCareers": 50,
+  "shortCareers": 45,
   "fullCareers": 2000,
   "shortReplayFirst": 5,
   "fullReplayEvery": 20,
@@ -28,6 +28,10 @@
       "hormuz": "calicut", "cambay": "aden", "goa": "aden", "calicut": "aden", "cochin": "aden", "colombo": "aden"
     }
   },
-  "courtier": { "reserveSilver": 20000, "workingSilver": 600, "errandMinSilver": 5000, "giftSpareSilver": 10000, "waitFirstDays": 30, "minShareWithHouse": 0.5 },
+  "courtier": {
+    "reserveSilver": 8000, "workingSilver": 600, "giftSpareSilver": 10000, "waitFirstDays": 30, "minShareWithHouse": 0.5,
+    "supplyMarginFraction": 0.1, "supplyExtraDays": 5, "changeMarginFraction": 0.3, "changeExtraDays": 8, "nearChangeDays": 30,
+    "turnHomeSpareDays": 15, "windUpDays": 30, "idleDays": 90, "latelyDays": 365, "windGrainDays": 5
+  },
   "random": { "maxAdvanceDays": 40, "seaPointChance": 0.25, "otherCommandsPerWait": 4 }
 }

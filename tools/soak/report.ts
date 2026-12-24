@@ -380,7 +380,7 @@ export function buildReport(world: World, results: readonly CareerResult[], info
       good.name, bought[good.id] ?? 0, sold[good.id] ?? 0,
       sold[good.id] ? oneDecimal((profit[good.id] ?? 0) / sold[good.id]!) : '-',
     ]),
-  ));
+  ), '', 'Goods taken from a house on a favour are sold but never bought, so sold can exceed bought.');
 
   const trades = Object.entries(totals(results, (r) => r.trades)).sort((a, b) => b[1] - a[1]).slice(0, 10);
   parts.push('', '### The ten most profitable trades (bought in → sold in)', '');

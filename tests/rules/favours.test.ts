@@ -746,6 +746,53 @@ describe('cargo remembers where it was bought', () => {
     expect(state.cargoFrom.rice).toEqual({ unknown: 2 });
   });
 
+  it('sells first what counts for no delivery held, even before the lot of the port sold in', () => {
+    for (const port of ['goa', 'mombasa']) {
+      const state = game('kilwa');
+      held(state, 'kilwa');
+      state.place = at(port);
+      // Eight that count, and three bought where they are wanted.
+      lots(state, { mombasa: 8, kilwa: 3 });
+      accepted(state, sell('rice', 3));
+      expect(state.cargoFrom.rice).toEqual({ mombasa: 8 });
+      // Then those that count, when there is nothing else.
+      accepted(state, sell('rice', 2));
+      expect(state.cargoFrom.rice).toEqual({ mombasa: 6 });
+    }
+  });
+
+  it('sells what counts for one of two deliveries before what counts for both', () => {
+    const state = game('kilwa');
+    held(state, 'kilwa');
+    held(state, 'mombasa');
+    // A lot from one patron's port counts for the other alone. Sold in the port of the lot
+    // that counts for both, which would otherwise go first.
+    state.place = at('aden');
+    lots(state, { aden: 6, kilwa: 2, mombasa: 3 });
+    accepted(state, sell('rice', 4));
+    expect(state.cargoFrom.rice).toEqual({ aden: 6, kilwa: 1 });
+    accepted(state, sell('rice', 2));
+    expect(state.cargoFrom.rice).toEqual({ aden: 5 });
+  });
+
+  it('sells as before with no delivery of the good held, and hands over as before with two', () => {
+    const state = game('kilwa');
+    held(state, 'kilwa', { good: 'pepper' });
+    state.place = at('goa');
+    lots(state, { goa: 2, kilwa: 5, aden: 3 });
+    accepted(state, sell('rice', 4));
+    expect(state.cargoFrom.rice).toEqual({ kilwa: 3, aden: 3 });
+
+    const two = game('kilwa');
+    held(two, 'kilwa');
+    held(two, 'mombasa');
+    two.place = at('kilwa');
+    // The largest lot not bought here, though it counts for both and the other for one.
+    lots(two, { aden: 6, mombasa: 3 });
+    accepted(two, complete(1));
+    expect(two.cargoFrom.rice).toEqual({ aden: 1, mombasa: 3 });
+  });
+
   it('keeps the lots adding up to the cargo through any run of legal commands', () => {
     const ports = ['kilwa', 'mombasa', 'goa', 'calicut'];
     const step = fc.record({
