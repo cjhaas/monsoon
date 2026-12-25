@@ -61,13 +61,18 @@ export function coverageProblems(wind: WindData, grid: Grid, limit = 5): string[
 // Region index by tile, filled in as asked. -2 is not yet worked out, -1 is no region.
 const regionCache = new WeakMap<World, Int8Array>();
 
+function regionTable(world: World): Int8Array {
+  let cache = regionCache.get(world);
+  if (cache === undefined) {
+    regionCache.set(world, (cache = new Int8Array(world.grid.columns * world.grid.rows).fill(-2)));
+  }
+  return cache;
+}
+
 function regionAt(world: World, position: Position) {
   const { grid, wind } = world;
   const { column, row } = tileAt(grid, position.longitude, position.latitude);
-  let cache = regionCache.get(world);
-  if (cache === undefined) {
-    regionCache.set(world, (cache = new Int8Array(grid.columns * grid.rows).fill(-2)));
-  }
+  const cache = regionTable(world);
   const inside = column >= 0 && column < grid.columns && row >= 0 && row < grid.rows;
   let index = inside ? (cache[row * grid.columns + column] as number) : -1;
   if (index === -2) {
@@ -83,8 +88,34 @@ function regionAt(world: World, position: Position) {
 
 const shiftCache = new WeakMap<World, Map<number, Turns>>();
 
+// Worlds whose turns are put on given days instead of drawn: see `withTurns`.
+const placed = new WeakMap<World, ReadonlyMap<number, Turns>>();
+const placedWorlds = new WeakMap<World, Map<string, World>>();
+const UNSHIFTED: Turns = { spring: 0, autumn: 0 };
+
+/**
+ * The world as it would be if the turns of these years came so many days late (or, if negative,
+ * early) and those of every other year on their usual days, whatever the seed. For reckoning
+ * what a captain might meet; kept, because the wind looks things up by world.
+ */
+export function withTurns(world: World, shifts: ReadonlyMap<number, Turns>): World {
+  let kept = placedWorlds.get(world);
+  if (kept === undefined) placedWorlds.set(world, (kept = new Map()));
+  const key = [...shifts].map(([year, { spring, autumn }]) => `${year}:${spring}:${autumn}`).sort().join(' ');
+  let made = kept.get(key);
+  if (made === undefined) {
+    kept.set(key, (made = { ...world }));
+    placed.set(made, new Map(shifts));
+    // Which region a tile is in does not hang on the turns: one table for them all.
+    regionCache.set(made, regionTable(world));
+  }
+  return made;
+}
+
 /** How many days late (or, if negative, early) each turn of this year comes. */
 export function turnShifts(world: World, seed: number, year: number): Turns {
+  const given = placed.get(world);
+  if (given !== undefined) return given.get(year) ?? UNSHIFTED;
   let cache = shiftCache.get(world);
   if (cache === undefined) shiftCache.set(world, (cache = new Map()));
   // One number for the pair, as every reading of the wind looks it up.

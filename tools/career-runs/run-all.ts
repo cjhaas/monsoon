@@ -9,15 +9,15 @@ import type { CareerResult, CareerSpec } from './career.ts';
 import { houseShareFault } from './checks.ts';
 import { PLAYERS, type PlayerName } from './players.ts';
 import { buildReport } from './report.ts';
-import type { SoakSettings } from './settings.ts';
-import { soakWorld } from './world.ts';
+import type { CareerRunsSettings } from './settings.ts';
+import { careerRunsWorld } from './world.ts';
 
 const inReports = (name: string) => fileURLToPath(new URL(`../../reports/${name}`, import.meta.url));
-/** The short soak and the full one each have their own, so that neither writes over the other. */
-export const reportPath = inReports('soak-report.md');
-export const fullReportPath = inReports('soak-report-full.md');
+/** The 45-career run inside `npm run check` and the full run each have their own, so that neither writes over the other. */
+export const reportPath = inReports('career-runs.md');
+export const fullReportPath = inReports('career-runs-full.md');
 /** A run of one player only has its own too. */
-export const playerReportPath = (player: PlayerName) => inReports(`soak-report-${player}.md`);
+export const playerReportPath = (player: PlayerName) => inReports(`career-runs-${player}.md`);
 
 const CAREERS_AT_A_PORT = 4;
 
@@ -41,7 +41,7 @@ export function isReplayed(k: number, every: number): boolean {
 }
 
 function playOnThreads(
-  settings: SoakSettings,
+  settings: CareerRunsSettings,
   jobs: { spec: CareerSpec; replay: boolean }[],
 ): Promise<CareerResult[]> {
   const results: CareerResult[] = new Array(jobs.length);
@@ -76,15 +76,15 @@ function playOnThreads(
       });
       worker.on('error', reject);
       worker.on('exit', (code) => {
-        if (done < jobs.length) reject(new Error(`A soak worker stopped early, with code ${code}.`));
+        if (done < jobs.length) reject(new Error(`A career-runs worker stopped early, with code ${code}.`));
       });
       next();
     }
   }).finally(() => Promise.all(workers.map((worker) => worker.terminate())));
 }
 
-export async function runSoak(
-  settings: SoakSettings,
+export async function runSimulatedCareers(
+  settings: CareerRunsSettings,
   careers: number,
   replayed: (k: number) => boolean,
   path = reportPath,
@@ -92,7 +92,7 @@ export async function runSoak(
   only?: PlayerName,
 ): Promise<{ results: CareerResult[]; runFailures: string[]; report: string }> {
   const started = performance.now();
-  const world = soakWorld();
+  const world = careerRunsWorld();
   const jobs = Array.from({ length: careers }, (_, k) => ({
     spec: only === undefined ? careerSpec(world, k) : playerSpec(world, k, only), replay: replayed(k),
   }));

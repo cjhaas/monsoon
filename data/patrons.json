@@ -20,7 +20,7 @@
   "offerStandsDays": 30,
   "maxFavoursHeld": 3,
   "minDaysToOffer": 20,
-  "firstArrivalDays": 25,
+  "firstArrivalDays": 40,
   "voyageTightDays": 10,
   "fitShare": 0.8,
   "minHoldShare": 0.25,
@@ -71,8 +71,8 @@
       ],
       "properties": [
         { "tier": "house", "name": "a stone house in the town", "price": 6000, "yield": 200, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a house with storerooms on the harbour", "price": 40000, "yield": 1500, "prestige": 6, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "land", "name": "gardens on Mafia island", "price": 150000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a house with storerooms on the harbour", "price": 30000, "yield": 1500, "prestige": 6, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "land", "name": "gardens on Mafia island", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
@@ -85,36 +85,36 @@
       "allies": ["cochin"],
       "favours": [
         { "kind": "deliver", "good": "rice", "deadline": "thisSeason" },
-        { "kind": "deliver", "good": "cotton-cloth", "deadline": "firstArrivals", "follows": "autumn-turn" },
+        { "kind": "deliver", "good": "cotton-cloth", "deadline": "roundTrip" },
         { "kind": "houseGoods", "good": "ivory", "deadline": "thisSeason" },
         { "kind": "envoy", "to": ["cochin"], "deadline": "roundTrip" },
         { "kind": "stayAway", "port": "mombasa", "deadline": "thisSeason" }
       ],
       "properties": [
         { "tier": "house", "name": "a house in the town", "price": 6000, "yield": 200, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a stone house with storerooms", "price": 40000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "heritable" },
-        { "tier": "land", "name": "farmland by the river mouth", "price": 150000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a stone house with storerooms", "price": 30000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "heritable" },
+        { "tier": "land", "name": "farmland by the river mouth", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
       "id": "mombasa",
       "port": "mombasa",
       "shownAs": "the Sultan of Mombasa",
-      "title": { "name": "Merchant of the Sultan's court", "prestige": 3 },
+      "title": { "name": "Merchant of the Sultan’s court", "prestige": 3 },
       "hardRivals": ["malindi"],
       "softRivals": [],
       "allies": [],
       "favours": [
         { "kind": "deliver", "good": "cotton-cloth", "deadline": "thisSeason" },
-        { "kind": "deliver", "good": "pepper", "deadline": "firstArrivals", "follows": "autumn-turn" },
+        { "kind": "deliver", "good": "pepper", "deadline": "roundTrip" },
         { "kind": "houseGoods", "good": "ivory", "deadline": "thisSeason" },
         { "kind": "envoy", "to": ["kilwa"], "deadline": "thisSeason" },
         { "kind": "stayAway", "port": "malindi", "deadline": "thisSeason" }
       ],
       "properties": [
         { "tier": "house", "name": "a house in the town", "price": 6000, "yield": 200, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a stone house above the harbour", "price": 40000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "land", "name": "a plantation on the mainland", "price": 150000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a stone house above the harbour", "price": 30000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "land", "name": "a plantation on the mainland", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
@@ -129,21 +129,21 @@
         { "kind": "deliver", "good": "pepper", "deadline": "firstArrivals", "follows": "autumn-turn" },
         { "kind": "deliver", "good": "cotton-cloth", "deadline": "firstArrivals", "follows": "autumn-turn" },
         { "kind": "deliver", "good": "rice", "deadline": "thisSeason" },
-        { "kind": "houseGoods", "good": "frankincense", "deadline": "thisSeason" },
+        { "kind": "houseGoods", "good": "frankincense", "deadline": "roundTrip" },
         { "kind": "envoy", "to": ["cambay"], "deadline": "roundTrip" },
         { "kind": "stayAway", "port": "hormuz", "deadline": "thisSeason" }
       ],
       "properties": [
         { "tier": "house", "name": "a house in the town", "price": 6000, "yield": 200, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a house and warehouse by the customs house", "price": 40000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "land", "name": "a garden estate inland", "price": 150000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a house and warehouse by the customs house", "price": 30000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "land", "name": "a garden estate inland", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
       "id": "hormuz",
       "port": "hormuz",
       "shownAs": "the Vizier of Hormuz",
-      "title": { "name": "Merchant of the King's house", "prestige": 3 },
+      "title": { "name": "Merchant of the King’s house", "prestige": 3 },
       "hardRivals": [],
       "softRivals": ["aden"],
       "allies": [],
@@ -157,8 +157,8 @@
       ],
       "properties": [
         { "tier": "house", "name": "a house on the island", "price": 7800, "yield": 260, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a compound with a warehouse", "price": 52000, "yield": 1950, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "land", "name": "date gardens on the Omani coast", "price": 195000, "yield": 7800, "prestige": 11, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a compound with a warehouse", "price": 39000, "yield": 1950, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "land", "name": "date gardens on the Omani coast", "price": 156000, "yield": 7800, "prestige": 11, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
@@ -173,13 +173,13 @@
         { "kind": "deliver", "good": "horses", "deadline": "thisSeason" },
         { "kind": "deliver", "good": "pepper", "deadline": "firstArrivals", "follows": "opens:west-india" },
         { "kind": "deliver", "good": "ivory", "deadline": "roundTrip" },
-        { "kind": "houseGoods", "good": "cotton-cloth", "deadline": "thisSeason" },
+        { "kind": "houseGoods", "good": "cotton-cloth", "deadline": "roundTrip" },
         { "kind": "envoy", "to": ["calicut", "aden"], "deadline": "roundTrip" }
       ],
       "properties": [
         { "tier": "house", "name": "a house in the port", "price": 6000, "yield": 200, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a compound and warehouse", "price": 40000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "land", "name": "the revenue of a village inland", "price": 150000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a compound and warehouse", "price": 30000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "land", "name": "the revenue of a village inland", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
@@ -200,15 +200,15 @@
       ],
       "properties": [
         { "tier": "house", "name": "a house in the merchant quarter", "price": 7800, "yield": 260, "prestige": 2, "exposure": "town", "tenure": "heritable" },
-        { "tier": "compound", "name": "a warehouse on the shore", "price": 52000, "yield": 1950, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "land", "name": "a pepper and coconut garden", "price": 195000, "yield": 7800, "prestige": 11, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a warehouse on the shore", "price": 39000, "yield": 1950, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "land", "name": "a pepper and coconut garden", "price": 156000, "yield": 7800, "prestige": 11, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
       "id": "cochin",
       "port": "cochin",
       "shownAs": "the Raja of Cochin",
-      "title": { "name": "Merchant of the Raja's house", "prestige": 3 },
+      "title": { "name": "Merchant of the Raja’s house", "prestige": 3 },
       "hardRivals": ["calicut"],
       "softRivals": [],
       "allies": ["malindi"],
@@ -222,8 +222,8 @@
       ],
       "properties": [
         { "tier": "house", "name": "a house in the town", "price": 3600, "yield": 120, "prestige": 1, "exposure": "town", "tenure": "heritable" },
-        { "tier": "compound", "name": "a compound on the waterfront", "price": 24000, "yield": 900, "prestige": 4, "exposure": "shore", "tenure": "heritable" },
-        { "tier": "land", "name": "paddy and coconut land on the backwaters", "price": 90000, "yield": 3600, "prestige": 8, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a compound on the waterfront", "price": 18000, "yield": 900, "prestige": 4, "exposure": "shore", "tenure": "heritable" },
+        { "tier": "land", "name": "paddy and coconut land on the backwaters", "price": 72000, "yield": 3600, "prestige": 8, "exposure": "inland", "tenure": "heritable" }
       ]
     },
     {
@@ -235,7 +235,7 @@
       "softRivals": [],
       "allies": [],
       "favours": [
-        { "kind": "deliver", "good": "horses", "deadline": "thisSeason" },
+        { "kind": "deliver", "good": "horses", "deadline": "roundTrip" },
         { "kind": "deliver", "good": "cotton-cloth", "deadline": "thisSeason" },
         { "kind": "deliver", "good": "rice", "deadline": "thisSeason" },
         { "kind": "houseGoods", "good": "cinnamon", "deadline": "roundTrip" },
@@ -243,8 +243,8 @@
       ],
       "properties": [
         { "tier": "house", "name": "a house at Colombo", "price": 6000, "yield": 200, "prestige": 2, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a warehouse compound at Colombo", "price": 40000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
-        { "tier": "land", "name": "the revenue of a village near Kotte", "price": 150000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
+        { "tier": "compound", "name": "a warehouse compound at Colombo", "price": 30000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "land", "name": "the revenue of a village near Kotte", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     }
   ]

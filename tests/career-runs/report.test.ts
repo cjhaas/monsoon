@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { CareerResult, Voyage } from '../../tools/soak/career.ts';
-import { buildReport, spread } from '../../tools/soak/report.ts';
+import type { CareerResult, Voyage } from '../../tools/career-runs/career.ts';
+import { buildReport, spread } from '../../tools/career-runs/report.ts';
 import { testWorld } from '../rules/helpers';
 
 const world = testWorld();
@@ -36,7 +36,7 @@ const results = [
 const report = buildReport(world, results, { seconds: 12.34, startingSilver: 1500 });
 const row = (start: string) => report.split('\n').find((line) => line.startsWith(`| ${start}`));
 
-describe('the soak report', () => {
+describe('the report of the simulated careers', () => {
   it('heads with the careers, the failures and the time', () => {
     expect(report).toContain('Careers: 2. Failed checks: 3. Run time: 12.3 s.');
     expect(report).toContain('- seed 2, ledger-trader, from Calicut, day 7 (8 October 1480): Silver is -1.');

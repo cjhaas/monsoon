@@ -99,7 +99,7 @@ describe('the quick answer on a small chart', () => {
 });
 
 describe('legalCommands at sea', () => {
-  it('is fast enough for the soak test', () => {
+  it('is fast enough for the simulated careers', () => {
     const state = newState(world, 1);
     state.place = { kind: 'sea', position: { longitude: 65, latitude: 10 } };
     legalCommands(state, world);

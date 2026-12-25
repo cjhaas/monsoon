@@ -221,6 +221,15 @@ test('the help opens from its buttons, and lists full screen only in the app', a
   await check();
 });
 
+test('the help’s Close button stands as far from the lower edge as from the side', async ({ open }) => {
+  const page = await sized(await open(QUERY));
+  await button(page, 'Help (F1)').click();
+  const card = (await help(page).boundingBox())!;
+  const close = (await button(page, 'Close').boundingBox())!;
+  const side = close.x - card.x;
+  expect(card.y + card.height - (close.y + close.height)).toBeCloseTo(side, 0);
+});
+
 test('over the chart the help stops the days, and gives them back', async ({ open }) => {
   const page = await sized(await open(`screen=chart&${QUERY}`));
   await onChart(page);

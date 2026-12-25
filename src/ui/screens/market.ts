@@ -2,15 +2,15 @@
 // own, and the game is changed only through app.act.
 
 import {
-  buyCost, buyPrice, buyRefusal, envoyParties, favoursBrokenByTradeHere, foodDays, holdParts, holdUsed, mostBuyable, purchaseCost, sellIncome,
-  seaRations, sellRefusal, shipType, stockOf, suppliesRefusal, waterDays, type Command,
+  buyCost, buyPrice, buyRefusal, courseDaysLeft, envoyParties, favoursBrokenByTradeHere, foodDays, holdParts, holdUsed, mostBuyable, purchaseCost, sellIncome,
+  seaRations, sellRefusal, shipType, stockOf, suppliesRefusal, voyageAtWorst, waterDays, type Command,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { breakQuestionWords, breakWarningWords } from '../audience-words.ts';
 import { button, covered, element } from '../dom.ts';
 import { inPort } from './in-port.ts';
 import { holdWords, sinceWords } from '../port-words.ts';
-import { dayWords, eventWords } from '../sailing-words.ts';
+import { dayWords, eventWords, marketVoyageWords } from '../sailing-words.ts';
 import { namesOf, portName, silverWords } from '../words.ts';
 
 interface Offer {
@@ -261,6 +261,18 @@ export const marketScreen: Screen = (root, app, show) => {
     return made.cell;
   });
 
+  // With a course set, how long the voyage may be, to buy for. Nothing done here changes it.
+  const { course } = state;
+  const voyage = course === null ? [] : [element('p', {
+    id: 'voyage-days',
+    text: marketVoyageWords(
+      world,
+      course.destinationPort === null ? 'a point at sea' : portName(world, course.destinationPort),
+      courseDaysLeft(world, state)!,
+      voyageAtWorst(world, state, course, course.sailedKm),
+    ),
+  })];
+
   const screen = inPort(
     root,
     show,
@@ -270,6 +282,7 @@ export const marketScreen: Screen = (root, app, show) => {
     shared.sell,
     warning,
     table,
+    ...voyage,
     element('div', { className: 'supplies' }, element('div', {}, food, water), ...supplies),
     message,
   );

@@ -496,9 +496,9 @@ function kindFault(world: World, state: GameState, patron: Patron, offer: Errand
 
 /**
  * Why an offer made now would break a rule, or null if it keeps them all. The tests and the
- * soak ask this of offers from outside the generator. A last day to accept, if the offer has
- * one, is looked at only in the patron's port, against the stand the state holds, or one
- * beginning today.
+ * simulated careers ask this of offers from outside the generator. A last day to accept, if the
+ * offer has one, is looked at only in the patron's port, against the stand the state holds, or
+ * one beginning today.
  */
 export function offerFault(
   world: World, state: GameState, offer: Errand & { acceptBy?: number },

@@ -5,8 +5,8 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { mkdirSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAP_WIDTH } from '../../src/chart/view';
-import { dayNumber, fromDayNumber, toSave, type GameState } from '../../src/sim';
-import { testWorld } from '../rules/helpers';
+import { dayNumber, dispatch, fromDayNumber, toDayNumber, toSave, turnShifts, type GameState } from '../../src/sim';
+import { newState, testWorld } from '../rules/helpers';
 import { beforeRetiringFullest, burdened, dayOn, loadSlot, middling, onDay, owning, poor, rich, richest } from './career-states';
 import { expect, test, type Game } from './fixtures';
 import {
@@ -610,6 +610,52 @@ test.describe('the gallery', () => {
   });
 
   // Last, so that it sees what every test before it pictured.
+  test('a voyage that a change of the wind may make far longer', async ({ open }) => {
+    // Calicut to Aden in late February of a year whose spring turn comes early.
+    let seed = 1;
+    while (turnShifts(world, seed, 1481).spring > -10) seed += 1;
+    const state = newState(world, seed);
+    state.step = toDayNumber({ year: 1481, month: 2, day: 24 }, world.config.startDate) * world.config.stepsPerDay;
+    const page = await sized(await open(QUERY));
+    await loadSlot(page, state);
+    await button(page, 'Set sail').click();
+    await propose(page, 'aden');
+    await expect(page.locator('#proposal')).toContainText(/by the usual winds\. The spring turn is expected .*, as many as \d+ days\./);
+    await camera(() => page, 'Chart and sailing')('course-proposed-with-change-of-wind');
+    await panelFits(page);
+
+    const bound = structuredClone(state);
+    expect(dispatch(bound, { type: 'setCourse', destination: { kind: 'port', port: 'aden' } }, world).ok).toBe(true);
+    await button(page, 'Cancel').click();
+    await button(page, 'Back to port').click();
+    await loadSlot(page, bound);
+    await button(page, 'Market').click();
+    await expect(page.locator('#voyage-days')).toContainText('if the spring turn comes early.');
+    await camera(() => page, 'Market and tavern')('market-with-course-set');
+    await button(page, 'Back to port').click();
+
+    await button(page, 'Set sail').click();
+    await expect(page.locator('#where')).toContainText('The spring turn is expected');
+    await panelFits(page);
+    await camera(() => page, 'Chart and sailing')('course-set-with-change-of-wind');
+
+    // Stores for forty days: enough for the usual figure, not for the longer one.
+    const stocked = structuredClone(state);
+    stocked.food = stocked.water = 40 * stocked.ship.crew;
+    await page.goto(url('screen=port'));
+    await loadSlot(page, stocked);
+    await button(page, 'Set sail').click();
+    await propose(page, 'aden');
+    const warned = /^⚠ Stores enough for the usual \d+ days, but not enough food or water for \d+ days$/;
+    await expect(page.locator('#supply-warning')).toHaveText(warned);
+    await panelFits(page);
+    await camera(() => page, 'Chart and sailing')('course-proposed-stores-short-of-the-longer-figure');
+    await button(page, 'Sail this course').click();
+    await button(page, 'Pause').click();
+    await expect(page.locator('#course-warning')).toHaveText(warned);
+    await panelFits(page);
+  });
+
   test('every picture has its own number, counting up from 1 in each group', () => {
     const numbers = readdirSync(FOLDER).filter((name) => name.endsWith('.png')).sort().map((name) => name.slice(0, 5));
     expect(numbers.length).toBeGreaterThan(0);
@@ -670,7 +716,7 @@ async function atSeaPanel(page: Page): Promise<void> {
   await expect(button(page, 'Drop the course')).toBeHidden();
   await panelFits(page);
   // The newest news is what stays.
-  await expect(page.locator('.chart-panel .events li').last()).toContainText('8004 silver');
+  await expect(page.locator('.chart-panel .events li').last()).toContainText('8,004 silver');
   await chart('proposal-under-way-wages-owed');
 
   await button(page, 'Cancel').click();

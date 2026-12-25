@@ -1,6 +1,7 @@
 {
   "springTurnName": "The spring turn of the wind",
   "autumnTurnName": "The autumn turn of the wind",
+  "estimateWarnDays": 5,
   "forecastMaxWidthDays": 28,
   "forecastWidthPerDayAhead": 0.25,
   "repairSilverPerHullPoint": 4,

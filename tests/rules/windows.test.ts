@@ -43,6 +43,12 @@ describe('PowerShell for Windows', () => {
     expect(script).not.toMatch(/Remove-Item -LiteralPath \$target\b/);
   });
 
+  it('gives the desktop shortcut the icon inside the installed folder, as one quoted path', () => {
+    const script = installScript(source);
+    expect(script).toContain("$link.IconLocation = (Join-Path $target 'resources\\app\\dist\\shell\\icon.ico') + ',0'");
+    expect(script.indexOf('$link.IconLocation =')).toBeLessThan(script.indexOf('$link.Save()'));
+  });
+
   it('takes every path literally, the one copied from included', () => {
     expect(installScript(source)).toContain('Get-ChildItem -LiteralPath $source -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName ');
     for (const script of [installScript(source), smokeScript()]) {

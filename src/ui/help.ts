@@ -35,9 +35,10 @@ export interface HelpEntry {
   appOnly?: boolean;
 }
 
-export const HELP: readonly { group: string; entries: readonly HelpEntry[] }[] = [
+export const HELP: readonly { group: string; entries: readonly HelpEntry[]; note?: string }[] = [
   {
     group: 'On the chart',
+    note: 'The chart\u2019s days are reckoned by the usual winds. Near a change of the wind it gives a second, longer figure: that is the one to buy food and water for.',
     entries: [
       { id: 'propose', control: 'Click the sea or a port', does: 'Propose a course there' },
       { id: 'sail', control: named(GAME_KEYS.sail), does: 'Sail the course proposed' },
@@ -95,10 +96,11 @@ export function openHelp(root: HTMLElement, app: App): void {
   const groups = about !== null
     ? about.map(({ heading, lines }) =>
       element('section', {}, element('h3', { text: heading }), ...lines.map((text) => element('p', { text }))))
-    : HELP.map(({ group, entries }) =>
+    : HELP.map(({ group, entries, note }) =>
       element('section', {}, element('h3', { text: group }), element('dl', {}, ...entries
         .filter((entry) => inApp || !entry.appOnly)
-        .flatMap((entry) => [element('dt', { text: entry.control }), element('dd', { id: `help-${entry.id}`, text: entry.does })]))));
+        .flatMap((entry) => [element('dt', { text: entry.control }), element('dd', { id: `help-${entry.id}`, text: entry.does })])),
+        ...(note === undefined ? [] : [element('p', { className: 'help-note', text: note })])));
   const done = button('Close', close);
   const box = element('section', { className: about === null ? 'card help' : 'card help about' },
     element('h2', { text: title }), element('div', { className: 'help-groups' }, ...groups), done);

@@ -426,7 +426,7 @@ describe('the real patron data loads and is sane', () => {
     const factors: Record<string, number> = { cochin: 0.6, calicut: 1.3, hormuz: 1.3 };
     for (const patron of real.patrons) {
       const factor = factors[patron.id] ?? 1;
-      expect(patron.properties.map((row) => row.price), patron.id).toEqual([6000, 40000, 150000].map((price) => Math.round(price * factor)));
+      expect(patron.properties.map((row) => row.price), patron.id).toEqual([6000, 30000, 120000].map((price) => Math.round(price * factor)));
       expect(patron.properties.map((row) => row.yield), patron.id).toEqual([200, 1500, 6000].map((silver) => Math.round(silver * factor)));
       const [house, compound, land] = patron.properties.map((row) => row.prestige);
       expect(house! < compound! && compound! < land!, patron.id).toBe(true);

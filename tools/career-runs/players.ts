@@ -6,10 +6,10 @@ import {
   anchorageOf, buyCost, buyPrice, buyRefusal, dayNumber, estimateVoyage, favourVoyage, favoursByDeadline, holdFree,
   insidePolygon, marketOf, mouths, nextFraction, nextInt, patronAt, portRoute, purchaseCost, repairQuote, routeTo, shipQuote,
   seedRandom, shipType, standingOffer, suppliers, suppliesRefusal, supplySpace, tavernRumour, tileCentre, isSea, unitsNotFrom,
-  toDayNumber, usualDay, usualVoyageDays, windForecast, fromDayNumber,
+  toDayNumber, usualDay, usualVoyageDays, windForecast, fromDayNumber, closedSpans, wayRound, zonesOfPort,
   type Command, type Favour, type GameState, type Position, type PropertyTier, type RandomState, type World,
 } from '../../src/sim/index.ts';
-import type { SoakSettings } from './settings.ts';
+import type { CareerRunsSettings } from './settings.ts';
 
 export const PLAYERS = ['ledger-trader', 'season-trader', 'waiter', 'random', 'courtier'] as const;
 export type PlayerName = (typeof PLAYERS)[number];
@@ -83,10 +83,10 @@ interface Court {
   banned: (state: GameState, port: string) => boolean;
   /** Business to be done once the cargo is sold; null when there is none. */
   business: (view: View) => Command | null;
-  /** The ports the favours call for, the first to be tried first, or that she lies here for one. */
-  errand: (view: View) => { ports: string[] } | { stay: true };
-  /** Days at sea on the longest leg home to houses, for what she holds or is loading here; 0 with nothing to take back. */
-  homeDays: (view: View) => number;
+  /** What the favours call for, the first to be tried first; with `only`, that one alone. */
+  errand: (view: View, only?: string) => Errand[];
+  /** Days at sea on the longest leg home, if this voyage carries home the goods of the favour due next; else 0. */
+  homeDays: (view: View, destination: string) => number;
   /** Whether a port can be made for and every house she holds something for still reached. */
   inReach: (view: View) => (destination: string) => boolean;
   /** Whether a good must not be bought to trade in this port. */
@@ -98,14 +98,46 @@ interface Court {
   /** Where to go when she has lain too long with nothing worth carrying, the first to be tried first. */
   wander: (view: View) => string[];
   /** Silver not to be put into cargo. */
-  reserve: (state: GameState) => number;
+  reserve: (world: World, state: GameState) => number;
+  /** The sale of goods no favour holds any longer, of those that were held. */
+  lapsed: (view: View) => Command | null;
+  /** Whether a favour she has goods for can still be kept by lying here a while, or paying off hands. */
+  waiting: (view: View) => boolean;
+}
+
+/** One thing a favour calls for: ports to make for, or lying here for its first day. */
+type Errand =
+  | { key: string; stay: true }
+  | {
+    key: string;
+    ports: string[];
+    /** No way there can be fed with the crew asked about. */
+    unfed: boolean;
+    /** Whether a way there can be fed with the hands of this state. */
+    fed: (ship: GameState) => boolean;
+  };
+
+/** The same ship with so many hands, those over what she has paid for. */
+function withCrew(world: World, state: GameState, crew: number): GameState {
+  const hired = Math.max(0, crew - state.ship.crew);
+  return { ...state, silver: state.silver - hired * world.upkeep.hireCostPerCrew, ship: { ...state.ship, crew } };
+}
+
+/**
+ * The most hands, fewer than `below`, for which `allowed` holds; null if it does not hold
+ * even with the fewest. Fewer mouths need less food, so it is taken to hold for all below.
+ */
+function mostHands(world: World, below: number, allowed: (crew: number) => boolean): number | null {
+  const { minimumCrew } = world.upkeep;
+  if (below <= minimumCrew || !allowed(minimumCrew)) return null;
+  return minimumCrew + most((more) => allowed(minimumCrew + more), below - 1 - minimumCrew);
 }
 
 /** The most any strength of wind multiplies a ship's speed by. */
 const fastestWind = (world: World) => Math.max(...world.sailing.strengthFactors.map(([, factor]) => factor));
 
 /** A trader: sells on arrival, sets the ship in order, picks a port, provisions, loads, sails. */
-function trader(settings: SoakSettings, style: Style) {
+function trader(settings: CareerRunsSettings, style: Style) {
   const rules = settings.trader;
   type Phase = 'sell' | 'mend' | 'plan' | 'supply' | 'load' | 'sail';
   let phase: Phase = 'sell';
@@ -129,7 +161,7 @@ function trader(settings: SoakSettings, style: Style) {
   };
   const reserve = (world: World, state: GameState) =>
     state.ship.crew * (world.upkeep.wagePerCrewPerDay + world.upkeep.portUpkeepPerCrewPerDay) * rules.reserveDays
-    + (style.court?.reserve(state) ?? 0);
+    + (style.court?.reserve(world, state) ?? 0);
 
   /** What to load for a port: the goods the ledger says gain most for the room they take. */
   function cargoFor(world: World, state: GameState, destination: string, days: number) {
@@ -213,8 +245,6 @@ function trader(settings: SoakSettings, style: Style) {
   ): Plan | null {
     let best: Plan | null = null;
     const bound = only ?? style.boundFor?.((state.place as { port: string }).port);
-    // The same for every port, and slow to work out.
-    const committed = style.court?.homeDays({ world, state, listed }) ?? 0;
     const reachable = only === undefined ? style.court?.inReach({ world, state, listed }) : undefined;
     for (const destination of openPorts(listed)) {
       if (bound !== undefined && destination !== bound) continue;
@@ -230,8 +260,8 @@ function trader(settings: SoakSettings, style: Style) {
       if (!provisioned(world, state, days)) continue;
       // Asked only of ports otherwise open to her, being slow to work out.
       if (reachable !== undefined && !reachable(destination)) continue;
-      // Food and water for the whole way home come before any trading cargo.
-      const homeDays = Math.max(days, committed);
+      // Food and water for the way home come before trading cargo on the voyage that goes there.
+      const homeDays = Math.max(days, style.court?.homeDays({ world, state, listed }, destination) ?? 0);
       const { buys, profit } = cargoFor(world, state, destination, homeDays);
       const supplyDays = provisioned(world, state, homeDays) ? homeDays : days;
       const { wagePerCrewPerDay, portUpkeepPerCrewPerDay } = world.upkeep;
@@ -311,39 +341,63 @@ function trader(settings: SoakSettings, style: Style) {
       const { crewNeeded } = shipType(world, state.ship);
       const affordable = Math.min(crewNeeded, Math.floor(state.silver / rules.silverPerHeadHired));
       const wanted = has(listed, 'hireCrew') ? Math.max(0, affordable - state.ship.crew) : 0;
-      let manned = wanted === 0 ? state : {
-        ...state,
-        silver: state.silver - wanted * world.upkeep.hireCostPerCrew,
-        ship: { ...state.ship, crew: state.ship.crew + wanted },
-      };
-      const view = { world, state: manned, listed };
-      const errand = style.court?.errand(view);
-      if (errand && 'stay' in errand) return { type: 'sleep' };
+      let manned = wanted === 0 ? state : withCrew(world, state, state.ship.crew + wanted);
+      const court = style.court;
       plan = null;
-      let hands = wanted;
       /** The first of these ports a voyage can be begun to, whatever the season or the gain. */
-      const first = (ports: readonly string[]) => {
-        for (const destination of ports) plan ??= choose(world, manned, listed, destination, false);
+      const first = (ship: GameState, ports: readonly string[]) => {
+        for (const destination of ports) plan ??= choose(world, ship, listed, destination, false);
       };
-      first(errand?.ports ?? []);
+      /** Each errand in turn with these hands; true if one says to lie here before any can be begun. */
+      const run = (ship: GameState, fewer: boolean): boolean => {
+        for (const step of court!.errand({ world, state: ship, listed })) {
+          if ('stay' in step) return true;
+          first(ship, step.ports);
+          if (plan !== null) return false;
+          if (!fewer || !step.unfed) continue;
+          // Too many mouths for the hold: pay off down to the most who can be fed for it.
+          const crew = mostHands(world, ship.ship.crew, (count) => step.fed(withCrew(world, state, count)));
+          if (crew === null) continue;
+          const few = withCrew(world, state, crew);
+          const asked = court!.errand({ world, state: few, listed }, step.key)[0];
+          if (asked !== undefined && !('stay' in asked)) first(few, asked.ports);
+          if (plan !== null) {
+            manned = few;
+            return false;
+          }
+        }
+        return false;
+      };
+      if (court !== undefined && run(manned, true)) return { type: 'sleep' };
       plan ??= choose(world, manned, listed);
-      // She may be able to leave only with no more hands than she has, and then nothing is
-      // given up to sail.
-      if (plan === null && style.court !== undefined && !canSail(world, manned, listed) && canSail(world, state, listed)) {
-        [manned, hands] = [state, 0];
-        first(errand?.ports ?? []);
-        plan ??= choose(world, state, listed);
+      // With too many to be fed anywhere, she sails with the most who can be.
+      const fed = () => mostHands(world, manned.ship.crew, (count) => canSail(world, withCrew(world, state, count), listed));
+      if (plan === null && court !== undefined && !canSail(world, manned, listed)) {
+        const crew = fed();
+        if (crew !== null) {
+          manned = withCrew(world, state, crew);
+          run(manned, false);
+          plan ??= choose(world, manned, listed);
+        }
       }
-      if (plan === null && style.court !== undefined) {
-        // Held goods may leave no room for food and water: she would lie here for ever.
+      if (plan === null && court !== undefined) {
+        // Held goods may leave no room for food and water with any crew at all.
+        const fewest = withCrew(world, state, Math.min(manned.ship.crew, world.upkeep.minimumCrew));
         const empty = { ...manned, cargo: Object.fromEntries(world.goods.map((good) => [good.id, 0])) };
-        const relief = !canSail(world, manned, listed) && canSail(world, empty, listed)
-          ? style.court.relieve({ world, state, listed }) : null;
-        if (relief !== null) return relief;
+        if (!canSail(world, fewest, listed) && canSail(world, empty, listed)) {
+          if (court.waiting({ world, state, listed })) {
+            const spare = state.ship.crew - world.upkeep.minimumCrew;
+            return spare > 0 ? { type: 'dismissCrew', count: spare } : { type: 'sleep' };
+          }
+          const relief = court.relieve({ world, state, listed });
+          if (relief !== null) return relief;
+        }
         // The least costly way to move on: with the crew she has, and no hands taken on.
-        [manned, hands] = [state, 0];
-        first(style.court.wander(view));
+        manned = state;
+        first(manned, court.wander({ world, state: manned, listed }));
       }
+      const view = { world, state: manned, listed };
+      const hands = manned.ship.crew - state.ship.crew;
       if (plan !== null && style.court !== undefined) (plan as Plan).buys.unshift(...style.court.mustBuy(view));
       if (plan === null) {
         // Nothing to start: pay off all who can be spared, sit a few days and look again.
@@ -357,6 +411,7 @@ function trader(settings: SoakSettings, style: Style) {
       }
       phase = 'supply';
       if (hands > 0) return { type: 'hireCrew', count: hands };
+      if (hands < 0) return { type: 'dismissCrew', count: -hands };
     }
 
     if (phase === 'supply') {
@@ -394,9 +449,12 @@ const TIER_PRICE_ORDER: PropertyTier[] = ['land', 'compound', 'house'];
 interface Way {
   /** The port the first leg makes for. */
   hop: string;
+  /** All the days it takes, those waiting for a coast to open among them. */
   days: number;
-  /** The days of the longest leg. */
+  /** The days at sea of the longest leg. */
   longest: number;
+  /** The days waiting for closed coasts. */
+  waiting: number;
 }
 
 /**
@@ -407,10 +465,14 @@ interface Way {
  * the one due soonest first, whatever the season. A house too far to be fed to is reached by
  * way of other ports. Exported for the tests, with what she is asked.
  */
-export function courtierCourt(settings: SoakSettings) {
+export function courtierCourt(settings: CareerRunsSettings) {
   const rules = settings.courtier;
-  /** Favours she has given up, to make room. */
-  const abandoned = new Set<number>();
+  /** Favours whose goods she has sold to make room, with the port where she did. */
+  const givenUp = new Map<number, string>();
+  /** Those being given up this moment, so as to see what would be left. */
+  const dropping = new Set<number>();
+  /** Units of each good that favours held when last looked. */
+  const keptBefore = new Map<string, number>();
   /** The day she came into the port she lies in, as far as she has been told. */
   let arrived = 0;
 
@@ -431,7 +493,7 @@ export function courtierCourt(settings: SoakSettings) {
   const home = (world: World, favour: Favour) => world.patrons.patrons.find((patron) => patron.id === favour.patron)!.port;
   /** Whether there is still something to do about a favour: not given up, nor too late. */
   const live = (world: World, state: GameState, favour: Favour) => {
-    if (favour.kind === 'stayAway' || abandoned.has(favour.id)) return false;
+    if (favour.kind === 'stayAway' || dropping.has(favour.id)) return false;
     const way = voyageOf(world, state, favour);
     return way !== null && way.fit !== 'late';
   };
@@ -458,7 +520,13 @@ export function courtierCourt(settings: SoakSettings) {
   /** Hold units there are for supplies now, with everything aboard. */
   const roomNow = (world: World, state: GameState) => holdFree(world, state) + supplySpace(world, state.food, state.water);
 
+  const changeDays = new Map<number, boolean>();
   const nearChange = (world: World, day: number) => {
+    let near = changeDays.get(day);
+    if (near === undefined) changeDays.set(day, (near = reckonNear(world, day)));
+    return near;
+  };
+  const reckonNear = (world: World, day: number) => {
     const { turns, closedZones } = world.wind;
     const dates = [turns.spring, turns.autumn, ...closedZones.flatMap((zone) => [zone.closes, zone.opens])];
     const { year } = fromDayNumber(day, world.config.startDate);
@@ -481,18 +549,24 @@ export function courtierCourt(settings: SoakSettings) {
    */
   const legs = new Map<string, number>();
   const legDays = (
-    world: World, state: GameState, from: string, to: string, route: Parameters<typeof usualVoyageDays>[3], start: number,
+    world: World, state: GameState, from: string, to: string, closed: readonly string[],
+    route: Parameters<typeof usualVoyageDays>[3], start: number,
   ) => {
     const day = Math.floor((Math.floor(start) % 365) / rules.windGrainDays) * rules.windGrainDays;
-    const key = `${state.ship.type} ${state.ship.hull} ${state.ship.crew} ${from} ${to} ${day}`;
+    const key = `${state.ship.type} ${state.ship.hull} ${state.ship.crew} ${from} ${to} ${closed.join(' ')} ${day}`;
     let days = legs.get(key);
     if (days === undefined) legs.set(key, (days = usualVoyageDays(world, state.ship, state.seed, route, day)));
     return days;
   };
 
+  /** The days each coast may be closed, as the player may know them. */
+  const spansOf = (world: World, state: GameState) => once(state, 'spans', () =>
+    world.wind.closedZones.map((zone) => ({ id: zone.id, spans: closedSpans(world, state, zone.id) })));
+
   /**
-   * The way from one port to another: straight if the hold takes the food and water for it,
-   * and if not the soonest by ports between, each leg fed. `first` is the room for the first
+   * The way from one port to another: straight if the hold takes the food and water for it
+   * and no coast is to be waited for, and if not the soonest by ports between, each leg fed.
+   * A leg from or into a closed coast waits for it to open. `first` is the room for the first
    * leg and `later` for those after; it is reckoned as begun on `start`. Null if there is no
    * such way.
    */
@@ -500,24 +574,35 @@ export function courtierCourt(settings: SoakSettings) {
     world: World, state: GameState, from: string, to: string, first: number, later = first, fed = mouths(world, state),
     start = state.step / world.config.stepsPerDay,
   ): Way | null => once(state, `way ${from} ${to} ${first} ${later} ${fed} ${start}`, () => {
-    if (from === to) return { hop: to, days: 0, longest: 0 };
+    if (from === to) return { hop: to, days: 0, longest: 0, waiting: 0 };
     // Begun after a way there is none of.
     if (!Number.isFinite(start)) return null;
     const leg = (a: string, b: string, start: number, room: number) => {
-      const route = portRoute(world, a, b);
+      const spans = spansOf(world, state);
+      const shut = (id: string, at: number) =>
+        spans.find((zone) => zone.id === id)!.spans.find((span) => span.from <= Math.floor(at) && Math.floor(at) < span.to);
+      const ends = [...zonesOfPort(world, a), ...zonesOfPort(world, b)];
+      let at = start;
+      for (;;) {
+        const span = ends.map((zone) => shut(zone.id, at)).find((each) => each !== undefined);
+        if (span === undefined) break;
+        at = span.to;
+      }
+      const closed = spans.filter((zone) => shut(zone.id, at) !== undefined).map((zone) => zone.id);
+      const route = wayRound(world, a, b, closed);
       if (!route.ok) return null;
       const fits = (days: number) => {
-        const { food, water } = rationsFor(world, state, days, fed, Math.floor(start));
+        const { food, water } = rationsFor(world, state, days, fed, Math.floor(at));
         return supplySpace(world, food, water) <= room;
       };
       // Too far for the hold even with the fairest wind: not worth the reckoning.
       if (!fits(route.route.lengthKm / (shipType(world, state.ship).baseSpeed * fastestWind(world)))) return null;
-      const days = legDays(world, state, a, b, route.route, start);
-      return Number.isFinite(days) && fits(days) ? days : null;
+      const days = legDays(world, state, a, b, closed, route.route, at);
+      return Number.isFinite(days) && fits(days) ? { days, waiting: at - start } : null;
     };
     const straight = leg(from, to, start, first);
-    if (straight !== null) return { hop: to, days: straight, longest: straight };
-    const reached = new Map<string, Way>([[from, { hop: from, days: 0, longest: 0 }]]);
+    if (straight !== null && straight.waiting === 0) return { hop: to, days: straight.days, longest: straight.days, waiting: 0 };
+    const reached = new Map<string, Way>([[from, { hop: from, days: 0, longest: 0, waiting: 0 }]]);
     const settled = new Set<string>();
     for (;;) {
       let next: [string, Way] | undefined;
@@ -528,11 +613,13 @@ export function courtierCourt(settings: SoakSettings) {
       settled.add(port);
       for (const { id } of world.ports) {
         if (settled.has(id)) continue;
-        const days = leg(port, id, start + so.days, port === from ? first : later);
-        if (days === null) continue;
-        const total = so.days + days;
+        const on = leg(port, id, start + so.days, port === from ? first : later);
+        if (on === null) continue;
+        const total = so.days + on.waiting + on.days;
         if (total < (reached.get(id)?.days ?? Infinity)) {
-          reached.set(id, { hop: port === from ? id : so.hop, days: total, longest: Math.max(so.longest, days) });
+          reached.set(id, {
+            hop: port === from ? id : so.hop, days: total, longest: Math.max(so.longest, on.days), waiting: so.waiting + on.waiting,
+          });
         }
       }
     }
@@ -601,8 +688,6 @@ export function courtierCourt(settings: SoakSettings) {
       ? [{ favour, due, way: voyageOf(world, state, favour)!, port: home(world, favour), ready: ready(world, state, favour, loading) }]
       : []));
 
-  /** Days through the year: a way sailed later may be reckoned as begun in any season. */
-  const SEASONS = [0, 45, 90, 135, 180, 225, 270, 315];
   /** What has been found to fit a hold, or not: the same for the whole career. */
   const fits = new Map<string, boolean>();
 
@@ -622,7 +707,7 @@ export function courtierCourt(settings: SoakSettings) {
       let known = fits.get(key);
       if (known === undefined) {
         const from = suppliers(world, { port: each.port }, each.good);
-        fits.set(key, (known = SEASONS.some((start) =>
+        fits.set(key, (known = rules.seasonDays.some((start) =>
           from.some((supplier) => way(world, manned, supplier, each.port, room, room, fed, start) !== null))));
       }
       return known;
@@ -634,6 +719,72 @@ export function courtierCourt(settings: SoakSettings) {
     openFavours(world, state, loading).filter(({ favour, ready: done, port }) => done || favour.kind === 'envoy'
       || (favour.kind === 'deliver'
         && (unitsNotFrom(state, favour.good, port) > 0 || loading.some((buy) => buy.good === favour.good))));
+
+  /** Days left to the end of the career. */
+  const daysLeft = (world: World, state: GameState) =>
+    toDayNumber(settings.endDate, world.config.startDate) - dayNumber(state, world);
+  /** What a house is owed: a debt, and the sum of goods of its own that are sold. */
+  const owedTo = (state: GameState, patron: string) => {
+    const sum = state.favours.find((favour) => favour.patron === patron && favour.kind === 'houseGoods' && favour.calledElsewhere);
+    return state.patrons[patron]!.debt + (sum?.kind === 'houseGoods' ? sum.sum : 0);
+  };
+
+  /**
+   * Whether a port can be made for and every house she holds something for still reached, with
+   * `before` only those favours due sooner than it.
+   */
+  const inReachOf = (view: View, before?: number) => {
+    const { world, state } = view;
+    const here = hereOf(state);
+    const today = dayNumber(state, world);
+    const now = state.step / world.config.stepsPerDay;
+    const room = roomKept(world, state);
+    const open = holding(world, state, court.mustBuy(view));
+    const last = open.findIndex(({ favour }) => favour.id === before);
+    /** The days from a port through those asked, waiting if she cannot be fed to them at once. */
+    const through = (ports: readonly string[]) => (start: string, when: number) => {
+      for (const wait of [0, ...rules.seasonDays]) {
+        const on = chain(world, state, start, ports, room, when + wait);
+        if (on !== null) return wait + on.days;
+      }
+      return null;
+    };
+    const held = (last < 0 ? open : open.slice(0, last)).map(({ favour, due, port, ready: done }) => {
+      const days = daysTo(world, state, port);
+      const tight = world.patrons.voyageTightDays;
+      // The day she must be in by: the first day or the last with time to spare if that can
+      // still be made, and if not the last day itself.
+      let by = [
+        due.first === null ? -Infinity : due.first.earliest - today - tight, due.last.earliest - today - tight,
+        due.last.earliest - today, due.last.latest - today,
+      ].find((spare) => days <= spare);
+      // Only just past the last day by this reckoning, which takes a closed coast at its
+      // worst, she still goes nowhere that would bring her in later than the way there now.
+      if (by === undefined && days - (due.last.latest - today) <= tight) by = days;
+      // In the house\u2019s port before the first day, nothing may make her late for it.
+      if (port === here && due.first !== null && today < due.first.latest) by = due.first.earliest - today - tight;
+      const from = through(asks(favour, port));
+      // Those she could not be fed to from here are no reason to lie here.
+      return { from, by: done ? by : undefined, fed: from(here, now) !== null };
+    });
+    // Near the end, a house she can pay must not be left out of reach.
+    const left = daysLeft(world, state);
+    if (left <= 365) {
+      for (const patron of world.patrons.patrons) {
+        const owed = owedTo(state, patron.id);
+        if (owed === 0 || owed > state.silver || !(daysTo(world, state, patron.port) <= left)) continue;
+        held.push({ from: through([patron.port]), by: left, fed: true });
+      }
+    }
+    return (destination: string) => held.every(({ from, by, fed }) => {
+      if (!fed) return true;
+      const there = daysTo(world, state, destination);
+      const on = from(destination, now + there);
+      if (on === null) return false;
+      // Those already past counting on are no reason to lie here.
+      return by === undefined || there + on <= by;
+    });
+  };
 
   const court: Court = {
     margin: (world, state) => margin(world, dayNumber(state, world)),
@@ -649,50 +800,52 @@ export function courtierCourt(settings: SoakSettings) {
       }
       return Math.min(units, state.cargo[good] ?? 0);
     },
+    lapsed: (view) => {
+      const { world, state, listed } = view;
+      for (const good of world.goods) {
+        const kept = court.keep(view, good.id);
+        const freed = Math.min((keptBefore.get(good.id) ?? 0) - kept, (state.cargo[good.id] ?? 0) - kept);
+        keptBefore.set(good.id, kept);
+        if (freed > 0 && !court.banned(state, hereOf(state))
+          && listed.some((command) => command.type === 'sell' && command.good === good.id)) {
+          return { type: 'sell', good: good.id, quantity: freed };
+        }
+      }
+      return null;
+    },
     banned: (state, port) => state.favours.some((favour) => favour.kind === 'stayAway' && favour.port === port),
-    reserve: sumsHeld,
+    reserve: (world, state) => sumsHeld(state) + (daysLeft(world, state) <= 365
+      ? Object.values(state.patrons).reduce((total, patron) => total + patron.debt, 0) : 0),
     // Units bought in the port they are wanted in do not count there, and a sale takes the
     // others first: trading in them would see the favour\u2019s goods sold and bought again.
     unwanted: ({ world, state }, good) =>
       goodsFavours(world, state, good).some((favour) => home(world, favour) === hereOf(state)),
-    homeDays: (view) => {
+    homeDays: (view, destination) => {
       const { world, state } = view;
+      // Only the favour due next, and only on the voyage that carries its goods home.
+      const next = openFavours(world, state, court.mustBuy(view))[0];
+      if (next === undefined || !next.ready) return 0;
       const room = roomKept(world, state);
-      const now = state.step / world.config.stepsPerDay;
-      return Math.max(0, ...holding(world, state, court.mustBuy(view)).map(({ favour, way: voyage, port }) =>
-        chain(world, state, hereOf(state), asks(favour, port), room, now)?.longest ?? voyage.days - voyage.waiting));
+      if (way(world, state, hereOf(state), next.port, roomNow(world, state), room)?.hop !== destination) return 0;
+      return chain(world, state, hereOf(state), [next.port], room, state.step / world.config.stepsPerDay)?.longest ?? 0;
     },
-    inReach: (view) => {
-      const { world, state } = view;
-      const here = hereOf(state);
+    inReach: (view) => inReachOf(view),
+    waiting: ({ world, state }) => {
       const today = dayNumber(state, world);
       const now = state.step / world.config.stepsPerDay;
       const room = roomKept(world, state);
-      const held = holding(world, state, court.mustBuy(view)).map(({ favour, due, port, ready: done }) => {
-        const days = daysTo(world, state, port);
-        // The day she must be in by: the first day if that can still be made, or else the last.
-        const by = [due.first, due.last]
-          .map((span) => (span === null ? -Infinity : span.earliest - today - world.patrons.voyageTightDays))
-          .find((spare) => days <= spare);
-        const ports = asks(favour, port);
-        /** The days from a port through those the favour asks, in the first season it can be fed. */
-        const from = (start: string, when: number) => {
-          for (const time of [when, ...SEASONS]) {
-            const on = chain(world, state, start, ports, room, time);
-            if (on !== null) return on.days;
-          }
-          return null;
-        };
-        // Those she could not be fed to from here are no reason to lie here.
-        return { from, by: done ? by : undefined, fed: from(here, now) !== null };
-      });
-      return (destination) => held.every(({ from, by, fed }) => {
-        if (!fed) return true;
-        const there = daysTo(world, state, destination);
-        const on = from(destination, now + there);
-        if (on === null) return false;
-        // Those already past counting on are no reason to lie here.
-        return by === undefined || there + on <= by;
+      const { crewNeeded } = shipType(world, state.ship);
+      return openFavours(world, state, []).some(({ favour, due, port }) => {
+        if (!('good' in favour) || (state.cargo[favour.good] ?? 0) === 0 || port === hereOf(state)) return false;
+        return [0, ...rules.waitDays].some((wait) => {
+          const by = (crew: number) => {
+            const ship = withCrew(world, state, crew);
+            return way(world, ship, hereOf(state), port, room, room, mouths(world, ship), now + wait);
+          };
+          // With as many hands as can be fed.
+          const crew = by(crewNeeded) !== null ? crewNeeded : mostHands(world, crewNeeded, (count) => by(count) !== null);
+          return crew !== null && wait + by(crew)!.days <= due.last.latest - today;
+        });
       });
     },
     relieve: ({ world, state, listed }) => {
@@ -702,21 +855,21 @@ export function courtierCourt(settings: SoakSettings) {
       for (const { favour } of favoursByDeadline(world, state).reverse()) {
         if (favour.kind !== 'deliver' && favour.kind !== 'houseGoods') continue;
         if ((state.cargo[favour.good] ?? 0) === 0 || !live(world, state, favour)) continue;
-        abandoned.add(favour.id);
+        dropping.add(favour.id);
         given.push(favour.id);
         const spare = (state.cargo[favour.good] ?? 0) - court.keep({ world, state, listed }, favour.good);
         if (spare > 0 && listed.some((command) => command.type === 'sell' && command.good === favour.good)) {
-          // Only those whose goods these are stay given up.
+          // Only those whose goods these are count as given up.
           for (const other of state.favours) {
-            const theirs = 'good' in other ? other.good : null;
-            if (given.includes(other.id) && theirs !== favour.good) abandoned.delete(other.id);
+            if (given.includes(other.id) && 'good' in other && other.good === favour.good) givenUp.set(other.id, hereOf(state));
           }
+          dropping.clear();
           // Having given something up to be able to leave, she does not then lie here.
           arrived = -Infinity;
           return { type: 'sell', good: favour.good, quantity: spare };
         }
       }
-      for (const id of given) abandoned.delete(id);
+      dropping.clear();
       return null;
     },
     business: ({ world, state, listed }) => {
@@ -730,7 +883,7 @@ export function courtierCourt(settings: SoakSettings) {
           && fitsHold(world, state, { good: offer.good, units: offer.units, port: patron.port }));
         if (covered) return { type: 'acceptFavour' };
       }
-      const spare = state.silver - rules.reserveSilver - sumsHeld(state);
+      const spare = state.silver - rules.reserveSilver - court.reserve(world, state);
       const property = listed.flatMap((command) => (command.type === 'buyProperty' ? [command] : []));
       for (const tier of TIER_PRICE_ORDER) {
         const command = property.find((entry) => entry.tier === tier);
@@ -741,84 +894,113 @@ export function courtierCourt(settings: SoakSettings) {
       const gift = listed.find((command) => command.type === 'giveGift');
       return gift !== undefined && spare - world.patrons.giftSilver >= rules.giftSpareSilver ? gift : null;
     },
-    errand: (view) => {
+    errand: (view, only) => {
       const { world, state } = view;
       const here = hereOf(state);
       const today = dayNumber(state, world);
-      const loading = court.mustBuy(view);
-      const open = openFavours(world, state, loading);
-      const inReach = court.inReach(view);
-      const ports: string[] = [];
+      const now = state.step / world.config.stepsPerDay;
       const room = roomKept(world, state);
-      const towards = (port: string, checked = true) => {
-        const hop = way(world, state, here, port, roomNow(world, state), room)?.hop;
-        if (hop !== undefined && hop !== here && !ports.includes(hop) && (!checked || inReach(hop))) ports.push(hop);
+      // Asked about one errand with fewer hands, each way must also be in time with them.
+      const fewer = only !== undefined;
+      const steps: Errand[] = [];
+      /** The first port of the way to each of these, if making for it keeps the others in reach. */
+      const towards = (wanted: readonly string[], before?: number) => {
+        const ports: string[] = [];
+        const inReach = inReachOf(view, before);
+        for (const port of wanted) {
+          const hop = way(world, state, here, port, roomNow(world, state), room)?.hop;
+          if (hop !== undefined && hop !== here && !ports.includes(hop) && inReach(hop)) ports.push(hop);
+        }
+        return ports;
       };
 
       // Near the end of the career, what can be paid to a house is taken to it.
-      const left = toDayNumber(settings.endDate, world.config.startDate) - today;
+      const left = daysLeft(world, state);
       for (const patron of world.patrons.patrons) {
-        const sum = state.favours.find((favour) => favour.patron === patron.id && favour.kind === 'houseGoods'
-          && favour.calledElsewhere);
-        const owed = state.patrons[patron.id]!.debt + (sum?.kind === 'houseGoods' ? sum.sum : 0);
-        if (owed === 0 || owed > state.silver || patron.port === here) continue;
+        const key = `pay ${patron.id}`;
+        if (only !== undefined && only !== key) continue;
+        const owed = owedTo(state, patron.id);
+        if (owed === 0 || owed > state.silver || patron.port === here || left > 365) continue;
         const days = daysTo(world, state, patron.port);
-        if (days <= left && left - days <= rules.windUpDays) towards(patron.port, false);
+        const due = days <= left && left - days <= rules.windUpDays;
+        const hop = due ? way(world, state, here, patron.port, roomNow(world, state), room)?.hop : undefined;
+        const fed = (ship: GameState) => Number.isFinite(daysTo(world, ship, patron.port));
+        steps.push({ key, ports: hop === undefined ? [] : [hop], unfed: !Number.isFinite(days), fed });
       }
 
+      // Those given up are looked at again, after all the rest.
+      const open = openFavours(world, state, court.mustBuy(view));
+      open.sort((a, b) => Number(givenUp.has(a.favour.id)) - Number(givenUp.has(b.favour.id)));
       for (const { favour, way: voyage, due, port, ready: done } of open) {
+        const key = `favour ${favour.id}`;
+        if (only !== undefined && only !== key) continue;
+        const latest = due.last.latest - today;
         if (done) {
-          if (due.first === null) {
-            towards(port, false);
-            continue;
-          }
-          if (here === port) {
+          if (due.first !== null && here === port) {
             const wait = due.first.latest - today;
             if (wait > 0 && wait <= Math.max(rules.waitFirstDays, rules.turnHomeSpareDays)) {
-              // Unless something due sooner can be begun.
-              if (ports.length === 0) return { stay: true };
+              // Unless something due sooner has been begun by now.
+              steps.push({ key, stay: true });
               break;
             }
-          } else if (due.first.earliest - today - daysTo(world, state, port) <= rules.turnHomeSpareDays) {
-            towards(port, false);
+            continue;
           }
+          const days = daysTo(world, state, port);
+          const due1 = due.first === null || due.first.earliest - today - days <= rules.turnHomeSpareDays;
+          const go = due1 && (!fewer || days <= latest);
+          const fed = (ship: GameState) => Number.isFinite(daysTo(world, ship, port));
+          steps.push({ key, ports: go ? towards([port], favour.id) : [], unfed: !Number.isFinite(days), fed });
           continue;
         }
-        if (favour.kind === 'envoy') towards(favour.port);
-        else if (favour.kind === 'deliver') {
+        if (favour.kind === 'envoy') {
+          const whole = chain(world, state, here, [favour.port, port], room, now);
+          const go = !fewer || (whole !== null && whole.days <= latest);
+          const fed = (ship: GameState) => way(world, ship, here, favour.port, roomNow(world, ship), room) !== null;
+          steps.push({ key, ports: go ? towards([favour.port]) : [], unfed: !fed(state), fed });
+        } else if (favour.kind === 'deliver') {
           const wanting = favour.units - unitsNotFrom(state, favour.good, port);
           const laden = room - wanting * space(world, favour.good);
+          const sellers = suppliers(world, { port }, favour.good).filter((id) => id !== here && !court.banned(state, id));
+          /** There and home, fed. */
+          const legsBy = (ship: GameState, id: string) => {
+            const out = way(world, ship, here, id, roomNow(world, ship), room);
+            const back = out && way(world, ship, id, port, laden, laden, mouths(world, ship), now + out.days);
+            return out && back ? out.days + back.days : null;
+          };
+          const fed = (ship: GameState) => sellers.some((id) => legsBy(ship, id) !== null);
+          let unfed = true;
           // Those that sell it and whose price she can meet, the soonest there and home first.
-          suppliers(world, { port }, favour.good)
+          const from = sellers
             .flatMap((id) => {
-              if (id === here || court.banned(state, id)) return [];
-              const out = way(world, state, here, id, roomNow(world, state), room);
-              if (out === null) return [];
-              const back = way(world, state, id, port, laden, laden, mouths(world, state), state.step / world.config.stepsPerDay + out.days);
-              if (back === null) return [];
+              const days = legsBy(state, id);
+              if (days === null) return [];
+              unfed = false;
               // No setting out without the price of the goods and of the voyage there and home.
-              const days = out.days + back.days;
+              if (fewer && days > latest) return [];
               const price = wanting * marketOf(world, id, favour.good).price;
               const voyage = toBuy(world, state, days).silver + Math.ceil(days) * state.ship.crew * world.upkeep.wagePerCrewPerDay;
               return state.silver - sumsHeld(state) - rules.workingSilver < price + voyage ? [] : [{ id, days }];
             })
             .sort((a, b) => a.days - b.days)
-            .forEach(({ id }) => towards(id));
+            .map(({ id }) => id);
+          steps.push({ key, ports: towards(from), unfed, fed });
         } else if (favour.kind === 'houseGoods' && !favour.calledElsewhere && voyage.fit !== 'inTime') {
           // The house expects its goods abroad: the call that brings her back soonest.
-          world.ports.map(({ id }) => id)
+          const calls = world.ports.map(({ id }) => id)
             .filter((id) => id !== port && id !== here)
             .map((id) => {
               const out = daysTo(world, state, id);
-              const back = chain(world, state, id, [port], room, state.step / world.config.stepsPerDay + out);
+              const back = chain(world, state, id, [port], room, now + out);
               return { id, days: out + (back?.days ?? Infinity) };
             })
-            .filter(({ days }) => Number.isFinite(days))
+            .filter(({ days }) => Number.isFinite(days) && (!fewer || days <= latest))
             .sort((a, b) => a.days - b.days)
-            .forEach(({ id }) => towards(id));
+            .map(({ id }) => id);
+          const fed = (ship: GameState) => world.ports.some(({ id }) => id !== port && id !== here && Number.isFinite(daysTo(world, ship, id)));
+          steps.push({ key, ports: towards(calls), unfed: calls.length === 0, fed });
         }
       }
-      return { ports };
+      return steps;
     },
     wander: (view) => {
       const { world, state } = view;
@@ -827,17 +1009,16 @@ export function courtierCourt(settings: SoakSettings) {
       if (today - arrived < rules.idleDays) return [];
       const inReach = court.inReach(view);
       const patron = (port: string) => (patronAt(world, port) === undefined ? 1 : 0);
-      return world.ports.map(({ id }) => id)
+      const others = world.ports.map(({ id }) => id)
         .filter((id) => id !== here && !court.banned(state, id))
-        .filter((id) => {
-          const traded = state.lastTradeDay[id] ?? null;
-          return traded === null || today - traded > rules.latelyDays;
-        })
-        .map((id) => ({ id, days: daysTo(world, state, id) }))
-        // The least costly first: wages and food go by the days at sea.
-        .sort((a, b) => patron(a.id) - patron(b.id) || a.days - b.days)
-        .map(({ id }) => id)
-        .filter(inReach);
+        .map((id) => ({ id, days: daysTo(world, state, id), traded: state.lastTradeDay[id] ?? null }));
+      const lately = (traded: number | null) => traded !== null && today - traded <= rules.latelyDays;
+      return [
+        // Those not traded at lately, the least costly first: wages and food go by the days at sea.
+        ...others.filter(({ traded }) => !lately(traded)).sort((a, b) => patron(a.id) - patron(b.id) || a.days - b.days),
+        // And if she has been everywhere, the one longest ago.
+        ...others.filter(({ traded }) => lately(traded)).sort((a, b) => patron(a.id) - patron(b.id) || a.traded! - b.traded!),
+      ].map(({ id }) => id).filter(inReach);
     },
     mustBuy: ({ world, state }) => once(state, 'mustBuy', () => {
       const here = hereOf(state);
@@ -848,6 +1029,8 @@ export function courtierCourt(settings: SoakSettings) {
       let kept = roomKept(world, state);
       for (const { favour } of favoursByDeadline(world, state)) {
         if (favour.kind !== 'deliver' || !live(world, state, favour)) continue;
+        // Not bought back in the port where she gave it up.
+        if (givenUp.get(favour.id) === here) continue;
         const port = home(world, favour);
         const wanting = favour.units - unitsNotFrom(state, favour.good, port);
         const quantity = Math.min(wanting, state.markets[here]![favour.good]! - 1);
@@ -878,7 +1061,7 @@ export function courtierCourt(settings: SoakSettings) {
   };
 }
 
-function courtier(settings: SoakSettings): Player {
+function courtier(settings: CareerRunsSettings): Player {
   const { court, heed } = courtierCourt(settings);
   /** The port of the present call, and whether its audience has been asked. */
   let called: string | null = null;
@@ -897,6 +1080,9 @@ function courtier(settings: SoakSettings): Player {
     if (state.place.kind === 'port' && state.course === null) {
       const due = listed.find((command) => command.type === 'completeFavour' || command.type === 'payDebt');
       if (due !== undefined) return due;
+      // Goods of a favour that has gone late or ended are sold where she is.
+      const freed = court.lapsed(view);
+      if (freed !== null) return freed;
       if (!asked && patronAt(world, state.place.port) !== undefined && has(listed, 'askAudience')) {
         asked = true;
         return { type: 'askAudience' };
@@ -927,7 +1113,7 @@ export function windingUp({ world, state, listed }: View, paysSums = false): Com
 }
 
 /** Crosses to its partner port after one turn of the wind and home after the other, sitting out the rest. */
-function waiter(settings: SoakSettings, home: string): Player {
+function waiter(settings: CareerRunsSettings, home: string): Player {
   const rules = settings.waiter;
   const partner = rules.partners[home]!;
   const crossing = trader(settings, { readsSeason: true, upgrades: false, boundFor: (here) => (here === home ? partner : home) });
@@ -978,7 +1164,7 @@ function seaTiles(world: World): Position[] {
 }
 
 /** Any listed command, with its amounts varied within what is allowed. */
-function anything(settings: SoakSettings, random: RandomState): Player {
+function anything(settings: CareerRunsSettings, random: RandomState): Player {
   const rules = settings.random;
   return ({ world, state, listed: all }) => {
     // Retiring is left to the end date: picked by chance it would end every career in its first days.
@@ -1026,7 +1212,7 @@ function anything(settings: SoakSettings, random: RandomState): Player {
 }
 
 /** A player with its own random source, so that its choices never disturb the game's draws. */
-export function makePlayer(name: PlayerName, seed: number, startPort: string, settings: SoakSettings): Player {
+export function makePlayer(name: PlayerName, seed: number, startPort: string, settings: CareerRunsSettings): Player {
   switch (name) {
     case 'ledger-trader':
       return trader(settings, { readsSeason: false, upgrades: true }).next;
@@ -1041,7 +1227,7 @@ export function makePlayer(name: PlayerName, seed: number, startPort: string, se
   }
 }
 
-/** Wealth, as the soak reckons it everywhere: silver less debts. Cargo and ship count for nothing. */
+/** Wealth, as the simulated careers reckon it everywhere: silver less debts. Cargo and ship count for nothing. */
 export function worthOf(state: GameState): number {
   return Object.values(state.patrons).reduce((left, patron) => left - patron.debt, state.silver - state.owed);
 }

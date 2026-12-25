@@ -1,4 +1,4 @@
-// What must be true of every game state. Used by the tests and the soak test.
+// What must be true of every game state. Used by the tests and the simulated careers.
 
 import { isSea, tileAt } from './grid.ts';
 import { assertPlain } from './hash.ts';

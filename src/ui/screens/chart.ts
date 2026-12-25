@@ -6,8 +6,8 @@ import { paintScene, townAt, type Drawn } from '../../chart/scene.ts';
 import { MAP_HEIGHT, MAP_WIDTH, project, unproject, type Pixel, type View } from '../../chart/view.ts';
 import {
   careerOver, courseDaysLeft, dayNumber, distanceKm, estimateVoyage, foodDays, headingAlong, nextStepKm, pointAlong, shipPosition, shownVoyageDays,
-  shipType, timeInDays, waterDays, windAt,
-  type Command, type Estimate, type GameState, type Place, type Position, type SimEvent,
+  shipType, timeInDays, voyageAtWorst, waterDays, windAt,
+  type AtWorst, type Command, type Estimate, type GameState, type Place, type Position, type SimEvent,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { calendarView } from '../calendar-view.ts';
@@ -17,7 +17,7 @@ import { tickClock } from '../clock.ts';
 import { button, element, overlay } from '../dom.ts';
 import { loadView, saveView } from '../save-views.ts';
 import { GAME_KEYS, openHelp } from '../help.ts';
-import { dayWords, eventWords, supplyWarning, windWords, type LogEntry } from '../sailing-words.ts';
+import { chartSupplyWarning, chartWorstWords, dayWords, eventWords, windWords, type LogEntry } from '../sailing-words.ts';
 import { dateWords, owedWords, portName, silverWords, namesOf } from '../words.ts';
 
 declare global {
@@ -53,6 +53,28 @@ export const chartScreen: Screen = (root, app, show) => {
   let proposal: { destination: Place; estimate: Estimate } | null = null;
   let nextKm: number | null = null;
   let drawn: Drawn | null = null;
+  // The longer figure is reckoned once for each estimate, and kept with it: an estimate is made
+  // from where the ship lies when a course is proposed, and afresh each day it stays proposed.
+  const proposed = new WeakMap<Estimate, AtWorst>();
+  let underSail: { course: GameState['course']; day: number; arrival: number; turn: AtWorst['turn'] } | null = null;
+
+  function worstFor(estimate: Extract<Estimate, { ok: true }>): AtWorst {
+    let worst = proposed.get(estimate);
+    if (worst === undefined) proposed.set(estimate, (worst = voyageAtWorst(world, state, estimate.route)));
+    return worst;
+  }
+
+  /** The days left at the worst on the course set, never fewer than by the usual winds. */
+  function worstLeft(left: number): AtWorst {
+    const course = state.course!;
+    const day = dayNumber(state, world);
+    const now = timeInDays(world, state);
+    if (underSail?.course !== course || underSail.day !== day) {
+      const worst = voyageAtWorst(world, state, course, course.sailedKm);
+      underSail = { course, day, arrival: now + worst.days, turn: worst.turn };
+    }
+    return { days: Math.max(left, underSail.arrival - now), turn: underSail.turn };
+  }
 
   // --- The panel ---
 
@@ -139,10 +161,10 @@ export const chartScreen: Screen = (root, app, show) => {
       const water = waterDays(world, state);
       lines.push(
         element('p', { id: 'proposal-destination', text: `To ${name}` }),
-        element('p', { text: `${Math.round(estimate.route.lengthKm).toLocaleString('en-GB')} km, about ${dayWords(shownVoyageDays(estimate.days))} by the usual winds` }),
+        element('p', { text: `${Math.round(estimate.route.lengthKm).toLocaleString('en-GB')} km, about ${dayWords(shownVoyageDays(estimate.days))} by the usual winds${chartWorstWords(world, estimate.days, worstFor(estimate))}` }),
         element('p', { text: `Aboard: food for ${dayWords(food)}, water for ${dayWords(water)}` }),
       );
-      const warning = supplyWarning(estimate.days, food, water);
+      const warning = chartSupplyWarning(world, estimate.days, worstFor(estimate), food, water);
       if (warning !== null) lines.push(element('p', { id: 'supply-warning', className: 'warning', text: warning }));
     }
     proposalText.replaceChildren(...lines);
@@ -159,8 +181,9 @@ export const chartScreen: Screen = (root, app, show) => {
     else {
       const to = bound ? portName(world, bound) : 'a point at sea';
       const left = courseDaysLeft(world, state)!;
-      where.textContent = `At sea, bound for ${to}: about ${dayWords(shownVoyageDays(left))} by the usual winds`;
-      short = supplyWarning(left, foodDays(world, state), waterDays(world, state));
+      const worst = worstLeft(left);
+      where.textContent = `At sea, bound for ${to}: about ${dayWords(shownVoyageDays(left))} by the usual winds${chartWorstWords(world, left, worst)}`;
+      short = chartSupplyWarning(world, left, worst, foodDays(world, state), waterDays(world, state));
     }
     over.textContent = underWay() && careerOver(world, state) ? overAtSeaWords(world.career.careerLastYear) : '';
     shortOnCourse.textContent = short ?? '';

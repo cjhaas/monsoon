@@ -1,14 +1,16 @@
 // Courses, ship speed, movement along a route, and what a day at sea does to the hull.
 
+import { DAYS_PER_YEAR, fromDayNumber } from './calendar.ts';
 import type { SimEvent } from './events.ts';
 import { tileAt, tileCentre, type Position } from './grid.ts';
+import { windForecast, type ForecastEntry } from './harbour.ts';
 import { findRoute, insidePolygon, legLengths, pointAlong, portRoute, type Route } from './routes.ts';
 import { canReach } from './reach.ts';
 import type { SailingData } from './sailing-schema.ts';
 import type { Ship } from './schemas.ts';
 import { shipType } from './upkeep.ts';
 import type { GameState, Place, ShipState } from './state.ts';
-import { isClosed, windAt, type Wind } from './wind.ts';
+import { isClosed, usualDay, windAt, withTurns, type Turns, type Wind } from './wind.ts';
 import type { World } from './world.ts';
 
 const RADIANS = Math.PI / 180;
@@ -243,11 +245,18 @@ function daysAlong(
   world: World, seed: number, ship: ShipState, startStep: number, points: Position[], sailed: number, lengthKm: number,
   before = Infinity,
 ): number {
-  const usual = usualYear(world);
+  return daysIn(usualYear(world), seed, ship, startStep, points, sailed, lengthKm, before);
+}
+
+/** The same reckoning in the winds of `world` as they are given. */
+function daysIn(
+  world: World, seed: number, ship: ShipState, startStep: number, points: Position[], sailed: number, lengthKm: number,
+  before: number,
+): number {
   let km = sailed;
   let steps = 0;
   while (km < lengthKm) {
-    const step = stepKm(usual, seed, ship, points, km, (startStep + Math.floor(steps)) / world.config.stepsPerDay);
+    const step = stepKm(world, seed, ship, points, km, (startStep + Math.floor(steps)) / world.config.stepsPerDay);
     steps += Math.min(1, (lengthKm - km) / step);
     km += step;
     // The same sum as the caller's arrival, which only grows from here.
@@ -307,4 +316,78 @@ export function courseDaysLeft(world: World, state: GameState): number | null {
   const { course } = state;
   if (course === null) return null;
   return daysAlong(world, state.seed, state.ship, state.step, course.points, course.sailedKm, course.lengthKm);
+}
+
+export type TurnId = 'spring-turn' | 'autumn-turn';
+
+export interface AtWorst {
+  /** Infinity if at the worst the ship would not arrive within a year. */
+  days: number;
+  /** The coming turn of the wind that makes it so, and at which end of its forecast; null if none does. */
+  turn: { id: TurnId; end: 'early' | 'late'; earliest: number; latest: number } | null;
+}
+
+/**
+ * The days a voyage, or what is left of one, would take at the worst the captain can know: the
+ * usual reckoning made again with each coming turn of the wind it may meet on the earliest and
+ * on the latest day forecast, and the longest of them all. Only the forecast is asked, never
+ * the true days. Changes nothing. The way is the one given: coasts are closed to it as they
+ * are on the day a course is set.
+ */
+export function voyageAtWorst(
+  world: World, state: GameState, route: Pick<Route, 'points' | 'lengthKm'>, sailedKm = 0,
+): AtWorst {
+  const { seed, ship, step } = state;
+  const now = timeInDays(world, state);
+  const usual = daysAlong(world, seed, ship, step, route.points, sailedKm, route.lengthKm);
+  const turns = windForecast(world, state).filter(
+    (entry): entry is ForecastEntry & { id: TurnId } => entry.id === 'spring-turn' || entry.id === 'autumn-turn',
+  );
+  const turnOf = (entry: ForecastEntry) => ({
+    turn: entry.id === 'spring-turn' ? 'spring' as const : 'autumn' as const,
+    year: fromDayNumber(entry.earliest, world.config.startDate).year,
+  });
+  const usualTurnDay = (entry: ForecastEntry) => {
+    const { turn, year } = turnOf(entry);
+    return usualDay(world, year, world.wind.turns[turn]);
+  };
+  const reckon = (met: typeof turns, days: readonly number[]) => {
+    const shifts = new Map<number, Turns>();
+    met.forEach((entry, i) => {
+      const { turn, year } = turnOf(entry);
+      shifts.set(year, { ...(shifts.get(year) ?? { spring: 0, autumn: 0 }), [turn]: days[i]! - usualTurnDay(entry) });
+    });
+    return daysIn(
+      withTurns(world, shifts), seed, ship, step, route.points, sailedKm, route.lengthKm, now + DAYS_PER_YEAR,
+    );
+  };
+
+  let longest = usual;
+  let met: typeof turns = [];
+  let worst: number[] = [];
+  // A voyage made longer may reach a turn it would not otherwise have met.
+  for (;;) {
+    // A turn moved off its usual day changes the winds for `taperDays` either side of that day.
+    const reached = turns.filter((entry) => now + longest >= usualTurnDay(entry) - world.wind.taperDays);
+    if (reached.length === met.length) break;
+    met = reached;
+    let placings: number[][] = [[]];
+    for (const { earliest, latest } of met) {
+      placings = placings.flatMap((each) => [...new Set([earliest, latest])].map((day) => [...each, day]));
+    }
+    for (const days of placings) {
+      const taken = reckon(met, days);
+      if (taken > longest) [longest, worst] = [taken, days];
+    }
+  }
+  if (worst.length === 0) return { days: longest, turn: null };
+  // The first turn whose other end would be better; with one turn, that one.
+  const moved = met.slice(0, worst.length);
+  let named = moved.findIndex((entry, i) => {
+    const other = worst[i] === entry.earliest ? entry.latest : entry.earliest;
+    return reckon(moved, worst.map((day, at) => (at === i ? other : day))) < longest;
+  });
+  named = Math.max(0, named);
+  const { id, earliest, latest } = met[named]!;
+  return { days: longest, turn: { id, end: worst[named] === earliest ? 'early' : 'late', earliest, latest } };
 }

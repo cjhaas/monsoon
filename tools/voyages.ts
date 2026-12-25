@@ -1,7 +1,7 @@
 // Voyage days by route and departure date, full crew, ample stores. Planner's tuning tool. Usage: node tools/voyages.ts from:to ...
-import { soakWorld } from './soak/world.ts';
+import { careerRunsWorld } from './career-runs/world.ts';
 import { newGame, dispatch, toDayNumber } from '../src/sim/index.ts';
-const world = soakWorld();
+const world = careerRunsWorld();
 const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
 const start = world.config.startDate;
 const dates: [number, number][] = [];

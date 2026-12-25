@@ -31,7 +31,8 @@
   "courtier": {
     "reserveSilver": 8000, "workingSilver": 600, "giftSpareSilver": 10000, "waitFirstDays": 30, "minShareWithHouse": 0.5,
     "supplyMarginFraction": 0.1, "supplyExtraDays": 5, "changeMarginFraction": 0.3, "changeExtraDays": 8, "nearChangeDays": 30,
-    "turnHomeSpareDays": 15, "windUpDays": 30, "idleDays": 90, "latelyDays": 365, "windGrainDays": 5
+    "turnHomeSpareDays": 15, "windUpDays": 30, "idleDays": 90, "latelyDays": 365, "windGrainDays": 5,
+    "seasonDays": [0, 45, 90, 135, 180, 225, 270, 315], "waitDays": [10, 20, 30, 45, 60, 90, 120]
   },
   "random": { "maxAdvanceDays": 40, "seaPointChance": 0.25, "otherCommandsPerWait": 4 }
 }

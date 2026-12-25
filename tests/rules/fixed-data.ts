@@ -32,6 +32,7 @@ const FIXED: Record<'config.json' | 'upkeep.json' | 'harbour.json' | 'economy.js
     waterPricePer100: 10,
   },
   'harbour.json': {
+    estimateWarnDays: 5,
     repairSilverPerHullPoint: 4,
     repairHullPointsPerDay: 10,
     tradeInFraction: 0.5,

@@ -2,12 +2,12 @@
 
 import {
   dayNumber, dispatch, fromDayNumber, hashState, legalCommands, newGame, nextInt, seedRandom, toDayNumber,
-  formatDate, lifeSummary, patronAt, repairQuote, unitsNotFrom, type Command, type Favour, type GameState, type SimEvent,
+  formatDate, favourVoyage, lifeSummary, patronAt, repairQuote, shipType, unitsNotFrom, type Command, type Favour, type GameState, type SimEvent,
   type World,
 } from '../../src/sim/index.ts';
 import { checkSave, dayChecks, offerFaults, retirementFaults, send, stateFaults, wealthFault } from './checks.ts';
 import { makePlayer, windingUp, worthOf, type PlayerName } from './players.ts';
-import type { SoakSettings } from './settings.ts';
+import type { CareerRunsSettings } from './settings.ts';
 
 export interface CareerSpec {
   seed: number;
@@ -108,7 +108,7 @@ const FAILURES_KEPT = 50;
 /** The checks a test stands in for, to see that each is made and what it says recorded. */
 const CHECKS = { offerFaults, stateFaults, wealthFault };
 
-export function playCareer(world: World, settings: SoakSettings, spec: CareerSpec, checks = CHECKS): CareerResult {
+export function playCareer(world: World, settings: CareerRunsSettings, spec: CareerSpec, checks = CHECKS): CareerResult {
   const { stepsPerDay, startDate } = world.config;
   const endStep = (toDayNumber(settings.endDate, startDate) + 1) * stepsPerDay;
   const stopStep = endStep + settings.retireWithinDays * stepsPerDay;
@@ -124,19 +124,32 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
   };
   /** Every favour taken, as it was last seen. */
   const taken = new Map<number, Favour>();
+  /** Deliveries whose goods have been aboard while the favour could still be done. */
+  const aboardInTime = new Set<number>();
+  const homeOf = (favour: Favour) => world.patrons.patrons.find((patron) => patron.id === favour.patron)!.port;
+  const noteAboard = (at: GameState) => {
+    for (const favour of at.favours) {
+      if (favour.kind !== 'deliver' || aboardInTime.has(favour.id)) continue;
+      if (unitsNotFrom(at, favour.good, homeOf(favour)) < favour.units) continue;
+      // With a full crew: hands paid off in port do not make a favour late.
+      const crew = Math.max(at.ship.crew, shipType(world, at.ship).crewNeeded);
+      const fit = favourVoyage(world, { ...at, ship: { ...at.ship, crew } }, favour)?.fit;
+      if (fit === 'inTime' || fit === 'tight') aboardInTime.add(favour.id);
+    }
+  };
   const see = (at: GameState) => {
     for (const favour of at.favours) taken.set(favour.id, structuredClone(favour));
+    noteAboard(at);
   };
   const tally = (patron: string, kind: string, great: boolean): FavourTally =>
     (result.favours[`${patron}|${kind}|${great ? 'great' : 'ordinary'}`] ??= { offered: 0, taken: 0, done: 0, failed: 0, held: 0 });
   const tallyOf = (favour: Favour) => tally(favour.patron, favour.kind, favour.great);
   const whyFailed = (favour: Favour, at: GameState): string => {
     switch (favour.kind) {
-      case 'deliver': {
-        const home = world.patrons.patrons.find((patron) => patron.id === favour.patron)!.port;
-        return unitsNotFrom(at, favour.good, home) < favour.units
+      case 'deliver':
+        // Goods that came aboard only when it was already too late count as not aboard.
+        return unitsNotFrom(at, favour.good, homeOf(favour)) < favour.units || !aboardInTime.has(favour.id)
           ? 'last day passed with the goods not aboard' : 'goods aboard but not handed over in time';
-      }
       case 'houseGoods':
         if (!favour.calledElsewhere) return 'sum unpaid: no other port called at';
         return at.silver < favour.sum ? 'sum unpaid: not enough silver' : 'sum unpaid: not brought back in time';
@@ -371,7 +384,7 @@ export function playCareer(world: World, settings: SoakSettings, spec: CareerSpe
 }
 
 /** A career, and if asked a second playing of it that must end in the very same game. */
-export function playAndReplay(world: World, settings: SoakSettings, spec: CareerSpec, replay: boolean): CareerResult {
+export function playAndReplay(world: World, settings: CareerRunsSettings, spec: CareerSpec, replay: boolean): CareerResult {
   const result = playCareer(world, settings, spec);
   if (replay) {
     const different = replayFailures(world, result, playCareer(world, settings, spec));

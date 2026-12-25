@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readWorld } from '../../src/shell/read-data';
 import { buildWorld, checkReferences, DATA_FILES, type DataFile, type RawFiles } from '../../src/sim';
 import { dataDir, rawData, testWorld } from './helpers';
-import { readSettings } from '../../tools/soak/settings.ts';
+import { readSettings } from '../../tools/career-runs/settings.ts';
 
 type Row = Record<string, unknown>;
 
@@ -38,7 +38,7 @@ describe('real data', () => {
     expect(world.ships.map((ship) => ship.id)).toEqual(['sanbuq', 'mtepe', 'gujarati-merchantman']);
   });
 
-  it('gives the soak\'s waiter a partner port for every port', () => {
+  it('gives the scripted waiter a partner port for every port', () => {
     const ids = testWorld().ports.map((port) => port.id);
     const { partners } = readSettings().waiter;
     const faults = ids.filter((id) => !ids.includes(partners[id] ?? '') || partners[id] === id);

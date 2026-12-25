@@ -1,4 +1,4 @@
-// What the soak test can be tuned by: data/soak.json. It is no part of the game's world.
+// What the simulated careers can be tuned by: data/career-runs.json. It is no part of the game's world.
 
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { isValidDate } from '../../src/sim/index.ts';
 const count = z.int().positive();
 const fromZero = z.number().nonnegative();
 
-export const soakSchema = z.strictObject({
+export const careerRunsSchema = z.strictObject({
   endDate: z.strictObject({ year: z.int(), month: z.int(), day: z.int() }).refine(isValidDate, 'not a calendar date'),
   shortCareers: count,
   fullCareers: count,
@@ -54,6 +54,8 @@ export const soakSchema = z.strictObject({
     idleDays: count.describe('days in one port with nothing worth carrying before she moves on regardless'),
     latelyDays: fromZero.describe('a port traded at within these days is not moved on to'),
     windGrainDays: count.describe('a leg by ports between is reckoned once for so many days of the year'),
+    seasonDays: z.array(fromZero).nonempty().describe('days later at which a way is tried, to see it can be fed in some season'),
+    waitDays: z.array(fromZero).nonempty().describe('days she would lie in port for a coast or a wind rather than give a favour up'),
   }),
   random: z.strictObject({
     maxAdvanceDays: count,
@@ -62,8 +64,8 @@ export const soakSchema = z.strictObject({
   }),
 });
 
-export type SoakSettings = z.infer<typeof soakSchema>;
+export type CareerRunsSettings = z.infer<typeof careerRunsSchema>;
 
-export function readSettings(url = new URL('../../data/soak.json', import.meta.url)): SoakSettings {
-  return soakSchema.parse(JSON.parse(readFileSync(url, 'utf8')));
+export function readSettings(url = new URL('../../data/career-runs.json', import.meta.url)): CareerRunsSettings {
+  return careerRunsSchema.parse(JSON.parse(readFileSync(url, 'utf8')));
 }

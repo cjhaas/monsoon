@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test';
 import { MAP_WIDTH } from '../../src/chart/view';
-import { buyRefusal, fromDayNumber, mostBuyable, toSave, type GameState } from '../../src/sim';
+import {
+  buyRefusal, courseDaysLeft, dispatch, fromDayNumber, mostBuyable, toDayNumber, toSave, turnShifts, voyageAtWorst, type GameState,
+} from '../../src/sim';
+import { marketVoyageWords } from '../../src/ui/sailing-words';
 import { newState, testWorld } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
 
@@ -229,4 +232,36 @@ test('with an envoy’s party aboard, days of supplies are bought for it too and
   expect(line).toContain(`envoy’s party ${world.patrons.envoyHoldUnits}`);
   expect(parts.reduce((sum, part) => sum + part, 0)).toBe(total);
   await screenshot(page, 'market-with-envoy');
+});
+
+test('the market tells the days of the voyage a course is set for, and nothing with none', async ({ open }) => {
+  // Calicut to Aden in late February of a year whose spring turn comes early.
+  let seed = 1;
+  while (turnShifts(world, seed, 1481).spring > -10) seed += 1;
+  const state = newState(world, seed);
+  state.step = toDayNumber({ year: 1481, month: 2, day: 24 }, world.config.startDate) * world.config.stepsPerDay;
+  const { page } = await open('debug=1&seed=1');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const marketWith = async (game: GameState) => {
+    await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, game));
+    await button(page, 'Load').click();
+    await button(page, 'Load Slot 1').click();
+    const ask = button(page, 'Load it');
+    await expect(ask.or(page.locator('.port-menu'))).toBeVisible();
+    if (await ask.isVisible()) await ask.click();
+    await button(page, 'Market').click();
+  };
+  await marketWith(state);
+  await expect(page.locator('.supplies')).toBeVisible();
+  await expect(page.locator('#voyage-days')).toHaveCount(0);
+
+  const bound = structuredClone(state);
+  expect(dispatch(bound, { type: 'setCourse', destination: { kind: 'port', port: 'aden' } }, world).ok).toBe(true);
+  const worst = voyageAtWorst(world, bound, bound.course!);
+  const words = marketVoyageWords(world, 'Aden', courseDaysLeft(world, bound)!, worst);
+  expect(words).toContain('if the spring turn comes');
+  await button(page, 'Back to port').click();
+  await button(page, 'Title').click();
+  await marketWith(bound);
+  await expect(page.locator('#voyage-days')).toHaveText(words);
 });

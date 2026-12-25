@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test';
 import { MAP_HEIGHT, MAP_WIDTH } from '../../src/chart/view';
-import { estimateVoyage, fromDayNumber, windAt } from '../../src/sim';
+import {
+  dispatch, estimateVoyage, fromDayNumber, shownVoyageDays, toSave, voyageAtWorst, windAt, type GameState,
+} from '../../src/sim';
+import { chartWorstWords, dayWords } from '../../src/ui/sailing-words';
 import { newState, testWorld } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
 
@@ -203,6 +206,49 @@ test('a long voyage warns that the supplies will not last; a short one does not'
   await expect(page.locator('#course-warning')).toBeVisible();
   await expect(page.locator('#course-warning')).toHaveText(said);
   await expect(page.locator('#course-warning')).toHaveClass('warning');
+});
+
+test('at sea, a second proposal the same day is reckoned from where the ship then lies', async ({ open }) => {
+  // A day out of Calicut for Colombo, sailing away from Aden as the autumn turn comes on.
+  const out = newState(world, 1);
+  out.step = dayOf(8, 24) * world.config.stepsPerDay;
+  dispatch(out, { type: 'setCourse', destination: { kind: 'port', port: 'colombo' } }, world);
+  dispatch(out, { type: 'advanceTime', steps: world.config.stepsPerDay }, world);
+  expect(out.place.kind).toBe('sea');
+
+  const { page } = await open('debug=1&seed=1');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, out));
+  await button(page, 'Load').click();
+  await button(page, 'Load Slot 1').click();
+  await ready(page);
+
+  /** What the two figures are for Aden from a position, as the chart words them. */
+  const figures = (state: GameState) => {
+    const estimate = estimateVoyage(world, state, { kind: 'port', port: 'aden' });
+    if (!estimate.ok) throw new Error(estimate.reason);
+    return { usual: estimate.days, worst: voyageAtWorst(world, state, estimate.route) };
+  };
+  const words = ({ usual, worst }: ReturnType<typeof figures>) =>
+    `about ${dayWords(shownVoyageDays(usual))} by the usual winds${chartWorstWords(world, usual, worst)}`;
+  const propose = async () => {
+    await clickPort(page, 'aden');
+    await expect(page.locator('#proposal-destination')).toBeVisible();
+    return stateOf(page);
+  };
+
+  const first = await propose();
+  await expect(page.locator('#proposal')).toContainText(words(figures(first)));
+  await button(page, 'Cancel').click();
+  await button(page, 'Paused').click();
+  await page.waitForFunction((from) => window.monsoonChart!.state().step >= from + 2, first.step);
+  await button(page, 'Pause').click();
+  const second = await propose();
+  expect(Math.floor(second.step / world.config.stepsPerDay)).toBe(Math.floor(first.step / world.config.stepsPerDay));
+  // The figure kept from the first proposal would read differently here.
+  const now = figures(second);
+  expect(words(now)).not.toBe(words({ usual: now.usual, worst: figures(first).worst }));
+  await expect(page.locator('#proposal')).toContainText(words(now));
 });
 
 test('the keys do what the buttons do, and a drag sets no course', async ({ open }) => {

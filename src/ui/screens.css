@@ -138,6 +138,11 @@ summary { cursor: pointer; }
 
 .help { margin: auto; }
 .help h2 { margin: 0; }
+/* As far from the text as the buttons of the other screens are. */
+.help > button { margin-top: var(--space-small); }
+/* The button stands as far from the lower edge as from the sides, clear of its focus ring. */
+.card.help { padding-bottom: var(--space-medium); }
+.help-note { margin-top: var(--space-small); }
 .help-groups { display: flex; gap: var(--space-large); align-items: flex-start; }
 .help-groups section { width: 380px; }
 /* The chart has twice the controls of the others: two columns keep the box off the edges. */

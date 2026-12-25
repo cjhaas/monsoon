@@ -1,6 +1,8 @@
 // The strings the Windows tools are made of: the app's own package.json, and the
 // PowerShell that installs it, makes its shortcut and runs its smoke run. Pure.
 
+import { WINDOWS_ICON } from '../../src/shell/icon-file.ts';
+
 /** The only package.json the built app carries. */
 export function appManifest(source: { name: string; version: string; main: string }) {
   const { name, version, main } = source;
@@ -20,6 +22,9 @@ function guarded(lines: string[]): string {
 }
 
 const INSTALL_FOLDER = `$target = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\\Monsoon'`;
+
+/** The shortcut's icon, within the installed folder. */
+const INSTALLED_ICON = `resources\\app\\dist\\shell\\${WINDOWS_ICON}`;
 
 /** Where to install, for a trial run on folders of its own. Left out, Windows is asked. */
 export interface Places {
@@ -73,12 +78,14 @@ export function installScript(source: string, places?: Places): string {
     `$link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)`,
     `$link.TargetPath = Join-Path $target 'Monsoon.exe'`,
     `$link.WorkingDirectory = $target`,
+    `$link.IconLocation = (Join-Path $target ${quote(INSTALLED_ICON)}) + ',0'`,
     `$link.Save()`,
     // Read back from the file, not from what was just set.
     `$made = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)`,
     `Write-Output "Shortcut: $shortcut"`,
     `Write-Output "  starts: $($made.TargetPath)"`,
     `Write-Output "  in folder: $($made.WorkingDirectory)"`,
+    `Write-Output "  icon: $($made.IconLocation)"`,
   ]);
 }
 

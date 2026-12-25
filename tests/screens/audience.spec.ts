@@ -84,7 +84,7 @@ test.describe('the audience', () => {
     const { state, job } = known();
     const page = await at(open, offering(holding(state, 'aden', job), job));
     const last = dateWords(world, state.favours[0]!.lastDay);
-    await expect(page.locator('#deadline')).toHaveText(`By ${last}, within 25 days of the turn: 24 days left.`);
+    await expect(page.locator('#deadline')).toHaveText(`By ${last}, within 40 days of the turn: 39 days left.`);
     await fits(page);
   });
 

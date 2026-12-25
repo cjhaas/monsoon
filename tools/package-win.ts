@@ -22,6 +22,8 @@ const [folder] = await packager({
   out: join(root, 'out'),
   name: 'Monsoon',
   executableName: 'Monsoon',
+  // Written into the exe's resources, in place of Electron's.
+  icon: join(root, 'src', 'shell', 'icon', 'icon.ico'),
   // Otherwise the packager insists on an author in package.json.
   win32metadata: { CompanyName: 'Monsoon' },
   platform: 'win32',

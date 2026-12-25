@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The game's icon: a lateen-rigged trading ship on the chart's sea, in the chart's frame.
+       Colours are those of src/ui/tokens.css. `npm run build:icon` makes the PNGs and the ICO. -->
+  <!-- Frame: sand, then the red line of the chart's border, then the deep sea. -->
+  <rect x="4" y="4" width="248" height="248" rx="44" fill="#EAD9B0"/>
+  <rect x="14" y="14" width="228" height="228" rx="34" fill="#C8321E"/>
+  <rect x="22" y="22" width="212" height="212" rx="27" fill="#23407F"/>
+  <!-- Waves -->
+  <g fill="none" stroke="#688CC8" stroke-width="8" stroke-linecap="round">
+    <path d="M42 207 q13 -11 26 0 t26 0 t26 0 t26 0 t26 0 t26 0 t26 0"/>
+    <path d="M76 224 q13 -10 26 0 t26 0 t26 0 t26 0"/>
+  </g>
+  <!-- Mast, raked forward -->
+  <path d="M130 174 L142 70" stroke="#C9982E" stroke-width="9" stroke-linecap="round"/>
+  <!-- Sail: a filled triangle under the long raked yard -->
+  <path d="M48 140 L206 34 Q204 112 166 160 Q112 140 48 140 Z" fill="#FAF7EE"/>
+  <!-- Yard -->
+  <path d="M42 144 L210 31" stroke="#C9982E" stroke-width="9" stroke-linecap="round"/>
+  <!-- Hull, with the high stern and the long stem of the Indian Ocean ships -->
+  <path d="M32 154 L68 170 L172 170 L228 148 Q214 196 176 198 L94 198 Q52 194 32 154 Z" fill="#7A5230" stroke="#EAD9B0" stroke-width="6" stroke-linejoin="round"/>
+</svg>

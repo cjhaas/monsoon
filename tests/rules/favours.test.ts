@@ -1041,9 +1041,18 @@ describe('broken favour data is refused', () => {
 describe('the real favour data loads and is sane', () => {
   const real = testWorld().patrons;
 
-  it('has the rows of the design', () => {
+  it('has the rows of the design, with the deadlines lengthened in tuning', () => {
+    // Rows given a round trip because they failed too often in the simulated careers.
+    const lengthened = [
+      'mombasa deliver pepper', 'aden houseGoods frankincense', 'cambay houseGoods cotton-cloth', 'malindi deliver cotton-cloth',
+      'colombo deliver horses',
+    ];
     expect(real.patrons.map((patron) => [patron.id, patron.favours])).toEqual(
-      fixedPatrons().patrons.map((patron) => [patron.id, patron.favours]),
+      fixedPatrons().patrons.map((patron) => [patron.id, patron.favours.map((row) => {
+        if (!('good' in row) || !lengthened.includes(`${patron.id} ${row.kind} ${row.good}`)) return row;
+        const { follows: _, ...rest } = row;
+        return { ...rest, deadline: 'roundTrip' };
+      })]),
     );
   });
 

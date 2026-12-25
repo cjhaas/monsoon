@@ -9,6 +9,6 @@
     { "fromScore": 8, "line": "You retire to a house of your own, with a store behind it and good friends along the quay." },
     { "fromScore": 20, "line": "You are a merchant of standing. Your door is open to captains, and your advice is asked before a voyage is made." },
     { "fromScore": 40, "line": "Your holdings are rich and your household is large. Rulers send to you when they need a trusted hand." },
-    { "fromScore": 70, "line": "Yours is a great house, and its word carries in several ports. Captains not yet born will trade on what you built." }
+    { "fromScore": 60, "line": "Yours is a great house, and its word carries in several ports. Captains not yet born will trade on what you built." }
   ]
 }

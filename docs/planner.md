@@ -23,10 +23,17 @@ Agreed with the owner on 2026-12-22, to keep every context small. Before that a 
 - Agents run no git commands and start no agents of their own. One builder at a time: two agents changing the tree at once will break each other's test runs.
 - An agent belongs to this session. If the owner clears the planner while one is working, that work stops. After each task is logged, tell the owner it is a safe moment to clear.
 
+## For a later talk with the owner
+
+Ideas the owner has raised to talk over, not asked for. Do not build or plan them; bring them up when a milestone ends and the next scope is being chosen.
+
+- **Discovering new ports (raised 2026-12-24).** In some games the owner has played, finding ports not known at the start was interesting. At present all twelve ports are on the chart from day one. The owner said: "We don't have to do it, just want to talk about it."
+
 ## Working with the owner
 
 - Never ask the owner to picture something: show a screenshot (give the full path) or one exact command to run.
 - Number questions. One exact command when the owner must run something, no alternatives. Say exactly where anything new was saved.
 - The owner wants progress over planning. Pick sensible defaults, put them in data, move on.
 - Commits only when the owner asks; the exact procedure is in plan section 7, item 1.
-- The planner runs the soak test and the screen tests, not the owner.
+- The planner runs the simulated careers (`npm run career-runs`) and the screen tests, not the owner.
+- `BANNED_JARGON.md` in the project root binds every reply, brief and report. Each brief tells the agent to read it.

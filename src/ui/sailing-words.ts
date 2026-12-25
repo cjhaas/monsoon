@@ -1,6 +1,8 @@
 // What the sailing panel says.
 
-import type { SimEvent, Wind } from '../sim/index.ts';
+import { shownVoyageDays, type AtWorst, type SimEvent, type Wind, type World } from '../sim/index.ts';
+import { betweenWords } from './audience-words.ts';
+import { dateWords, silverWords } from './words.ts';
 
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
 
@@ -21,8 +23,56 @@ export const dayWords = (days: number) => `${days} ${days === 1 ? 'day' : 'days'
 
 /** A warning when the food or water aboard will not last a voyage of `days`, else null. */
 export function supplyWarning(days: number, foodDays: number, waterDays: number): string | null {
+  const short = shortOf(days, foodDays, waterDays);
+  return short === null ? null : `⚠ Not enough ${short} for this voyage`;
+}
+
+/** "food", "water" or "food or water", whichever will not last `days`; else null. */
+function shortOf(days: number, foodDays: number, waterDays: number): string | null {
   const short = [...(days > foodDays ? ['food'] : []), ...(days > waterDays ? ['water'] : [])];
-  return short.length === 0 ? null : `⚠ Not enough ${short.join(' or ')} for this voyage`;
+  return short.length === 0 ? null : short.join(' or ');
+}
+
+const TURNS = { 'spring-turn': 'spring turn', 'autumn-turn': 'autumn turn' } as const;
+
+/** Whether the longer figure is far enough over the usual one to be told. */
+function told(world: World, usual: number, worst: AtWorst): worst is AtWorst & { turn: NonNullable<AtWorst['turn']> } {
+  return worst.turn !== null && shownVoyageDays(worst.days) - shownVoyageDays(usual) >= world.harbour.estimateWarnDays;
+}
+
+/**
+ * The warning about the stores on the chart. By the usual figure where they fall short of it;
+ * where they cover it but not the longer figure shown, said so; else null.
+ */
+export function chartSupplyWarning(world: World, usual: number, worst: AtWorst, food: number, water: number): string | null {
+  const plain = supplyWarning(usual, food, water);
+  if (plain !== null || !told(world, usual, worst)) return plain;
+  const short = shortOf(worst.days, food, water);
+  if (short === null) return null;
+  const longer = Number.isFinite(worst.days) ? `for ${dayWords(shownVoyageDays(worst.days))}` : 'if it takes far longer';
+  return `⚠ Stores enough for the usual ${dayWords(shownVoyageDays(usual))}, but not enough ${short} ${longer}`;
+}
+
+/** What follows "about N days by the usual winds" on the chart: nothing, unless a turn of the wind may make it far longer. */
+export function chartWorstWords(world: World, usual: number, worst: AtWorst): string {
+  if (!told(world, usual, worst)) return '';
+  const { id, end, earliest, latest } = worst.turn;
+  const far = !Number.isFinite(worst.days);
+  const days = far ? 'far longer' : `as many as ${dayWords(shownVoyageDays(worst.days))}`;
+  // With one day forecast there is no early or late to speak of.
+  return earliest === latest
+    ? `. The ${TURNS[id]} is expected on ${dateWords(world, latest)}; the voyage may take ${days}.`
+    : `. The ${TURNS[id]} is expected between ${betweenWords(world, { earliest, latest })}; if it comes ${end}, ${days}.`;
+}
+
+/** The market's line on the voyage for which a course is set. */
+export function marketVoyageWords(world: World, to: string, usual: number, worst: AtWorst): string {
+  const line = `The voyage to ${to}: about ${dayWords(shownVoyageDays(usual))} by the usual winds`;
+  if (!told(world, usual, worst)) return `${line}.`;
+  const { id, end, earliest, latest } = worst.turn;
+  const days = Number.isFinite(worst.days) ? `as many as ${shownVoyageDays(worst.days).toLocaleString('en-GB')}` : 'far longer';
+  const when = earliest === latest ? `on ${dateWords(world, latest)}` : end;
+  return `${line}, ${days} if the ${TURNS[id]} comes ${when}.`;
 }
 
 export interface LogEntry {
@@ -99,21 +149,21 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
     case 'wagesUnpaid':
       return loss(
         days > 1
-          ? `Wages went unpaid for ${dayWords(days)}; ${event.owed} silver is owed.`
-          : `Wages unpaid: ${event.owed} silver owed`,
+          ? `Wages went unpaid for ${dayWords(days)}; ${silverWords(event.owed)} is owed.`
+          : `Wages unpaid: ${silverWords(event.owed)} owed`,
       );
     case 'hullDamaged':
       return loss(`Hull damaged${over}: −${event.points} points`);
     case 'retired':
       return { text: 'You have retired from the sea', loss: false };
     case 'stakeGiven':
-      return { text: `A merchant advanced ${event.silver} silver`, loss: false };
+      return { text: `A merchant advanced ${silverWords(event.silver)}`, loss: false };
     case 'bandGained':
       return { text: `Your standing with ${event.shownAs} has risen to ${event.bandName}`, loss: false };
     case 'bandLost':
       return loss(`Your standing with ${event.shownAs} has fallen below ${event.bandName}`);
     case 'audience':
-      if (event.debt !== undefined) return loss(`${capital(event.shownAs)} will hear only payment of the ${event.debt} silver you owe`);
+      if (event.debt !== undefined) return loss(`${capital(event.shownAs)} will hear only payment of the ${silverWords(event.debt)} you owe`);
       return {
         text: event.offer === null ? `${capital(event.shownAs)} has nothing to ask of you` : `${capital(event.shownAs)} has a favour to ask`,
         loss: false,
@@ -121,10 +171,10 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
     case 'titleGiven':
       return { text: `${capital(event.shownAs)} has given you a title: ${event.title}`, loss: false };
     case 'propertyBought':
-      return { text: `You have bought ${event.name} from ${event.shownAs}: \u2212${event.price.toLocaleString('en-GB')} silver`, loss: false };
+      return { text: `You have bought ${event.name} from ${event.shownAs}: \u2212${silverWords(event.price)}`, loss: false };
     case 'yieldPaid':
       return {
-        text: `Your property has yielded +${event.silver.toLocaleString('en-GB')} silver (${event.properties} ${event.properties === 1 ? 'holding' : 'holdings'})`,
+        text: `Your property has yielded +${silverWords(event.silver)} (${event.properties} ${event.properties === 1 ? 'holding' : 'holdings'})`,
         loss: false,
       };
     case 'favourAccepted':
@@ -133,24 +183,24 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
       return { text: `You have declined the favour asked by ${event.shownAs}`, loss: false };
     case 'favourDone':
       return {
-        text: `The favour for ${event.shownAs} is done: ${event.paid === undefined ? `+${event.payment} silver` : `−${event.paid} silver paid for the goods`}`,
+        text: `The favour for ${event.shownAs} is done: ${event.paid === undefined ? `+${silverWords(event.payment)}` : `−${silverWords(event.paid)} paid for the goods`}`,
         loss: false,
       };
     case 'goodsAboard':
       return {
-        text: `${event.units} units of ${names.good(event.good)} from ${event.shownAs} are aboard: ${event.sum} silver is to be brought back`,
+        text: `${event.units} units of ${names.good(event.good)} from ${event.shownAs} are aboard: ${silverWords(event.sum)} is to be brought back`,
         loss: false,
       };
     case 'debtBegun':
-      return loss(`You owe ${event.shownAs} ${event.silver} silver`);
+      return loss(`You owe ${event.shownAs} ${silverWords(event.silver)}`);
     case 'debtPaid':
-      return { text: `Your debt to ${event.shownAs} is paid: −${event.silver} silver`, loss: false };
+      return { text: `Your debt to ${event.shownAs} is paid: −${silverWords(event.silver)}`, loss: false };
     case 'envoyAboard':
       return { text: `The envoy of ${event.shownAs} has come aboard, bound for ${names.port(event.port)}`, loss: false };
     case 'envoyAshore':
       return { text: `The envoy of ${event.shownAs} has gone ashore at ${names.port(event.port)}: the reply is aboard`, loss: false };
     case 'replyDelivered':
-      return { text: `The reply is delivered to ${event.shownAs}: +${event.payment} silver`, loss: false };
+      return { text: `The reply is delivered to ${event.shownAs}: +${silverWords(event.payment)}`, loss: false };
     case 'envoyFailed':
       return loss(
         `The errand of the envoy of ${event.shownAs} has failed: its last day has passed${event.partyAboard ? ', and the envoy\u2019s party leaves the ship' : ''} (standing \u2212${event.standing})`,

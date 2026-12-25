@@ -121,7 +121,7 @@ export function retirementFaults(
   return problems;
 }
 
-/** The soak's figure for wealth against the life summary's: silver less debts. */
+/** The simulated careers' figure for wealth against the life summary's: silver less debts. */
 export function wealthFault(world: World, state: GameState, worth: number): string[] {
   const should = lifeSummary(world, state).worth;
   return worth === should ? [] : [`Wealth is reckoned as ${worth}, but silver less debts is ${should}.`];

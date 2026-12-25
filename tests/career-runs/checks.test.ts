@@ -1,4 +1,4 @@
-// Each check of the soak test is shown its fault.
+// Each check made on the simulated careers is shown its fault.
 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,14 +6,14 @@ import { describe, expect, it } from 'vitest';
 import {
   dispatch, hashState, legalCommands, portRoute, shipType, toDayNumber, usuallyClosed, usualVoyageDays, type Command, type Favour, type GameState, type Offer, type World,
 } from '../../src/sim';
-import { playCareer, replayFailures } from '../../tools/soak/career.ts';
+import { playCareer, replayFailures } from '../../tools/career-runs/career.ts';
 import {
   checkSave, dayChecks, houseShareFault, isListed, offerFaults, outsideOfferFault, retirementFaults, send, stateFaults,
   wealthFault,
-} from '../../tools/soak/checks.ts';
-import { PLAYERS, windingUp, worthOf } from '../../tools/soak/players.ts';
-import { careerSpec, isReplayed, runSoak } from '../../tools/soak/run-soak.ts';
-import { readSettings } from '../../tools/soak/settings.ts';
+} from '../../tools/career-runs/checks.ts';
+import { PLAYERS, windingUp, worthOf } from '../../tools/career-runs/players.ts';
+import { careerSpec, isReplayed, runSimulatedCareers } from '../../tools/career-runs/run-all.ts';
+import { readSettings } from '../../tools/career-runs/settings.ts';
 import { fixedWorld } from '../rules/fixed-data';
 import { newState } from '../rules/helpers';
 
@@ -279,7 +279,7 @@ describe('the check of the run as a whole', () => {
   it('is made of the share of courtiers holding property', { timeout: 120_000 }, async () => {
     // Too few months for any courtier to buy a house.
     const months = { ...settings, endDate: { year: 1481, month: 3, day: 31 } };
-    const { runFailures } = await runSoak(months, PLAYERS.length, () => false, join(tmpdir(), 'monsoon-soak-check.md'));
+    const { runFailures } = await runSimulatedCareers(months, PLAYERS.length, () => false, join(tmpdir(), 'monsoon-career-runs-check.md'));
     expect(runFailures).toEqual([expect.stringMatching(/courtier careers hold property/)]);
   });
 });

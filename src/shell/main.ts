@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import config from '../../data/config.json';
 import { CHART_COLOURS } from '../chart/palette.ts';
 import { createCloseGuard } from './close-guard.ts';
+import { iconFile } from './icon-file.ts';
 import { createSaveStore } from './save-store.ts';
 import { AUTOSAVE_SLOT } from './slots.ts';
 import { startSmoke } from './smoke.ts';
@@ -75,6 +76,7 @@ function openWindow(): void {
     width: 1600,
     height: 900,
     useContentSize: true,
+    icon: join(__dirname, iconFile(process.platform)),
     backgroundColor: CHART_COLOURS.ink,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),

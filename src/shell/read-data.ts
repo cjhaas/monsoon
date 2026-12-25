@@ -1,4 +1,4 @@
-// Reads the data folder from disk. Used by the tests, the soak and the Electron main process.
+// Reads the data folder from disk. Used by the tests, the simulated careers and the Electron main process.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

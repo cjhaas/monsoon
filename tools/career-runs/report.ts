@@ -1,4 +1,4 @@
-// The soak report: what the careers did, set out for tuning.
+// The report of the simulated careers: what they did, set out for tuning.
 
 import type { World } from '../../src/sim/index.ts';
 import type { AudienceTally, CareerResult, FavourTally, Voyage } from './career.ts';
@@ -351,7 +351,7 @@ export function buildReport(world: World, results: readonly CareerResult[], info
   const runFailures = info.runFailures ?? [];
   const failureCount = sum(results.map((result) => result.failureCount)) + runFailures.length;
   const voyages = results.flatMap((result) => result.voyages);
-  const parts: string[] = ['# Soak report', ''];
+  const parts: string[] = ['# Simulated careers: report', ''];
   parts.push(`Careers: ${results.length}. Failed checks: ${failureCount}. Run time: ${oneDecimal(info.seconds)} s.`, '');
   for (const problem of runFailures) parts.push(`- the run as a whole: ${problem}`);
   for (const f of failures.slice(0, 20)) {
