@@ -68,7 +68,7 @@ describe('the audience’s words', () => {
   });
 
   it('says why nothing is on offer', () => {
-    expect(nothingWords(world, true, 30, 0)).toContain('while you hold a favour');
+    expect(nothingWords(world, true, 30, 0)).toContain('while you hold a favor');
     expect(nothingWords(world, false, 30, 0)).toBe('Nothing is on offer. The house may have something new to ask from 1 December 1480.');
     expect(nothingWords(world, false, 30, 30)).toBe('Nothing is on offer.');
   });
@@ -185,7 +185,7 @@ describe('the audience’s words', () => {
 describe('the help on patrons', () => {
   it('names the bands a ruler may count the captain as, and says what a debt is', () => {
     const said = Object.fromEntries(patronHelp(world).map(({ heading, lines }) => [heading, lines]));
-    expect(said['Standing']![0]).toContain('Each ruler counts you as a Stranger, Known, Trusted, Favoured or Of the house.');
+    expect(said['Standing']![0]).toContain('Each ruler counts you as a Stranger, Known, Trusted, Favored or Of the house.');
     expect(said['Debts']).toEqual([
       'If the house’s goods are not paid for by the last day, the sum becomes a debt. That house hears nothing but payment until it is paid.',
     ]);

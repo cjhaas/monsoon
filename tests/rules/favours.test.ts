@@ -196,13 +196,13 @@ describe('accepting and declining', () => {
     for (const port of ['kilwa', 'malindi', 'mombasa']) held(state, port);
     state.place = at('aden');
     offered(state, 'aden');
-    expect(refused(state, accept)).toBe('You already hold 3 favours, as many as you may: finish one first.');
+    expect(refused(state, accept)).toBe('You already hold 3 favors, as many as you may: finish one first.');
     expect(legalCommands(state, world)).not.toContainEqual(accept);
     state.place = at('kilwa');
     offered(state, 'kilwa');
-    expect(refused(state, accept)).toBe('You already hold a favour for the Emir of Kilwa.');
+    expect(refused(state, accept)).toBe('You already hold a favor for the Emir of Kilwa.');
     state.favours.pop();
-    expect(refused(state, accept)).toBe('You already hold a favour for the Emir of Kilwa.');
+    expect(refused(state, accept)).toBe('You already hold a favor for the Emir of Kilwa.');
     state.place = at('aden');
     accepted(state, accept);
   });
@@ -569,7 +569,7 @@ describe('a delivery', () => {
     expect(state.patrons.malindi).toMatchObject({ standing: 6, favoursDone: 1, greatFavoursDone: 0, favoursFailed: 0 });
     // The hard rival loses half.
     expect(state.patrons.mombasa!.standing).toBe(27);
-    expect(refused(state, complete())).toBe('You hold no such favour.');
+    expect(refused(state, complete())).toBe('You hold no such favor.');
   });
 
   it('is refused with too few aboard', () => {
@@ -585,7 +585,7 @@ describe('a delivery', () => {
     held(state, 'kilwa');
     stow(state, 'rice', 5);
     state.place = at('mombasa');
-    expect(refused(state, complete())).toBe('That favour can be finished only in Kilwa.');
+    expect(refused(state, complete())).toBe('That favor can be finished only in Kilwa.');
     state.place = atSea;
     expect(refused(state, complete())).toMatch(/only in Kilwa/);
   });
@@ -621,7 +621,7 @@ describe('a delivery', () => {
     held(state, 'kilwa', { lastDay: 3 });
     stow(state, 'rice', 5);
     state.step = 4 * stepsPerDay;
-    expect(refused(state, complete())).toBe('The last day for that favour has passed.');
+    expect(refused(state, complete())).toBe('The last day for that favor has passed.');
   });
 });
 
@@ -638,12 +638,12 @@ describe('the invariants of favours', () => {
   const favour = (state: GameState) => state.favours[0] as Extract<Favour, { kind: 'deliver' }>;
 
   it.each<[string, (state: GameState) => void, RegExp]>([
-    ['an id used twice', (s) => s.favours.push({ ...favour(s), patron: 'aden' }), /Two favours have the id 1/],
-    ['two for one patron', (s) => (s.favours.push({ ...favour(s), id: 2 }), (s.nextFavourId = 3)), /second favour/],
+    ['an id used twice', (s) => s.favours.push({ ...favour(s), patron: 'aden' }), /Two favors have the id 1/],
+    ['two for one patron', (s) => (s.favours.push({ ...favour(s), id: 2 }), (s.nextFavourId = 3)), /second favor/],
     ['an id not yet given', (s) => (favour(s).id = 2), /not yet given out/],
     ['an unknown patron', (s) => (favour(s).patron = 'diu'), /patron who is not/],
     ['an unknown good', (s) => (favour(s).good = 'silk'), /unknown good/],
-    ['no units', (s) => (favour(s).units = 0), /units of Favour 1/],
+    ['no units', (s) => (favour(s).units = 0), /units of Favor 1/],
     ['an unknown change', (s) => (favour(s).change = 'winter'), /unknown wind change/],
     ['days out of order', (s) => (favour(s).firstDay = 200), /opens after its last day/],
     ['acceptance to come', (s) => (favour(s).acceptedDay = 1), /not yet come/],
@@ -651,15 +651,15 @@ describe('the invariants of favours', () => {
     ['an offer with no end', (s) => (s.patrons.aden!.offerUntil = null), /no day on which it runs out/],
     ['an offer in another name', (s) => (s.patrons.aden!.offer!.patron = 'kilwa'), /in the name of/],
     ['an offer of nothing', (s) => ((s.patrons.aden!.offer as Offer).units = 0), /offer of aden/],
-    ['fewer than no favours done', (s) => (s.patrons.aden!.favoursDone = -1), /favours done for aden/],
-    ['more great than all', (s) => (s.patrons.aden!.greatFavoursDone = 1), /More great favours/],
-    ['a payment under nothing', (s) => (favour(s).payment = -1), /payment for Favour 1/],
-    ['fewer than no great favours', (s) => (s.patrons.aden!.greatFavoursDone = -1), /great favours done for aden/],
-    ['fewer than no failures', (s) => (s.patrons.aden!.favoursFailed = -1), /favours failed for aden/],
+    ['fewer than no favours done', (s) => (s.patrons.aden!.favoursDone = -1), /favors done for aden/],
+    ['more great than all', (s) => (s.patrons.aden!.greatFavoursDone = 1), /More great favors/],
+    ['a payment under nothing', (s) => (favour(s).payment = -1), /payment for Favor 1/],
+    ['fewer than no great favours', (s) => (s.patrons.aden!.greatFavoursDone = -1), /great favors done for aden/],
+    ['fewer than no failures', (s) => (s.patrons.aden!.favoursFailed = -1), /favors failed for aden/],
     ['one accepted after its last day', (s) => ((s.step = 9 * stepsPerDay), (favour(s).acceptedDay = 9), (favour(s).lastDay = 8)),
       /was accepted after its last day/],
     ['a stand that ends part way through a day', (s) => (s.patrons.aden!.offerUntil = 30.5), /day the offer of aden runs out/],
-    ['a next id of nothing', (s) => (s.nextFavourId = 0), /The next favour id is 0/],
+    ['a next id of nothing', (s) => (s.nextFavourId = 0), /The next favor id is 0/],
     ['part of a day to accept by', (s) => (s.patrons.aden!.offer!.acceptBy = 2.5), /last day to accept the offer of aden/],
     ['accepting after the last day', (s) => (s.patrons.aden!.offer!.lastDay = 20), /accepted after its last day/],
     ['accepting after the stand', (s) => (s.patrons.aden!.offer!.acceptBy = 30), /accepted after it has run out/],

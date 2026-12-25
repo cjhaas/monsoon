@@ -56,7 +56,7 @@ export const HELP: readonly { group: string; entries: readonly HelpEntry[]; note
     group: 'In port',
     entries: [
       { id: 'audience', control: named(GAME_KEYS.audience), does: 'Ask for an audience, where there is a ruler' },
-      { id: 'favours', control: named(GAME_KEYS.favours), does: 'The favours list, when you hold a favour or owe a debt' },
+      { id: 'favours', control: named(GAME_KEYS.favours), does: 'The favors list, when you hold a favor or owe a debt' },
       { id: 'retire', control: named(GAME_KEYS.retire), does: 'Retire from the sea; you are asked first' },
       { id: 'leave', control: named(GAME_KEYS.back), does: 'Back to port from the market, tavern and the rest' },
       { id: 'focus', control: 'Tab', does: 'Move from one button to the next' },
@@ -92,7 +92,7 @@ export function openHelp(root: HTMLElement, app: App): void {
     || root.querySelector('.overlay .favours-view') !== null;
   const aboutCareer = ['property', 'retire', 'summary'].includes(root.dataset['screen'] ?? '');
   const about = aboutCareer ? careerHelp(app.world) : aboutPatrons ? patronHelp(app.world) : null;
-  const title = aboutCareer ? 'Property, age and retirement' : aboutPatrons ? 'Patrons and favours' : 'Controls';
+  const title = aboutCareer ? 'Property, age and retirement' : aboutPatrons ? 'Patrons and favors' : 'Controls';
   const groups = about !== null
     ? about.map(({ heading, lines }) =>
       element('section', {}, element('h3', { text: heading }), ...lines.map((text) => element('p', { text }))))

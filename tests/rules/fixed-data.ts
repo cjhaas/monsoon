@@ -89,7 +89,7 @@ export function fixedPatrons() {
       { id: 'stranger', name: 'Stranger', from: 0 },
       { id: 'known', name: 'Known', from: 20 },
       { id: 'trusted', name: 'Trusted', from: 40 },
-      { id: 'favoured', name: 'Favoured', from: 60 },
+      { id: 'favoured', name: 'Favored', from: 60 },
       { id: 'house', name: 'Of the house', from: 80 },
     ],
     startStandingAtHomePort: 20,

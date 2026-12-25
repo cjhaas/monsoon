@@ -571,3 +571,229 @@ button.small {
 .houses th, .houses td { padding: 1px var(--space-small); border-bottom: 1px solid var(--colour-land-edge); text-align: left; }
 .houses thead th { color: var(--colour-secondary); font-weight: 400; }
 .houses tr.untouched th, .houses tr.untouched td { color: var(--colour-secondary); font-weight: 400; }
+
+/* --- Shared parts (parts.ts, emblems.ts, seals.ts) --- */
+
+.medallion { flex-shrink: 0; }
+.draw-gold, .draw-field, .draw-red, .seal-edged { stroke: var(--colour-ink); stroke-width: 0.8; }
+.draw-gold { fill: var(--colour-gold); }
+.draw-field { fill: var(--colour-emblem-field); }
+.draw-red { fill: var(--colour-vermilion); }
+.draw-light { fill: var(--colour-panel); }
+.draw-line { fill: none; stroke: var(--colour-gold); stroke-linecap: round; }
+.draw-ink-line { fill: none; stroke: var(--colour-ink); }
+.seal-gold { fill: var(--colour-gold); }
+.seal-vermilion { fill: var(--colour-vermilion); }
+.seal-palm { fill: var(--colour-palm); }
+.seal-lapis { fill: var(--colour-lapis); }
+.seal-hull { fill: var(--colour-hull); }
+.seal-shallow-sea { fill: var(--colour-shallow-sea); }
+
+.caps-label {
+  font-size: var(--type-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--colour-secondary);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 22px;
+  border: 1px solid var(--colour-edge);
+  border-radius: 8px;
+  background: var(--colour-panel);
+  font-variant-numeric: tabular-nums;
+}
+.tile-figure { font: 600 38px / 1.1 var(--font-heading); }
+.tile-note { font-size: var(--type-note); color: var(--colour-secondary); }
+.tile.warns .tile-figure { color: var(--colour-warning); }
+.tile.on-lapis { padding: 0 0 8px; border: 0; background: var(--colour-lapis); color: var(--colour-panel); }
+.tile.on-lapis .tile-figure { font-size: 54px; }
+.tile.on-lapis .caps-label, .tile.on-lapis .tile-note { color: var(--colour-pale-blue); }
+
+.bar { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.bar-strip { position: relative; height: 38px; }
+/* The edge is a shadow, so that the parts are measured across the whole width. */
+.bar-track {
+  position: absolute;
+  inset: 4px 0;
+  overflow: clip;
+  border-radius: 6px;
+  background: var(--colour-disabled);
+  box-shadow: 0 0 0 1px var(--colour-secondary);
+}
+.bar-part { position: absolute; top: 0; bottom: 0; }
+.fill-lapis { background: var(--colour-lapis); }
+.fill-gold { background: var(--colour-gold); }
+.fill-hull { background: var(--colour-hull); }
+.fill-sea { background: var(--colour-shallow-sea); }
+.fill-secondary { background: var(--colour-secondary); }
+.fill-none { background: var(--colour-disabled); }
+.bar-mark { position: absolute; top: 0; bottom: 0; width: 4px; background: var(--colour-ink); }
+.bar-labels { position: relative; height: 1.4em; font-size: var(--type-note); color: var(--colour-secondary); white-space: nowrap; }
+.bar-labels span { position: absolute; top: 0; }
+.bar-start { left: 0; }
+.bar-end { right: 0; }
+.bar-mark-label { font-weight: 600; color: var(--colour-ink); }
+.bar-legend { display: flex; flex-wrap: wrap; gap: 0 30px; margin: 0; padding: 0; list-style: none; font-size: var(--type-note); }
+.bar-number { font-weight: 600; }
+.bar-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  border: 1px solid var(--colour-ink);
+  border-radius: 3px;
+}
+
+/* The panel at the left, and the screen's content to its right. */
+.screen:has(> .side-panel) { flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 0; }
+.side-panel {
+  display: flex;
+  flex: none;
+  width: var(--side-width);
+  box-sizing: border-box;
+  padding: 22px;
+  background: var(--colour-lapis);
+  color: var(--colour-panel);
+  text-align: center;
+}
+.side-frame { display: flex; flex: 1; padding: 6px; border: 3px solid var(--colour-gold); }
+.side-inner {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 36px var(--space-medium);
+  border: 1px solid var(--colour-bright-gold);
+}
+.side-port {
+  font-size: var(--type-label);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--colour-bright-gold);
+}
+.side-inner h2 { line-height: 1; text-wrap: balance; }
+.side-date { font-size: var(--type-note); color: var(--colour-pale-blue); }
+.side-rule { width: 90px; height: 3px; background: var(--colour-gold); }
+.side-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 40px 72px 36px;
+}
+
+/* Four looks of button. `quiet` above is the outlined button of the screens not yet rebuilt. */
+button.look-main, button.look-ordinary, button.look-quiet, button.look-top {
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 30px;
+  border-radius: 8px;
+  font-size: var(--type-small);
+}
+button.look-ordinary { background: var(--colour-panel); color: var(--colour-lapis); }
+button.look-quiet {
+  min-height: 52px;
+  padding: 0 var(--space-medium);
+  border: 1px solid var(--colour-secondary);
+  background: transparent;
+  color: var(--colour-secondary);
+  font-weight: 400;
+  font-size: var(--type-note);
+}
+button.look-top {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--colour-secondary);
+  border-radius: var(--corner);
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  font-weight: 400;
+  font-size: var(--type-note);
+}
+/* Refused: a broken edge as well as the change of color. */
+button.look-main:disabled, button.look-ordinary:disabled, button.look-quiet:disabled, button.look-top:disabled {
+  border-style: dashed;
+  border-color: var(--colour-secondary);
+  background: var(--colour-disabled);
+  color: var(--colour-secondary);
+}
+
+button.place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 216px;
+  padding: var(--space-small);
+  border-radius: 10px;
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+}
+.place-name { font: 600 38px / 1 var(--font-heading); }
+.place-note { font-weight: 400; font-size: var(--type-note); color: var(--colour-secondary); }
+button.place.solid { background: var(--colour-lapis); color: var(--colour-panel); }
+button.place.solid .place-name { font-size: 50px; }
+button.place.solid .place-note { color: var(--colour-pale-blue); }
+button.place:disabled, button.place.solid:disabled {
+  border-style: dashed;
+  background: var(--colour-disabled);
+  color: var(--colour-secondary);
+}
+button.place:disabled .medallion { opacity: 0.45; }
+button.place.solid:disabled .place-note { color: var(--colour-secondary); }
+button.place.small-form .place-name { font: 600 var(--type-body) / 1.4 var(--font-body); color: var(--colour-lapis); white-space: nowrap; }
+button.place.small-form.solid .place-name { color: var(--colour-panel); }
+button.place.small-form:disabled .place-name { color: var(--colour-secondary); }
+/* The note of a refused card is its reason, a sentence to be read. */
+button.place:disabled .place-note { font-size: var(--type-small); }
+
+/* A count in the new look; the class goes on the group `counter` makes. */
+.amount.large-count { gap: 8px; }
+.amount.large-count > button { min-width: 0; width: 64px; height: 64px; padding: 0; border-radius: 8px; font-size: var(--type-large); }
+.amount.large-count > .quantity {
+  width: 104px;
+  height: 64px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--colour-white);
+  font-weight: 600;
+  font-size: var(--type-large);
+  text-align: center;
+}
+.amount.large-count > button:disabled { border-style: dashed; }
+.amount.large-count > .quantity:disabled {
+  border-style: dashed;
+  border-color: var(--colour-secondary);
+  background: var(--colour-disabled);
+  color: var(--colour-secondary);
+}
+/* A row with a large count: the buttons beside it are as tall as it is. */
+.count-row > button.look-main, .count-row > button.look-ordinary { min-height: 64px; }
+
+.notice-line { font-size: var(--type-small); color: var(--colour-warning); }
+.why-line { font-size: var(--type-small); color: var(--colour-secondary); }
+.result-line { font-size: var(--type-body); }
+.quotation { margin: 0; font: italic 500 48px / 1.1 var(--font-heading); }
+
+/* Several parts set their own `display`, which would otherwise undo `hidden`. */
+#stage :is(.tile, .bar, .place, .side-panel, .side-content, .medallion, .large-count, .caps-label, .notice-line, .why-line, .result-line, .quotation)[hidden] {
+  display: none;
+}
+
+/* The sheet of parts that tests look at. */
+.sheet-row { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-medium); }
+.on-lapis-strip { padding: var(--space-medium) var(--space-large); background: var(--colour-lapis); gap: var(--space-large); }
+.sheet-places { display: grid; grid-template-columns: repeat(5, 300px); gap: 16px; }

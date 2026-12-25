@@ -14,7 +14,7 @@ export function favoursView(world: World, state: GameState): HTMLElement {
   const cards = favoursByDeadline(world, state).map(({ favour }) => {
     const patron = patronOf(favour.patron);
     const head = [
-      element('h3', { text: `${capital(patron.shownAs)}${favour.great ? ' (a great favour)' : ''}` }),
+      element('h3', { text: `${capital(patron.shownAs)}${favour.great ? ' (a great favor)' : ''}` }),
       element('p', { className: 'task', text: `${taskWords(world, favour)}.` }),
     ];
     // No way or deadline is spoken of to a captain who can do no more.
@@ -40,7 +40,7 @@ export function favoursView(world: World, state: GameState): HTMLElement {
     }));
 
   return element('div', { className: 'favours-view' },
-    element('h2', { text: 'Favours' }),
-    ...(cards.length === 0 ? [element('p', { id: 'no-favours', text: 'You hold no favour. Ask for an audience in a port with a ruler.' })] : cards),
+    element('h2', { text: 'Favors' }),
+    ...(cards.length === 0 ? [element('p', { id: 'no-favours', text: 'You hold no favor. Ask for an audience in a port with a ruler.' })] : cards),
     ...(debts.length === 0 ? [] : [element('section', { className: 'card', id: 'debts' }, element('h3', { text: 'Debts' }), ...debts)]));
 }

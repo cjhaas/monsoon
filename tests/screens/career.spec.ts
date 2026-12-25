@@ -42,8 +42,8 @@ test.describe('property', () => {
     ['a stranger with little silver', () => standing(0, 100)],
     ['the trusted, short of silver', () => standing(45, 100)],
     ['the trusted', () => standing(45)],
-    ['the favoured', () => standing(65)],
-    ['of the house without a great favour', () => standing(85)],
+    ['the favored', () => standing(65)],
+    ['of the house without a great favor', () => standing(85)],
     ['of the house with one', () => standing(85, 500_000, 1)],
   ] as const) {
     test(`shows each tier to ${name}: the button, or the game’s own reasons`, async ({ open }) => {
@@ -65,7 +65,7 @@ test.describe('property', () => {
     const page = await at(open, standing(0, 100));
     await toProperty(page);
     await expect(row(page, 'land')).toContainText('must reach Of the house before you can buy');
-    await expect(row(page, 'land')).toContainText('You must first have done a great favour');
+    await expect(row(page, 'land')).toContainText('You must first have done a great favor');
     await expect(row(page, 'land')).toContainText('more than you have');
   });
 
@@ -155,7 +155,7 @@ test.describe('retiring', () => {
       await expect(heading(page, 'If you retire today')).toBeVisible();
       await expect(button(page, 'Not yet')).toBeFocused();
       await expect(consequences(page)).toContainText('The career ends for good.');
-      await expect(consequences(page)).toContainText('The 3 favours you still hold are given up');
+      await expect(consequences(page)).toContainText('The 3 favors you still hold are given up');
       await expect(consequences(page)).toContainText('becomes a debt: 400 silver to the Shahbandar of Calicut.');
       await expect(page.locator('#figure-worth')).toHaveText('4,600 silver');
       await fits(page);
@@ -438,7 +438,7 @@ test('the chart and the favours list give one course the same days', async ({ op
   const days = /about (\d+ days?)/i;
   await expect(page.getByText(/At sea, bound for Calicut: about/)).toBeVisible();
   const charted = days.exec((await page.getByText(/At sea, bound for Calicut/).textContent())!)![1];
-  await button(page, 'Favours').click();
+  await button(page, 'Favors').click();
   await expect(page.locator('.favours-view .voyage')).toContainText(`bout ${charted} from here`);
 });
 
@@ -458,7 +458,7 @@ test.describe('the end of the career', () => {
     const page = await at(open, state);
     await expect(page.locator('#career-over')).toContainText(
       'The year 1520 is past. Your sailing days are over: it is time to retire.');
-    await expect(menu(page)).toHaveText(['Favours (F)', 'Retire (R)']);
+    await expect(menu(page)).toHaveText(['Favors (F)', 'Retire (R)']);
     await expect(button(page, 'Retire (R)')).toBeFocused();
     await fits(page);
     for (const key of ['a', ' ', '1', 'Escape']) {

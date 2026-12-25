@@ -165,7 +165,7 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
     case 'audience':
       if (event.debt !== undefined) return loss(`${capital(event.shownAs)} will hear only payment of the ${silverWords(event.debt)} you owe`);
       return {
-        text: event.offer === null ? `${capital(event.shownAs)} has nothing to ask of you` : `${capital(event.shownAs)} has a favour to ask`,
+        text: event.offer === null ? `${capital(event.shownAs)} has nothing to ask of you` : `${capital(event.shownAs)} has a favor to ask`,
         loss: false,
       };
     case 'titleGiven':
@@ -178,12 +178,12 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
         loss: false,
       };
     case 'favourAccepted':
-      return { text: `You have taken on a favour for ${event.shownAs}`, loss: false };
+      return { text: `You have taken on a favor for ${event.shownAs}`, loss: false };
     case 'favourDeclined':
-      return { text: `You have declined the favour asked by ${event.shownAs}`, loss: false };
+      return { text: `You have declined the favor asked by ${event.shownAs}`, loss: false };
     case 'favourDone':
       return {
-        text: `The favour for ${event.shownAs} is done: ${event.paid === undefined ? `+${silverWords(event.payment)}` : `−${silverWords(event.paid)} paid for the goods`}`,
+        text: `The favor for ${event.shownAs} is done: ${event.paid === undefined ? `+${silverWords(event.payment)}` : `−${silverWords(event.paid)} paid for the goods`}`,
         loss: false,
       };
     case 'goodsAboard':
@@ -206,11 +206,11 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
         `The errand of the envoy of ${event.shownAs} has failed: its last day has passed${event.partyAboard ? ', and the envoy\u2019s party leaves the ship' : ''} (standing \u2212${event.standing})`,
       );
     case 'stayAwayKept':
-      return { text: `You have stayed away from ${names.port(event.port)} as ${event.shownAs} asked: the favour is done`, loss: false };
+      return { text: `You have stayed away from ${names.port(event.port)} as ${event.shownAs} asked: the favor is done`, loss: false };
     case 'stayAwayBroken':
-      return loss(`You have traded at ${names.port(event.port)}, which ${event.shownAs} asked you not to do: the favour has failed (standing \u2212${event.standing})`);
+      return loss(`You have traded at ${names.port(event.port)}, which ${event.shownAs} asked you not to do: the favor has failed (standing \u2212${event.standing})`);
     case 'favourFailed':
-      return loss(`The favour for ${event.shownAs} has failed: its last day has passed (standing \u2212${event.standing})`);
+      return loss(`The favor for ${event.shownAs} has failed: its last day has passed (standing \u2212${event.standing})`);
     case 'arrived':
       return { text: 'Arrived in port', loss: false };
     case 'reachedPoint':

@@ -246,7 +246,7 @@ describe('the house’s goods, held', () => {
     expect(listed(state, 'completeFavour')).toBe(false);
     state.silver = 1000;
     state.place = at('aden');
-    expect(refused(state, complete())).toBe('That favour can be finished only in Calicut.');
+    expect(refused(state, complete())).toBe('That favor can be finished only in Calicut.');
     state.place = at('calicut');
     const events = accepted(state, complete());
     expect(events[0]).toMatchObject({ type: 'favourDone', payment: 0, paid: 920, standing: 8 });
@@ -672,7 +672,7 @@ describe('an envoy, aboard', () => {
     const events = sailTo(state, 'malindi');
     expect(events).toContainEqual({ type: 'envoyAshore', patron: 'kilwa', shownAs: 'the Emir of Kilwa', favour: 1, port: 'malindi' });
     expect([holdParts(world, state).envoys, state.favours[0]]).toEqual([0, expect.objectContaining({ party: 'ashore' })]);
-    expect(refused(state, complete())).toBe('That favour can be finished only in Kilwa.');
+    expect(refused(state, complete())).toBe('That favor can be finished only in Kilwa.');
     sailTo(state, 'kilwa');
     const { silver } = state;
     expect(accepted(state, complete())[0]).toMatchObject({ type: 'replyDelivered', payment: 400, standing: 7 });
@@ -802,7 +802,7 @@ describe('the new state', () => {
   it.each<[string, (state: GameState) => void, RegExp]>([
     ['a debt under nothing', (s) => (s.patrons.aden!.debt = -1), /debt to aden/],
     ['part of a silver owed', (s) => (s.patrons.aden!.debt = 1.5), /debt to aden/],
-    ['a sum of nothing', (s) => (favour(s, 1).sum = 0), /sum of Favour 2/],
+    ['a sum of nothing', (s) => (favour(s, 1).sum = 0), /sum of Favor 2/],
     ['an envoy to no port', (s) => (favour(s, 0).port = 'diu'), /names an unknown port, "diu"/],
     ['a party nowhere', (s) => (favour(s, 0).party = 'overboard'), /neither aboard nor ashore/],
     ['a stay away from no port', (s) => (favour(s, 2).port = 'diu'), /names an unknown port/],

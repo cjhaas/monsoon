@@ -108,7 +108,7 @@ export function calendarView(world: World, state: GameState): HTMLElement {
   const notes = due.map(({ favour, due: { last } }, i) => dueWords(world, i + 1, shownAs(favour.patron), last));
   if (due.length > 0) {
     const y = HEAD + (regions.length + wind.closedZones.length) * rowHeight;
-    picture.append(svg('line', { x1: 0, y1: y, x2: WIDTH, y2: y, class: 'rule' }), label(8, y + rowHeight / 2, 'Favours due'));
+    picture.append(svg('line', { x1: 0, y1: y, x2: WIDTH, y2: y, class: 'rule' }), label(8, y + rowHeight / 2, 'Favors due'));
     const ofYear = (at: number) => dayOfYear(fromDayNumber(at, world.config.startDate));
     due.forEach(({ due: { last } }, i) => {
       if (last.earliest === last.latest) return;
@@ -172,6 +172,6 @@ export function calendarView(world: World, state: GameState): HTMLElement {
     element('p', { className: 'legend', text: 'Arrows show where the wind blows, with north up:' },
       ...wind.levels.map((level, i) => key(i, level.name))),
     element('p', { className: 'legend', text: 'Solid bar: the coast is closed. Hatching: when a turn, or a closing or opening, may fall. Upright line: today.' }),
-    ...(notes.length === 0 ? [] : [element('p', { id: 'due-list', className: 'legend', text: `Favours due, by number; hatched where the day is not yet known. ${notes.join('. ')}.` })]),
+    ...(notes.length === 0 ? [] : [element('p', { id: 'due-list', className: 'legend', text: `Favors due, by number; hatched where the day is not yet known. ${notes.join('. ')}.` })]),
   );
 }

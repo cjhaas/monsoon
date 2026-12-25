@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Port screen, option A, same layout tidied</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.l{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#5A4A3A}
+.lb{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D9E0F2}
+.serif{font-family:'EB Garamond',Georgia,serif;font-weight:600}
+.b{height:56px;padding:0 30px;border-radius:8px;border:2px solid #1F3F8F;background:#FBF5E6;color:#1F3F8F;font:600 21px Inter,system-ui,sans-serif;cursor:pointer}
+.b.p{background:#1F3F8F;color:#FBF5E6}
+.sys{height:42px;padding:0 16px;border-radius:6px;border:1px solid #5A4A3A;background:#FBF5E6;color:#1E1A17;font:500 17px Inter,system-ui,sans-serif;cursor:pointer}
+.quiet{height:52px;padding:0 24px;border-radius:8px;border:1px solid #5A4A3A;background:transparent;color:#5A4A3A;font:500 19px Inter,system-ui,sans-serif;cursor:pointer}
+.tile{background:#FBF5E6;border:1px solid #A8884E;border-radius:8px;padding:14px 22px;display:flex;flex-direction:column;gap:2px}
+.v{font-family:'EB Garamond',Georgia,serif;font-size:38px;font-weight:600;line-height:1.1}
+.s{font-size:19px;color:#5A4A3A}
+.card{box-sizing:border-box;background:#FBF5E6;border:2px solid #1F3F8F;border-radius:10px;color:#1E1A17;font-family:Inter,system-ui,sans-serif;cursor:pointer;text-align:left}
+.frame{box-sizing:border-box;border:3px solid #C9982E;padding:5px;background:#FBF5E6}
+.frame img{display:block;width:100%;height:100%;box-sizing:border-box;border:1px solid #C8321E;object-fit:cover}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; box-sizing: border-box; padding: 32px 56px 36px; display: flex; flex-direction: column; gap: 22px; background: #F4EAD5; color: #1E1A17; font-family: Inter, system-ui, sans-serif">
+
+<div style="display: flex; align-items: flex-end; gap: 28px">
+<h1 class="serif" style="margin: 0; font-size: 92px; line-height: 0.95">Mogadishu</h1>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px">
+<div style="font-size: 26px; font-weight: 600">13 December 1480</div>
+<div class="s">Day 1 in port. You are 20.</div>
+</div>
+<div style="flex: 1 1 0"></div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><button class="sys">Wind calendar</button><button class="sys">Ledger</button><div style="width: 1px; height: 28px; background: #A8884E; margin: 0 6px"></div><button class="sys">Save</button><button class="sys">Load</button><button class="sys">Title</button><button class="sys">Help (F1)</button></div>
+<div style="display: flex; align-items: baseline; gap: 14px"><span class="l">Silver in hand</span><span class="serif" style="font-size: 54px; line-height: 1">2,468</span></div>
+</div>
+</div>
+
+<div style="flex: 1 1 0; min-height: 0; display: flex; gap: 32px">
+
+<div style="width: 1240px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px">
+<div class="frame" style="width: 1240px; height: 706px"><img src="/_blob/1b56104a38e1d152a64527674aecfa49" alt="Painted view of Mogadishu from the sea: white stone houses and palms above a beach where dhows are drawn up and porters carry goods"></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px"><div class="tile"><div class="l">Food</div><div class="v">20 days</div></div><div class="tile"><div class="l">Water</div><div class="v">20 days</div></div><div class="tile"><div class="l">Crew</div><div class="v">12</div><div class="s">the ship needs 12</div></div><div class="tile"><div class="l">Hull</div><div class="v">100%</div><div style="margin-top: 6px; height: 10px; border-radius: 5px; background: #1F3F8F; border: 1px solid #1E1A17; box-sizing: border-box"></div></div></div>
+</div>
+
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div class="l">In town</div>
+<button class="card" style="height: 88px; padding: 0 22px 0 16px; display: flex; align-items: center; gap: 18px"><svg aria-hidden="true" viewBox="-50 -50 100 100" width="62" height="62" style="flex-shrink: 0"><circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle><circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle><rect x="-2" y="-30" width="4" height="56" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></rect>
+<path d="M-16,31 L16,31 L11,24 L-11,24 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<rect x="-28" y="-27" width="56" height="4" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></rect>
+<circle cx="0" cy="-30" r="4.5" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle>
+<path d="M-26,-23 L-35,2 M-26,-23 L-17,2 M26,-23 L17,2 M26,-23 L35,2" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="1.8"></path>
+<path d="M-37,2 Q-26,15 -15,2 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M15,2 Q26,15 37,2 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path></svg><span class="serif" style="font-size: 38px; line-height: 1; flex: 1 1 0">Market</span><span aria-hidden="true" style="font-size: 30px; color: #1F3F8F">›</span></button>
+<button class="card" style="height: 88px; padding: 0 22px 0 16px; display: flex; align-items: center; gap: 18px"><svg aria-hidden="true" viewBox="-50 -50 100 100" width="62" height="62" style="flex-shrink: 0"><circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle><circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle><path d="M0,-32 C10,-19 10,-6 0,-1 C-10,-6 -10,-19 0,-32 Z" fill="#C8321E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M0,-19 C4.5,-13 4.5,-7 0,-4.5 C-4.5,-7 -4.5,-13 0,-19 Z" fill="#FBF5E6"></path>
+<circle cx="-30" cy="9" r="5" fill="none" stroke="#C9982E" stroke-width="3"></circle>
+<path d="M-26,4 Q-22,24 0,24 Q22,24 26,4 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M24,5 L37,-1 L33,9 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M-10,24 L10,24 L14,32 L-14,32 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path></svg><span class="serif" style="font-size: 38px; line-height: 1; flex: 1 1 0">Tavern</span><span aria-hidden="true" style="font-size: 30px; color: #1F3F8F">›</span></button>
+<button class="card" style="height: 88px; padding: 0 22px 0 16px; display: flex; align-items: center; gap: 18px"><svg aria-hidden="true" viewBox="-50 -50 100 100" width="62" height="62" style="flex-shrink: 0"><circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle><circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle><path d="M0,-4 V-31" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="3.5"></path>
+<path d="M-34,-4 L34,-4 Q27,20 0,20 Q-27,20 -34,-4 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M-17,-4 V16 M0,-4 V20 M17,-4 V16" fill="none" stroke="#1E1A17" stroke-width="1.2"></path>
+<path d="M-18,19 L-24,32 M18,19 L24,32 M-32,32 H32" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="3.5"></path></svg><span class="serif" style="font-size: 38px; line-height: 1; flex: 1 1 0">Shipyard</span><span aria-hidden="true" style="font-size: 30px; color: #1F3F8F">›</span></button>
+<div class="l" style="margin-top: 14px">Pass the time</div>
+<button class="card" style="height: 78px; padding: 0 22px 0 16px; display: flex; align-items: center; gap: 18px"><svg aria-hidden="true" viewBox="-50 -50 100 100" width="48" height="48" style="flex-shrink: 0"><circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle><circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle><path d="M10,-30 A30,30 0 1,0 30,6 A24,24 0 0,1 10,-30 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 600; color: #1F3F8F">Sleep one day</span><span class="s">costs 24 silver</span></span></button>
+<button class="card" style="height: 78px; padding: 0 22px 0 16px; display: flex; align-items: center; gap: 18px"><svg aria-hidden="true" viewBox="-50 -50 100 100" width="48" height="48" style="flex-shrink: 0"><circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle><circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle><path d="M-30,-13 H6 a9,9 0 1,0 -9,-9" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="5"></path>
+<path d="M-30,3 H20 a9,9 0 1,1 -9,9" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="5"></path>
+<path d="M-30,19 H-6" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="5"></path></svg><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 600; color: #1F3F8F">Wait for the wind</span><span class="s">it turns in 14 to 17 weeks</span></span></button>
+<div class="l" style="margin-top: 14px">Leave</div>
+<button class="card" style="height: 104px; padding: 0 22px 0 16px; display: flex; align-items: center; gap: 20px; background: #1F3F8F; color: #FBF5E6">
+<svg aria-hidden="true" viewBox="-50 -50 100 100" width="74" height="74" style="flex-shrink: 0"><circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle><circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle><path d="M-6,17 V-33" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="3"></path>
+<path d="M-6,-33 L-19,-28 L-6,-23 Z" fill="#C8321E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M-3,-28 L27,11 L-3,11 Z" fill="#FBF5E6" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M-32,16 H32 L23,29 H-23 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path></svg><span class="serif" style="font-size: 50px; line-height: 1">Set sail</span>
+</button>
+<div style="flex: 1 1 0"></div>
+<button class="quiet" style="align-self: flex-start">Retire (R)</button>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

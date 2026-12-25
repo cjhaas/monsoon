@@ -185,8 +185,10 @@ export async function fits(page: Page): Promise<void> {
     const boxes = all.filter((each) => ['DIV', 'SECTION', 'BUTTON', 'ASIDE'].includes(each.tagName));
     const cut = boxes.filter((each) => each.scrollHeight > each.clientHeight + 1 || each.scrollWidth > each.clientWidth + 1);
     const over: string[] = [];
+    // A mark lies across its bar on purpose: `standing-mark` at an audience, `bar-mark` in a shared bar.
+    const marks = ['standing-mark', 'bar-mark'];
     for (const parent of [top, ...boxes]) {
-      const parts = [...parent.children].filter((each) => each.getClientRects().length > 0 && !each.classList.contains('standing-mark'));
+      const parts = [...parent.children].filter((each) => each.getClientRects().length > 0 && !marks.some((mark) => each.classList.contains(mark)));
       parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => {
         const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
         if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) {

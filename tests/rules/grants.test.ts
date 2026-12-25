@@ -267,7 +267,7 @@ describe('property', () => {
 
   it.each<[PropertyTier, number, number, string, string]>([
     ['house', 39, 40, 'Trusted', 'the house at kilwa'],
-    ['compound', 59, 60, 'Favoured', 'the compound at kilwa'],
+    ['compound', 59, 60, 'Favored', 'the compound at kilwa'],
     ['land', 79, 80, 'Of the house', 'the land at kilwa'],
   ])('of the %s tier needs its band', (tier, below, enough, band, name) => {
     const state = game('kilwa', below);
@@ -302,12 +302,12 @@ describe('property', () => {
     const state = game('kilwa', 80);
     great(state, 'aden');
     state.patrons.kilwa!.favoursDone = 5;
-    expect(refused(state, buyProperty('kilwa', 'land'))).toBe('You must first have done a great favour for the Emir of Kilwa.');
+    expect(refused(state, buyProperty('kilwa', 'land'))).toBe('You must first have done a great favor for the Emir of Kilwa.');
     expect(listed(state)).toEqual(['house', 'compound']);
     great(state);
     expect(listed(state)).toEqual(['house', 'compound', 'land']);
     const two = retuned({ landGreatFavours: 2 });
-    expect(buyPropertyRefusal(two, state, 'kilwa', 'land')).toMatch(/2 great favours/);
+    expect(buyPropertyRefusal(two, state, 'kilwa', 'land')).toMatch(/2 great favors/);
   });
 
   it('is one of each tier from a patron, in any order, and kept whatever the standing', () => {
@@ -346,7 +346,7 @@ describe('property', () => {
     expect(choices.map((choice) => [choice.tier, choice.held, choice.reasons.length]))
       .toEqual([['house', { day: 0 }, 0], ['compound', null, 1], ['land', null, 3]]);
     expect(choices[2]!.row.price).toBe(20000);
-    expect(choices[2]!.reasons.join(' ')).toMatch(/Of the house.*great favour.*20,000/);
+    expect(choices[2]!.reasons.join(' ')).toMatch(/Of the house.*great favor.*20,000/);
     state.patrons.kilwa!.debt = 1;
     expect(propertyChoices(world, state, 'kilwa')[1]!.reasons[0]).toMatch(/You owe/);
   });
@@ -442,7 +442,7 @@ describe('what is given is kept when standing truly falls', () => {
     state.nextFavourId = 2;
   }
   const ways: [string, (standing: number) => [GameState, () => void]][] = [
-    ['a favour failed', (standing) => {
+    ['a favor failed', (standing) => {
       const state = game('goa', standing);
       failing(state);
       return [state, () => accepted(state, sleep)];
@@ -452,7 +452,7 @@ describe('what is given is kept when standing truly falls', () => {
       state.patrons.kilwa!.lastCallDay = 0;
       return [state, () => accepted(state, sleep)];
     }],
-    ['a favour done for a rival', (standing) => {
+    ['a favor done for a rival', (standing) => {
       const state = game('goa', standing);
       return [state, () => applyFavourStanding(world, state, 'malindi', 10)];
     }],

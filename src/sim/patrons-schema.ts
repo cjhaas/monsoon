@@ -82,12 +82,12 @@ export const patronsSchema = z.strictObject({
   hardRivalShare: share.describe('of a gain, lost by each hard rival'),
   softRivalShare: share.describe('of a gain, lost by each soft rival'),
   allyShare: share.describe('of a gain, won by each ally'),
-  failStanding: fromZero.describe('standing lost by failing a favour'),
+  failStanding: fromZero.describe('standing lost by failing a favor'),
   offerStandsDays: positive,
   maxFavoursHeld: positive,
-  minDaysToOffer: fromZero.describe('a favour with fewer days than this to its last day is not offered'),
+  minDaysToOffer: fromZero.describe('a favor with fewer days than this to its last day is not offered'),
   firstArrivalDays: positive.describe('days from the change within which first arrivals count'),
-  voyageTightDays: positive.describe('fewer days to spare than this and the favours list calls the voyage a close thing'),
+  voyageTightDays: positive.describe('fewer days to spare than this and the favors list calls the voyage a close thing'),
   fitShare: share.describe('of the days to the last day, within which the errand must be possible'),
   minHoldShare: share,
   maxHoldShare: share,
@@ -120,7 +120,7 @@ export const patronsSchema = z.strictObject({
   propertyBands: z
     .strictObject({ house: id, compound: id, land: id })
     .describe('the band a captain must stand in to buy each tier'),
-  landGreatFavours: fromZero.describe('great favours done for the patron before land may be bought'),
+  landGreatFavours: fromZero.describe('great favors done for the patron before land may be bought'),
   patrons: z.array(patronSchema).min(1),
 }).superRefine((data, context) => {
   if (data.maxHoldShare < data.minHoldShare) {

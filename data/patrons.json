@@ -3,7 +3,7 @@
     { "id": "stranger", "name": "Stranger", "from": 0 },
     { "id": "known", "name": "Known", "from": 20 },
     { "id": "trusted", "name": "Trusted", "from": 40 },
-    { "id": "favoured", "name": "Favoured", "from": 60 },
+    { "id": "favoured", "name": "Favored", "from": 60 },
     { "id": "house", "name": "Of the house", "from": 80 }
   ],
   "startStandingAtHomePort": 20,
@@ -71,7 +71,7 @@
       ],
       "properties": [
         { "tier": "house", "name": "a stone house in the town", "price": 6000, "yield": 200, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a house with storerooms on the harbour", "price": 30000, "yield": 1500, "prestige": 6, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "compound", "name": "a house with storerooms on the harbor", "price": 30000, "yield": 1500, "prestige": 6, "exposure": "shore", "tenure": "atPleasure" },
         { "tier": "land", "name": "gardens on Mafia island", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     },
@@ -113,7 +113,7 @@
       ],
       "properties": [
         { "tier": "house", "name": "a house in the town", "price": 6000, "yield": 200, "prestige": 2, "exposure": "town", "tenure": "atPleasure" },
-        { "tier": "compound", "name": "a stone house above the harbour", "price": 30000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
+        { "tier": "compound", "name": "a stone house above the harbor", "price": 30000, "yield": 1500, "prestige": 5, "exposure": "shore", "tenure": "atPleasure" },
         { "tier": "land", "name": "a plantation on the mainland", "price": 120000, "yield": 6000, "prestige": 10, "exposure": "inland", "tenure": "heritable" }
       ]
     },
@@ -121,7 +121,7 @@
       "id": "aden",
       "port": "aden",
       "shownAs": "the Emir of Aden",
-      "title": { "name": "Wearer of the robe of honour", "prestige": 3 },
+      "title": { "name": "Wearer of the robe of honor", "prestige": 3 },
       "hardRivals": [],
       "softRivals": ["hormuz"],
       "allies": ["cambay"],
@@ -186,7 +186,7 @@
       "id": "calicut",
       "port": "calicut",
       "shownAs": "the Shahbandar of Calicut",
-      "title": { "name": "Honoured merchant of the bazaar", "prestige": 3 },
+      "title": { "name": "Honored merchant of the bazaar", "prestige": 3 },
       "hardRivals": ["cochin"],
       "softRivals": [],
       "allies": ["cambay"],
@@ -230,7 +230,7 @@
       "id": "colombo",
       "port": "colombo",
       "shownAs": "the King of Kotte",
-      "title": { "name": "Honoured by the court of Kotte", "prestige": 3 },
+      "title": { "name": "Honored by the court of Kotte", "prestige": 3 },
       "hardRivals": [],
       "softRivals": [],
       "allies": [],

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Market, option A, full</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.l{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#5A4A3A}
+.lb{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D9E0F2}
+.serif{font-family:'EB Garamond',Georgia,serif;font-weight:600}
+.b{height:56px;padding:0 30px;border-radius:8px;border:2px solid #1F3F8F;background:#FBF5E6;color:#1F3F8F;font:600 21px Inter,system-ui,sans-serif;cursor:pointer}
+.b.p{background:#1F3F8F;color:#FBF5E6}
+.sys{height:42px;padding:0 16px;border-radius:6px;border:1px solid #5A4A3A;background:#FBF5E6;color:#1E1A17;font:500 17px Inter,system-ui,sans-serif;cursor:pointer}
+.quiet{height:52px;padding:0 24px;border-radius:8px;border:1px solid #5A4A3A;background:transparent;color:#5A4A3A;font:500 19px Inter,system-ui,sans-serif;cursor:pointer}
+.tile{background:#FBF5E6;border:1px solid #A8884E;border-radius:8px;padding:14px 22px;display:flex;flex-direction:column;gap:2px}
+.v{font-family:'EB Garamond',Georgia,serif;font-size:38px;font-weight:600;line-height:1.1}
+.s{font-size:19px;color:#5A4A3A}
+.card{box-sizing:border-box;background:#FBF5E6;border:2px solid #1F3F8F;border-radius:10px;color:#1E1A17;font-family:Inter,system-ui,sans-serif;cursor:pointer;text-align:left}
+.frame{box-sizing:border-box;border:3px solid #C9982E;padding:5px;background:#FBF5E6}
+.frame img{display:block;width:100%;height:100%;box-sizing:border-box;border:1px solid #C8321E;object-fit:cover}
+.box{box-sizing:border-box;background:#FBF5E6;border:1px solid #A8884E;border-radius:10px}
+.tr{display:grid;align-items:center;column-gap:16px;padding:0 24px;box-sizing:border-box;border-top:1px solid #D9C9A0}
+.th{border-top:0;height:42px;background:#F4EAD5}
+.r{text-align:right}
+.num{font-size:22px;font-variant-numeric:tabular-nums;text-align:right}
+.name{font-size:22px;font-weight:600}
+.up{color:#A3281A;font-weight:600;font-size:21px}
+.dn{color:#1F6B4A;font-weight:600;font-size:21px}
+.eq{color:#5A4A3A;font-size:19px}
+.sm{height:44px;padding:0 14px;border-radius:6px;border:2px solid #1F3F8F;background:#FBF5E6;color:#1F3F8F;font:600 18px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.sm.p{background:#1F3F8F;color:#FBF5E6}
+.off,.sm.off,.b.off{background:#E6D9B8;border:1px solid #5A4A3A;color:#5A4A3A;cursor:default}
+.qty{height:44px;box-sizing:border-box;border:2px solid #1F3F8F;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;background:#FFFFFF}
+.v2{font-family:'EB Garamond',Georgia,serif;font-size:32px;font-weight:600;line-height:1.1}
+.sw{display:inline-block;width:18px;height:18px;border:1px solid #1E1A17;box-sizing:border-box;border-radius:3px;margin-right:8px;vertical-align:-3px}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; box-sizing: border-box; padding: 28px 56px 28px; display: flex; flex-direction: column; gap: 14px; background: #F4EAD5; color: #1E1A17; font-family: Inter, system-ui, sans-serif">
+<div style="display: flex; align-items: center; gap: 22px">
+<svg aria-hidden="true" viewBox="-50 -50 100 100" width="84" height="84" style="flex-shrink: 0"><circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle><circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle><rect x="-2" y="-30" width="4" height="56" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></rect>
+<path d="M-16,31 L16,31 L11,24 L-11,24 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<rect x="-28" y="-27" width="56" height="4" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></rect>
+<circle cx="0" cy="-30" r="4.5" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle>
+<path d="M-26,-23 L-35,2 M-26,-23 L-17,2 M26,-23 L17,2 M26,-23 L35,2" fill="none" stroke="#C9982E" stroke-linecap="round" stroke-width="1.8"></path>
+<path d="M-37,2 Q-26,15 -15,2 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M15,2 Q26,15 37,2 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path></svg>
+<h1 class="serif" style="margin: 0; font-size: 64px; line-height: 1">The market at Mogadishu</h1>
+<div style="flex: 1 1 0"></div>
+<div style="display: flex; align-items: baseline; gap: 12px"><span class="l">Silver in hand</span><span class="serif" style="font-size: 50px; line-height: 1">4,142</span></div>
+</div>
+<div class="box" style="padding: 12px 24px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 20px">
+<div class="l">Hold</div>
+<div class="serif" style="font-size: 36px; line-height: 1; white-space: nowrap">59 of 60</div>
+<div style="flex: 1 1 0; height: 26px; box-sizing: border-box; border: 1px solid #1E1A17; border-radius: 6px; overflow: hidden; display: flex; background: #FFFFFF">
+<div style="width: 63.33%; background: #1F3F8F"></div><div style="width: 35.00%; background: #C9982E"></div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 30px; font-size: 19px">
+<div><span class="sw" style="background: #1F3F8F"></span>Cargo <b>38</b></div>
+<div><span class="sw" style="background: #C9982E"></span>Food and water <b>21</b></div>
+<div><span class="sw" style="background: #FFFFFF"></span>Free <b>1</b></div>
+<div style="flex: 1 1 0"></div><div class="s">1 space free. Greyed-out goods need more room than that.</div>
+</div>
+</div>
+<div class="box" style="overflow: hidden">
+<div class="tr th" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px"><div class="l">Good</div><div class="l r">Buy at</div><div class="l r">Sells at</div><div class="l" style="padding-left: 26px">Since last visit</div><div class="l r">Aboard</div><div class="l r">Room each</div><div class="l" style="padding-left: 14px">How many</div><div class="l">Buy</div><div class="l">Sell</div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Pepper</div><div class="num">249</div><div class="num">224</div><div style="padding-left: 26px"><span class="dn">▼ 4</span></div><div class="num">0</div><div class="num">2</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm off">Buy 1: 249</button><div></div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Cinnamon</div><div class="num">285</div><div class="num">257</div><div style="padding-left: 26px"><span class="dn">▼ 3</span></div><div class="num">0</div><div class="num">2</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm off">Buy 1: 285</button><div></div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Gold</div><div class="num">795</div><div class="num">706</div><div style="padding-left: 26px"><span class="dn">▼ 40</span></div><div class="num">0</div><div class="num">1</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm p">Buy 1: 795</button><div></div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Ivory</div><div class="num">157</div><div class="num">142</div><div style="padding-left: 26px"><span class="up">▲ 4</span></div><div class="num">0</div><div class="num">2</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm off">Buy 1: 157</button><div></div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Horses</div><div class="num">803</div><div class="num">704</div><div style="padding-left: 26px"><span class="dn">▼ 33</span></div><div class="num">0</div><div class="num">4</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm off">Buy 1: 803</button><div></div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Cotton cloth</div><div class="num">176</div><div class="num">159</div><div style="padding-left: 26px"><span class="up">▲ 2</span></div><div class="num">0</div><div class="num">2</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm off">Buy 1: 176</button><div></div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Pearls</div><div class="num">623</div><div class="num">553</div><div style="padding-left: 26px"><span class="dn">▼ 32</span></div><div class="num">0</div><div class="num">1</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm p">Buy 1: 623</button><div></div></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Frankincense</div><div class="num">96</div><div class="num">87</div><div style="padding-left: 26px"><span class="up">▲ 3</span></div><div class="num">19</div><div class="num">2</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm off">Buy 1: 96</button><button class="sm">Sell 1: 87</button></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 96px 96px 196px 86px 110px 296px 196px 196px; height: 60px"><div class="name">Rice</div><div class="num">84</div><div class="num">75</div><div style="padding-left: 26px"><span class="eq">same</span></div><div class="num">0</div><div class="num">2</div><div style="display: flex; gap: 6px; padding-left: 14px"><button class="sm" aria-label="One fewer" style="width: 44px; padding: 0">−</button><div class="qty" style="width: 58px">1</div><button class="sm" aria-label="One more" style="width: 44px; padding: 0">+</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">Most</button><button class="sm" style="padding: 0 10px; border-width: 1px; font-weight: 500">All</button></div><button class="sm off">Buy 1: 84</button><div></div></div>
+</div>
+<div class="box" style="padding: 10px 24px; display: flex; align-items: center; gap: 18px">
+<div class="l" style="white-space: nowrap">Food and water</div>
+<div class="serif" style="font-size: 32px; line-height: 1; white-space: nowrap">26 days aboard</div>
+<div style="flex: 1 1 0"></div>
+<div class="s" style="white-space: nowrap">No room for 5 or 10 days.</div>
+<div style="display: flex; gap: 8px"><button class="sm">+1 day: 8 silver</button><button class="sm off">+5 days: 36 silver</button><button class="sm off">+10 days: 72 silver</button></div>
+</div>
+<div style="flex: 1 1 0"></div>
+<div style="display: flex; gap: 20px; padding-top: 14px; border-top: 1px solid #A8884E"><button class="b">Back to port</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

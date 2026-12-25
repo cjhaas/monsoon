@@ -49,11 +49,11 @@ export const overFavourWords = 'Your sailing days are over: nothing more can be 
 export function retireWords({ favoursGivenUp, newDebts }: RetirementForecast): string[] {
   const debts = listed(newDebts.map(({ shownAs, silver }) => `${silverWords(silver)} to ${shownAs}`));
   return [
-    'The career ends for good. It can be read afterwards, but never played on.',
+    'The career ends for good. It can be read afterward, but never played on.',
     ...(favoursGivenUp === 0 ? [] : [
       favoursGivenUp === 1
-        ? 'The favour you still hold is given up, with no loss of standing and nothing paid for it.'
-        : `The ${favoursGivenUp} favours you still hold are given up, with no loss of standing and nothing paid for them.`,
+        ? 'The favor you still hold is given up, with no loss of standing and nothing paid for it.'
+        : `The ${favoursGivenUp} favors you still hold are given up, with no loss of standing and nothing paid for them.`,
     ]),
     ...(newDebts.length === 0 ? [] : [`What you have not yet paid for a house\u2019s goods becomes a debt: ${debts}.`]),
     'Silver less debts is what counts. Your ship, cargo and supplies count for nothing.',
@@ -92,8 +92,8 @@ export function figureWords(summary: LifeSummary): Figure[] {
   return [
     { id: 'ports', term: 'Ports called at', value: `${summary.portsCalled} of ${summary.portsInAll}` },
     { id: 'voyages', term: 'Voyages', value: summary.voyages.toLocaleString('en-GB') },
-    { id: 'done', term: 'Favours done', value: favours.great === 0 ? `${favours.done}` : `${favours.done} (${favours.great} great)` },
-    { id: 'failed', term: 'Favours failed', value: `${favours.failed}` },
+    { id: 'done', term: 'Favors done', value: favours.great === 0 ? `${favours.done}` : `${favours.done} (${favours.great} great)` },
+    { id: 'failed', term: 'Favors failed', value: `${favours.failed}` },
     { id: 'silver', term: 'Silver', value: silverWords(silver) },
     ...(debts === 0 ? [] : [
       { id: 'debts', term: 'Debts', value: silverWords(debts), loss: true },
@@ -126,7 +126,7 @@ export function careerHelp(world: World): readonly { heading: string; lines: str
   const { patrons, career } = world;
   const band = (id: string) => patrons.bands.find((each) => each.id === id)!.name;
   const { house, compound, land } = patrons.propertyBands;
-  const great = patrons.landGreatFavours === 1 ? 'a great favour' : `${patrons.landGreatFavours} great favours`;
+  const great = patrons.landGreatFavours === 1 ? 'a great favor' : `${patrons.landGreatFavours} great favors`;
   return [
     {
       heading: 'Property and titles',

@@ -316,7 +316,7 @@ describe('the life summary', () => {
       closingLine: 'the line from 8',
     });
     expect(summary.patrons[0]).toEqual({
-      id: 'kilwa', shownAs: 'the Emir of Kilwa', band: { id: 'favoured', name: 'Favoured' }, title: 'Title at kilwa',
+      id: 'kilwa', shownAs: 'the Emir of Kilwa', band: { id: 'favoured', name: 'Favored' }, title: 'Title at kilwa',
       properties: [
         { tier: 'house', name: 'the house at kilwa', yield: 100, prestige: 2, exposure: 'town', tenure: 'heritable', day: 1 },
         { tier: 'compound', name: 'the compound at kilwa', yield: 500, prestige: 5, exposure: 'town', tenure: 'heritable', day: 0 },

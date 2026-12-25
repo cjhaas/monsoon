@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Patron screen, blend of A and B</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.card{background:#FBF5E6;border:1px solid #A8884E;border-radius:10px}
+.l{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#5A4A3A}
+.lb{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D9E0F2}
+.b{height:56px;padding:0 30px;border-radius:8px;border:2px solid #1F3F8F;background:#FBF5E6;color:#1F3F8F;font:600 21px Inter,system-ui,sans-serif;cursor:pointer}
+.b.p{background:#1F3F8F;color:#FBF5E6}
+.seg{height:56px;display:flex;align-items:center;justify-content:center;font-size:22px;border:2px solid #FBF5E6;margin-left:-2px;color:#FBF5E6}
+.tile{background:#F4EAD5;border:1px solid #A8884E;border-radius:8px;padding:18px 22px;display:flex;flex-direction:column;gap:4px}
+.v{font-family:'EB Garamond',Georgia,serif;font-size:40px;font-weight:600;line-height:1.1}
+.s{font-size:19px;color:#5A4A3A}
+.m{position:absolute;top:72px;font-size:17px;color:#5A4A3A}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; display: flex; flex-direction: column; background: #F4EAD5; color: #1E1A17; font-family: Inter, system-ui, sans-serif">
+
+<div style="box-sizing: border-box; padding: 14px; background: #1F3F8F">
+<div style="box-sizing: border-box; border: 3px solid #C9982E; padding: 20px 96px 18px; display: flex; flex-direction: column; gap: 16px; color: #FBF5E6">
+<div style="display: flex; align-items: center; gap: 28px">
+<svg aria-hidden="true" viewBox="-50 -50 100 100" width="120" height="120" style="flex-shrink: 0">
+<circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="1"></circle>
+<circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="1"></circle>
+<polygon points="-27,-27 27,-27 27,27 -27,27" fill="#C9982E" stroke="#1E1A17" stroke-width="1"></polygon>
+<polygon points="0,-38.2 38.2,0 0,38.2 -38.2,0" fill="#C9982E" stroke="#1E1A17" stroke-width="1"></polygon>
+<polygon points="-27,-11.2 -11.2,-27 11.2,-27 27,-11.2 27,11.2 11.2,27 -11.2,27 -27,11.2" fill="#C9982E"></polygon>
+<polygon points="-17,-17 17,-17 17,17 -17,17" fill="#C8321E" stroke="#1E1A17" stroke-width="1"></polygon>
+<polygon points="0,-24 24,0 0,24 -24,0" fill="#C8321E" stroke="#1E1A17" stroke-width="1"></polygon>
+<polygon points="-17,-7 -7,-17 7,-17 17,-7 17,7 7,17 -7,17 -17,7" fill="#C8321E"></polygon>
+<circle r="9" fill="#FBF5E6" stroke="#1E1A17" stroke-width="1"></circle>
+<circle r="3.5" fill="#1F3F8F"></circle>
+</svg>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 17px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #E9C46A">Malindi</div>
+<h1 style="margin: 0; font-family: 'EB Garamond', Georgia, serif; font-size: 70px; font-weight: 600; line-height: 1">The Sheikh of Malindi</h1>
+</div>
+<div style="flex-grow: 1"></div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+<div style="font-size: 21px; color: #D9E0F2">1 November 1480</div>
+<div style="font-size: 28px; font-weight: 600">3,000 silver</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 36px">
+<div style="width: 190px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px">
+<div class="lb">Your standing</div>
+<div style="font-family: 'EB Garamond', Georgia, serif; font-size: 48px; font-weight: 600; line-height: 1.05">Known</div>
+</div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding-left: 2px">
+<div class="seg" style="background: #D9E0F2; color: #1E1A17">Stranger</div>
+<div class="seg" style="background: #FBF5E6; color: #1F3F8F; font-weight: 700">Known</div>
+<div class="seg">Trusted</div>
+<div class="seg">Favoured</div>
+<div class="seg">Of the house</div>
+</div>
+<div style="position: relative; height: 26px">
+<div style="position: absolute; left: 21%; top: 0; display: flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 600">
+<svg aria-hidden="true" viewBox="0 0 12 10" width="14" height="12"><polygon points="6,0 12,10 0,10" fill="#FBF5E6"></polygon></svg>
+You
+</div>
+</div>
+</div>
+<div style="width: 330px; flex-shrink: 0; display: flex; flex-direction: column; gap: 3px">
+<div class="lb">At Trusted you get</div>
+<div style="font-size: 19px">House goods on trust</div>
+<div style="font-size: 19px">Better prices here</div>
+<div style="font-size: 19px">The right to buy a house</div>
+</div>
+</div>
+</div>
+</div>
+
+<div style="flex: 1 1 0; box-sizing: border-box; padding: 22px 110px 24px; display: flex; flex-direction: column; gap: 18px">
+
+<div class="card" style="padding: 26px 36px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<div class="l">The Sheikh asks a favour</div>
+<div class="s">Offer open until 30 November 1480</div>
+</div>
+<div style="font-family: 'EB Garamond', Georgia, serif; font-size: 52px; font-weight: 600; line-height: 1.05">Bring 13 units of cotton cloth to Malindi</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div class="tile"><div class="l">Pays</div><div class="v">2,762 silver</div><div class="s">for the lot</div></div>
+<div class="tile"><div class="l">Buy it</div><div class="v">In another port</div><div class="s">cloth bought here does not count</div></div>
+<div class="tile"><div class="l">Due in</div><div class="v">140 to 161 days</div><div class="s">the turn after next: 21 March to 11 April 1481</div></div>
+</div>
+<div style="position: relative; height: 96px">
+<div style="position: absolute; left: 0; top: 0; font-size: 19px; font-weight: 700">Today</div>
+<div style="position: absolute; left: 16.1%; top: 0; font-size: 19px; color: #5A4A3A">Offer closes</div>
+<div style="position: absolute; left: 77.8%; top: 0; font-size: 19px; font-weight: 700; color: #A3281A">Due in this window</div>
+<div style="position: absolute; left: 0; right: 0; top: 40px; height: 14px; box-sizing: border-box; background: #E6D9B8; border: 1px solid #5A4A3A; border-radius: 7px"></div>
+<div style="position: absolute; left: 77.8%; width: 11.6%; top: 35px; height: 24px; background: #A3281A; border-radius: 4px"></div>
+<div style="position: absolute; left: 0; top: 32px; width: 4px; height: 30px; background: #1E1A17"></div>
+<div style="position: absolute; left: 16.1%; top: 34px; width: 3px; height: 26px; background: #5A4A3A"></div>
+<div class="m" style="left: 0">Nov</div>
+<div class="m" style="left: 16.7%">Dec</div>
+<div class="m" style="left: 33.9%">Jan</div>
+<div class="m" style="left: 51.1%">Feb</div>
+<div class="m" style="left: 66.7%">Mar</div>
+<div class="m" style="left: 83.9%">Apr</div>
+</div>
+<div style="display: flex; align-items: center; gap: 16px">
+<div style="font-size: 23px"><span style="color: #1F6B4A; font-weight: 600">▲ Done:</span> your standing rises. <span style="color: #A3281A; font-weight: 600">▼ Missed:</span> it falls a little.</div>
+<div style="flex-grow: 1"></div>
+<button class="b p" style="height: 64px; padding: 0 48px; font-size: 24px">Accept</button>
+<button class="b" style="height: 64px">Decline</button>
+</div>
+</div>
+
+<div class="card" style="padding: 14px 36px; display: flex; align-items: center; gap: 24px">
+<div style="font-size: 22px"><span style="font-weight: 600">Or give a gift.</span> Each house takes 2 a year, and gifts lift you no higher than Trusted.</div>
+<div style="flex-grow: 1"></div>
+<button class="b">Give 500 silver</button>
+</div>
+
+<div style="flex-grow: 1"></div>
+<div style="display: flex; justify-content: center; gap: 20px">
+<button class="b">Back to port</button>
+<button class="b">Property and title</button>
+<button class="b">Help (F1)</button>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

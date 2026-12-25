@@ -70,7 +70,7 @@ describe('the words for standing', () => {
     const patron = { patron: 'aden', shownAs: 'the Emir of Aden', favour: 1, standing: 3 };
     expect(eventWords({ type: 'favourFailed', ...patron }).loss).toBe(true);
     expect(eventWords({ type: 'favourDone', ...patron, payment: 700 })).toEqual({
-      text: 'The favour for the Emir of Aden is done: +700 silver', loss: false,
+      text: 'The favor for the Emir of Aden is done: +700 silver', loss: false,
     });
   });
 });

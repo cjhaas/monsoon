@@ -474,7 +474,7 @@ function kindFault(world: World, state: GameState, patron: Patron, offer: Errand
       if (!patron.favours.some((row) => row.kind === 'envoy' && row.to.includes(offer.port))) {
         return 'no envoy of this patron goes to that port';
       }
-      if (offer.great) return 'an errand of this kind is never a great favour';
+      if (offer.great) return 'an errand of this kind is never a great favor';
       if (offer.payment !== rules.envoyFee) return 'the fee is not the one set';
       const limit = fitLimit(world, state, offer.lastDay);
       const fits = startsBefore(world, state, limit).some((start) => envoyFits(world, state, sail, offer.port, start, limit));
@@ -484,7 +484,7 @@ function kindFault(world: World, state: GameState, patron: Patron, offer: Errand
       if (!patron.favours.some((row) => row.kind === 'stayAway' && row.port === offer.port)) {
         return 'this patron does not ask that of that port';
       }
-      if (offer.great) return 'an errand of this kind is never a great favour';
+      if (offer.great) return 'an errand of this kind is never a great favor';
       const traded = state.lastTradeDay[offer.port];
       if (traded === null || traded === undefined || dayNumber(state, world) - traded > rules.stayAwayOnlyIfTradedWithinDays) {
         return 'the captain has not traded there lately';
@@ -671,11 +671,11 @@ export function acceptRefusal(world: World, state: GameState): string | null {
   const patron = host(world, state)!;
   const { debt } = state.patrons[patron.id]!;
   if (debt > 0) return debtRefusal(patron.shownAs, debt);
-  if (holds(state, patron)) return `You already hold a favour for ${patron.shownAs}.`;
+  if (holds(state, patron)) return `You already hold a favor for ${patron.shownAs}.`;
   const offer = standingOffer(world, state, patron.id);
   if (offer === null) return `${capital(patron.shownAs)} has nothing on offer.`;
   const most = world.patrons.maxFavoursHeld;
-  if (state.favours.length >= most) return `You already hold ${most} favours, as many as you may: finish one first.`;
+  if (state.favours.length >= most) return `You already hold ${most} favors, as many as you may: finish one first.`;
   switch (offer.kind) {
     case 'deliver':
       // The goods need not fit today, only in this ship beside any party aboard.
@@ -739,14 +739,14 @@ const portName = (world: World, id: string) => world.ports.find((entry) => entry
 
 export function completeRefusal(world: World, state: GameState, id: number): string | null {
   const favour = state.favours.find((entry) => entry.id === id);
-  if (favour === undefined) return 'You hold no such favour.';
+  if (favour === undefined) return 'You hold no such favor.';
   if (favour.kind === 'stayAway') return 'There is nothing to hand in: it ends by itself on its last day.';
   const patron = findPatron(world, favour.patron);
   if (state.place.kind !== 'port' || state.place.port !== patron.port) {
-    return `That favour can be finished only in ${portName(world, patron.port)}.`;
+    return `That favor can be finished only in ${portName(world, patron.port)}.`;
   }
   const today = dayNumber(state, world);
-  if (today > favour.lastDay) return 'The last day for that favour has passed.';
+  if (today > favour.lastDay) return 'The last day for that favor has passed.';
   if (favour.firstDay !== null && today < favour.firstDay) {
     const what = favour.kind === 'deliver' ? 'these goods' : 'this';
     return `It is too soon: ${patron.shownAs} will not take ${what} before ${openingWords(favour.change)}.`;
@@ -818,7 +818,7 @@ export function completeFavour(world: World, state: GameState, id: number): SimE
       event = { type: 'replyDelivered', ...who, payment: favour.payment, standing };
       break;
     case 'stayAway':
-      throw new RangeError('A favour to stay away ends by itself');
+      throw new RangeError('A favor to stay away ends by itself');
   }
   return [event, ...countDone(world, state, favour)];
 }

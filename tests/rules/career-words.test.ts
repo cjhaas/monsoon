@@ -18,9 +18,9 @@ const forecast = (favoursGivenUp: number, newDebts: { shownAs: string; silver: n
 describe('what is said before retiring', () => {
   it('names the favours and debts only where there are some', () => {
     expect(retireWords(forecast(0, []))).toHaveLength(2);
-    expect(retireWords(forecast(1, []))[1]).toContain('The favour you still hold is given up');
+    expect(retireWords(forecast(1, []))[1]).toContain('The favor you still hold is given up');
     const three = retireWords(forecast(3, [{ shownAs: 'the Emir', silver: 1200 }, { shownAs: 'the Raja', silver: 4 }]));
-    expect(three[1]).toContain('The 3 favours');
+    expect(three[1]).toContain('The 3 favors');
     expect(three[2]).toContain('becomes a debt: 1,200 silver to the Emir and 4 silver to the Raja.');
   });
 });

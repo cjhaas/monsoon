@@ -25,6 +25,13 @@
   --colour-hull: #7A5230;
   --colour-white: #FAF7EE;
   --colour-disabled: #E8DCC0;
+  /* Text on lapis: labels and notes, and the port's name on the side panel. */
+  --colour-pale-blue: #D9E0F2;
+  --colour-bright-gold: #E9C46A;
+  /* The edge of a tile, the line between rows, and the dark blue inside a ringed emblem. */
+  --colour-edge: #A8884E;
+  --colour-rule: #D9C9A0;
+  --colour-emblem-field: #16306F;
 
   --font-heading: 'EB Garamond', serif;
   --font-body: 'Inter', sans-serif;
@@ -33,8 +40,10 @@
   --type-heading: 64px;
   --type-large: 32px;
   --type-body: 24px;
-  /* Nothing on the stage is smaller. */
+  /* The smallest text is 16px, for labels and short notes; sentences the player reads are 22px or larger. */
   --type-small: 22px;
+  --type-note: 19px;
+  --type-label: 16px;
 
   --space-small: 12px;
   --space-medium: 24px;
@@ -46,6 +55,7 @@
   --panel-width: 496px;
   --button-width: 360px;
   --list-width: 960px;
+  --side-width: 460px;
   --port-width: 1824px;
   --picture-width: 1200px;
   --line: 2px;

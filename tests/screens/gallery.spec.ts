@@ -12,14 +12,15 @@ import { expect, test, type Game } from './fixtures';
 import {
   captain, carrying, fullest, holding, JOBS, known, load, offering, stand,
 } from './patron-states';
+import { holdTextFloor } from './text-floor';
 
 const world = testWorld();
 const FOLDER = 'reports/screens/gallery';
 const QUERY = 'debug=1&seed=1';
 const GROUPS = [
   'Title and new game', 'Port', 'Market and tavern', 'Shipyard', 'Waiting', 'Wind calendar', 'Chart and sailing',
-  'Ledger', 'Saving and loading', 'When things go wrong', 'Help', 'A short career', 'Audiences and favours',
-  'Property and retirement',
+  'Ledger', 'Saving and loading', 'When things go wrong', 'Help', 'A short career', 'Audiences and favors',
+  'Property and retirement', 'Shared parts',
 ];
 
 /** How many pictures each group has so far, whichever test took them. */
@@ -37,7 +38,10 @@ function camera(page: () => Page, group: string) {
     }
     const nth = (taken.get(group) ?? 0) + 1;
     taken.set(group, nth);
-    await page().screenshot({ path: join(FOLDER, `${number}-${String(nth).padStart(2, '0')}-${name}.png`) });
+    const file = `${number}-${String(nth).padStart(2, '0')}-${name}`;
+    await page().screenshot({ path: join(FOLDER, `${file}.png`) });
+    // Every state pictured is held to the smallest size of text.
+    await holdTextFloor(page(), file);
   };
 }
 
@@ -445,7 +449,7 @@ test.describe('the gallery', () => {
 
   test('audiences and favours', async ({ open }) => {
     const page = await sized(await open(QUERY));
-    const shot = camera(() => page, 'Audiences and favours');
+    const shot = camera(() => page, 'Audiences and favors');
     const home = async () => {
       if (await page.locator('.port-menu').count() === 0) await button(page, 'Back to port').click();
     };
@@ -481,14 +485,14 @@ test.describe('the gallery', () => {
     await page.keyboard.press('Escape');
     await home();
     await shot('audience-port-menu');
-    await button(page, 'Favours (F)').click();
+    await button(page, 'Favors (F)').click();
     await shot('favours-list-full');
     await home();
     await button(page, 'Wind calendar').click();
     await shot('favours-calendar-marks');
     await home();
     await button(page, 'Set sail').click();
-    await button(page, 'Favours').click();
+    await button(page, 'Favors').click();
     await shot('favours-over-the-chart');
     await button(page, 'Back to the chart').click();
     await shot('favours-chart-panel');
@@ -497,13 +501,13 @@ test.describe('the gallery', () => {
     const debts = holding(holding(captain('kilwa'), 'aden', { ...JOBS.deliver, deadline: 'thisSeason' }), 'malindi', JOBS.houseGoods);
     debts.patrons['calicut']!.debt = 920;
     await load(page, debts);
-    await button(page, 'Favours (F)').click();
+    await button(page, 'Favors (F)').click();
     await shot('favours-late-and-debt');
     await home();
 
     const near = known();
     await load(page, holding(holding(near.state, 'calicut', near.job), 'aden', { ...JOBS.envoy, port: 'cambay' }));
-    await button(page, 'Favours (F)').click();
+    await button(page, 'Favors (F)').click();
     await shot('favours-list-known-day');
     await home();
     await button(page, 'Wind calendar').click();
@@ -516,7 +520,7 @@ test.describe('the gallery', () => {
     holding(summer, 'cochin', JOBS.deliver);
     holding(summer, 'aden', { ...JOBS.envoy, port: 'calicut' });
     await load(page, summer);
-    await button(page, 'Favours (F)').click();
+    await button(page, 'Favors (F)').click();
     await shot('favours-list-still-to-do');
     await home();
 
@@ -524,7 +528,7 @@ test.describe('the gallery', () => {
     close.favours[0]!.firstDay = 0;
     Object.assign(close.favours[0]!, { deadline: 'firstArrivals', change: 'autumn-turn', lastDay: 8 });
     await load(page, close);
-    await button(page, 'Favours (F)').click();
+    await button(page, 'Favors (F)').click();
     await shot('favours-list-close-thing');
     await home();
 
@@ -595,7 +599,7 @@ test.describe('the gallery', () => {
     after.favours.forEach((favour) => (favour.lastDay = dayOn(1521, 6, 1)));
     await take(after);
     await shot('port-after-1520');
-    await button(page, 'Favours (F)').click();
+    await button(page, 'Favors (F)').click();
     await shot('favours-after-1520');
     await take(onDay(captain(), dayOn(1520, 3, 1)));
     await shot('port-last-year');
@@ -607,6 +611,16 @@ test.describe('the gallery', () => {
     await button(page, 'Load Slot 1').click();
     await expect(page.locator('#career-over')).toBeVisible();
     await shot('sailing-after-1520');
+  });
+
+  test('the sheet of shared parts', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const shot = camera(() => page, 'Shared parts');
+    for (const [i, name] of ['emblems-seals-and-tiles', 'side-panel-bars-and-lines', 'buttons-and-place-cards', 'other-forms'].entries()) {
+      await page.goto(url(`screen=parts&page=${i + 1}`));
+      await expect(page.locator('#stage[data-screen="parts"] .screen')).toBeVisible();
+      await shot(name);
+    }
   });
 
   // Last, so that it sees what every test before it pictured.

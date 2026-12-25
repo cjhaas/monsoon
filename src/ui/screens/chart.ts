@@ -114,7 +114,7 @@ export const chartScreen: Screen = (root, app, show) => {
   const events = element('ul', { className: 'events' });
   const back = button('Back to port', () => show('port'), 'quiet');
   const calendar = button('Wind calendar', () => openCalendar(), 'quiet');
-  const favours = button('Favours', () => openFavours(), 'quiet');
+  const favours = button('Favors', () => openFavours(), 'quiet');
   const save = button('Save', () => openSave(), 'quiet');
   const load = button('Load', () => openLoad(), 'quiet');
   const help = button('Help (F1)', () => openHelp(root, app), 'quiet');

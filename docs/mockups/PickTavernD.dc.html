@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tavern screen, round 2, wind as three facts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.l{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#5A4A3A}
+.lb{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D9E0F2}
+.b{height:56px;padding:0 30px;border-radius:8px;border:2px solid #1F3F8F;background:#FBF5E6;color:#1F3F8F;font:600 21px Inter,system-ui,sans-serif;cursor:pointer}
+.b.p{background:#1F3F8F;color:#FBF5E6}
+.tile{background:#FBF5E6;border:1px solid #A8884E;border-radius:8px;padding:16px 22px;display:flex;flex-direction:column;gap:2px}
+.v{font-family:'EB Garamond',Georgia,serif;font-size:38px;font-weight:600;line-height:1.1}
+.s{font-size:19px;color:#5A4A3A}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; display: flex; background: #F4EAD5; color: #1E1A17; font-family: Inter, system-ui, sans-serif">
+
+<div style="width: 460px; flex-shrink: 0; box-sizing: border-box; padding: 22px; background: #1F3F8F; display: flex">
+<div style="flex: 1 1 0; box-sizing: border-box; border: 3px solid #C9982E; padding: 6px; display: flex">
+<div style="flex: 1 1 0; box-sizing: border-box; border: 1px solid #E9C46A; padding: 36px 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; color: #FBF5E6">
+<svg aria-hidden="true" viewBox="-50 -50 100 100" width="250" height="250" style="flex-shrink: 0">
+<circle r="48" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></circle>
+<circle r="43" fill="#16306F" stroke="#1E1A17" stroke-width="0.8"></circle>
+<path d="M0,-32 C10,-19 10,-6 0,-1 C-10,-6 -10,-19 0,-32 Z" fill="#C8321E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M0,-19 C4.5,-13 4.5,-7 0,-4.5 C-4.5,-7 -4.5,-13 0,-19 Z" fill="#FBF5E6"></path>
+<circle cx="-30" cy="9" r="5" fill="none" stroke="#C9982E" stroke-width="3"></circle>
+<path d="M-26,4 Q-22,24 0,24 Q22,24 26,4 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M24,5 L37,-1 L33,9 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+<path d="M-10,24 L10,24 L14,32 L-14,32 Z" fill="#C9982E" stroke="#1E1A17" stroke-width="0.8"></path>
+</svg>
+<div style="font-size: 17px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #E9C46A">Malindi</div>
+<h1 style="margin: 0; font-family: 'EB Garamond', Georgia, serif; font-size: 72px; font-weight: 600; line-height: 1">The tavern</h1>
+<div style="width: 90px; height: 3px; background: #C9982E"></div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div class="lb">Silver in hand</div>
+<div style="font-family: 'EB Garamond', Georgia, serif; font-size: 54px; font-weight: 600; line-height: 1.1">2,635</div>
+</div>
+</div>
+</div>
+</div>
+
+<div style="flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 40px 72px 36px; display: flex; flex-direction: column; gap: 16px">
+
+<div class="l">Your crew</div>
+<div style="display: flex; align-items: baseline; gap: 18px">
+<div style="font-family: 'EB Garamond', Georgia, serif; font-size: 62px; font-weight: 600; line-height: 1">12 aboard</div>
+<div class="s">the ship needs 12 and holds 20</div>
+</div>
+<div style="position: relative; height: 66px">
+<div style="position: absolute; left: 0; right: 0; top: 4px; height: 30px; box-sizing: border-box; background: #E6D9B8; border: 1px solid #5A4A3A; border-radius: 6px"></div>
+<div style="position: absolute; left: 0; width: 60%; top: 4px; height: 30px; background: #1F3F8F; border-radius: 6px 0 0 6px"></div>
+<div style="position: absolute; left: 60%; margin-left: -2px; top: 0; width: 4px; height: 38px; background: #1E1A17"></div>
+<div style="position: absolute; left: 0; top: 42px; font-size: 17px; color: #5A4A3A">0</div>
+<div style="position: absolute; left: 60%; margin-left: -46px; top: 42px; font-size: 17px; font-weight: 600">needs 12</div>
+<div style="position: absolute; right: 0; top: 42px; font-size: 17px; color: #5A4A3A">holds 20</div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<button class="b" aria-label="One fewer" style="width: 64px; height: 64px; padding: 0; font-size: 28px">−</button>
+<div style="width: 104px; height: 64px; box-sizing: border-box; border: 2px solid #1F3F8F; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 600; background: #FFFFFF">1</div>
+<button class="b" aria-label="One more" style="width: 64px; height: 64px; padding: 0; font-size: 28px">+</button>
+<div class="s" style="margin: 0 18px 0 10px">hands</div>
+<button class="b p" style="height: 64px; font-size: 23px">Hire 1: 40 silver</button>
+<button class="b" style="height: 64px">Dismiss 1, no charge</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div class="tile"><div class="l">To hire</div><div class="v">40 silver</div><div class="s">for each hand</div></div>
+<div class="tile"><div class="l">Wages at sea</div><div class="v">12 silver a day</div><div class="s">for the whole crew</div></div>
+<div class="tile"><div class="l">Wages in port</div><div class="v">24 silver a day</div><div class="s">for the whole crew</div></div>
+</div>
+
+<div style="margin-top: 8px; padding-top: 20px; border-top: 1px solid #A8884E; display: flex; flex-direction: column; gap: 12px">
+<div class="l">Talk of the wind</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div class="tile" style="flex-direction: row; gap: 16px; align-items: flex-start">
+<svg aria-hidden="true" viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="#1F3F8F" stroke-width="2.4" stroke-linecap="round" style="flex-shrink: 0; margin-top: 4px"><path d="M4 14h18a5 5 0 1 0-5-5M4 22h26a5 5 0 1 1-5 5M4 30h12"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px"><div class="l">Wind for Arabia and Africa</div><div class="v">Blowing</div><div class="s">should hold until spring</div></div>
+</div>
+<div class="tile" style="flex-direction: row; gap: 16px; align-items: flex-start">
+<svg aria-hidden="true" viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="#1F3F8F" stroke-width="2.4" stroke-linecap="round" style="flex-shrink: 0; margin-top: 4px"><path d="M4 14h18a5 5 0 1 0-5-5M4 22h26a5 5 0 1 1-5 5M4 30h12"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px"><div class="l">Wind for India</div><div class="v">In 16 to 20 weeks</div><div class="s">not blowing yet</div></div>
+</div>
+<div class="tile" style="flex-direction: row; gap: 16px; align-items: flex-start">
+<svg aria-hidden="true" viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="#1F3F8F" stroke-width="2.4" stroke-linecap="round" style="flex-shrink: 0; margin-top: 4px"><circle cx="20" cy="8" r="4"></circle><path d="M20 12v22M12 19h16M6 24c0 6 6 10 14 10s14-4 14-10"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px"><div class="l">West coast of India</div><div class="v">Open</div><div class="s">closes in 24 to 28 weeks</div></div>
+</div>
+</div>
+</div>
+
+<div style="margin-top: 8px; padding-top: 20px; border-top: 1px solid #A8884E; display: flex; flex-direction: column; gap: 8px">
+<div class="l">A rumour</div>
+<div style="font-family: 'EB Garamond', Georgia, serif; font-style: italic; font-weight: 500; font-size: 48px; line-height: 1.1">“They say rice fetches 129 a unit at Hormuz.”</div>
+</div>
+
+<div style="flex-grow: 1"></div>
+<div style="display: flex; gap: 20px; padding-top: 18px; border-top: 1px solid #A8884E">
+<button class="b">Back to port</button>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

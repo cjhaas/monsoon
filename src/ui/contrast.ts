@@ -20,6 +20,11 @@ export const TEXT_PAIRS: readonly (readonly [text: string, background: string])[
   ['loss', 'panel'],
   // On the chart: name plates, and the sea names on the water.
   ['panel', 'deep-sea'],
+  // On the lapis side panel and the solid place card.
+  ['pale-blue', 'lapis'],
+  ['bright-gold', 'lapis'],
+  // In the box of the large count.
+  ['ink', 'white'],
 ];
 
 function luminance(hex: string): number {

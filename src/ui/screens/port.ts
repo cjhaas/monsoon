@@ -64,7 +64,7 @@ export const portScreen: Screen = (root, app, show) => {
   retire.classList.add('retire');
   // Shown when there is something to list.
   const listed = state.favours.length > 0 || Object.values(state.patrons).some((entry) => entry.debt > 0);
-  const favours = listed ? button('Favours (F)', () => show('favours')) : null;
+  const favours = listed ? button('Favors (F)', () => show('favours')) : null;
   const menu = element(
     'nav',
     { className: 'port-menu' },

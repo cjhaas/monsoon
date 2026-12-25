@@ -149,7 +149,7 @@ export const audienceScreen: Screen = (root, app, show) => {
     decline.id = 'decline';
     accept.firstElementChild!.after(decline);
     return element('section', { className: 'card', id: 'offer' },
-      element('h3', { text: `${capital(patron!.shownAs)} asks a favour` }),
+      element('h3', { text: `${capital(patron!.shownAs)} asks a favor` }),
       ...(offer.great ? [element('p', { id: 'great', className: 'great', text: greatWords(world) })] : []),
       ...lines(offerWords(world, state, offer)),
       element('p', { id: 'deadline', text: byWords(world, state, offer) }),
@@ -160,7 +160,7 @@ export const audienceScreen: Screen = (root, app, show) => {
   function heldCard(favour: Favour): HTMLElement {
     const label = HAND_IN[favour.kind];
     return element('section', { className: 'card held', id: `favour-${favour.id}` },
-      element('h3', { text: `${favour.great ? 'A great favour held' : 'A favour held'}: ${taskWords(world, favour)}` }),
+      element('h3', { text: `${favour.great ? 'A great favor held' : 'A favor held'}: ${taskWords(world, favour)}` }),
       element('p', { className: 'held-by', text: byWords(world, state, favour) }),
       element('p', { className: 'held-state', text: heldStateWords(world, state, favour, port!) }),
       ...(label === null ? [] : [action(`hand-in-${favour.id}`, label, completeRefusal(world, state, favour.id),

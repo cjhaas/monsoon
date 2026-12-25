@@ -134,7 +134,7 @@ export function offerWords(world: World, state: GameState, offer: Errand): strin
       const until = known(last) ? `${dateWords(world, last.latest)} is past` : untilWords(world, offer, last);
       return [
         `Do not buy or sell goods at ${portName(world, offer.port)} until ${until}.`,
-        'One purchase or sale of goods there breaks your word. Keep it, and the favour ends by itself: there is nothing to hand in, and no silver changes hands.',
+        'One purchase or sale of goods there breaks your word. Keep it, and the favor ends by itself: there is nothing to hand in, and no silver changes hands.',
         STANDING_AT_RISK,
       ];
     }
@@ -143,11 +143,11 @@ export function offerWords(world: World, state: GameState, offer: Errand): strin
 
 export function greatWords(world: World): string {
   const factor = world.patrons.greatStandingFactor;
-  return `A great favour. It counts for more with this house: ${factor === 2 ? 'twice' : `${factor} times`} the standing.`;
+  return `A great favor. It counts for more with this house: ${factor === 2 ? 'twice' : `${factor} times`} the standing.`;
 }
 
 export function nothingWords(world: World, holding: boolean, offerUntil: number | null, today: number): string {
-  if (holding) return 'Nothing more is asked of you while you hold a favour for this house.';
+  if (holding) return 'Nothing more is asked of you while you hold a favor for this house.';
   if (offerUntil !== null && offerUntil > today) {
     return `Nothing is on offer. The house may have something new to ask from ${dateWords(world, offerUntil)}.`;
   }
@@ -168,10 +168,10 @@ export function standingHereWords(trade: boolean, favoured: boolean, title: stri
 
 /** What the next band brings and how it is reached, by the id of the present band. */
 export const NEXT_BAND_WORDS: Readonly<Record<string, string>> = {
-  stranger: 'At Known the house will ask you to carry its envoys. Standing is won by doing favours and by giving gifts.',
-  known: 'At Trusted the house will trust you with its own goods, you buy and sell here at better prices, and you may buy a house. Favours and gifts raise your standing.',
-  trusted: 'At Favoured you are given a title, repairs and ships cost less here, great favours may be asked, and you may buy a compound. Only favours reach it: gifts stop short.',
-  favoured: 'Next, Of the house: you may buy land, once you have done a great favour here. Only favours reach it: gifts raise you no further.',
+  stranger: 'At Known the house will ask you to carry its envoys. Standing is won by doing favors and by giving gifts.',
+  known: 'At Trusted the house will trust you with its own goods, you buy and sell here at better prices, and you may buy a house. Favors and gifts raise your standing.',
+  trusted: 'At Favored you are given a title, repairs and ships cost less here, great favors may be asked, and you may buy a compound. Only favors reach it: gifts stop short.',
+  favoured: 'Next, Of the house: you may buy land, once you have done a great favor here. Only favors reach it: gifts raise you no further.',
   house: 'This is the highest standing there is. Stay away more than a year and it will begin to slip.',
 };
 
@@ -324,7 +324,7 @@ export const breakWarningWords = (shownAs: readonly string[]) =>
 
 export function breakQuestionWords(world: World, way: 'buy' | 'sell', count: number, good: string, shownAs: readonly string[]): string {
   return `${way === 'buy' ? 'Buy' : 'Sell'} ${units(count, goodName(world, good))} here? It breaks your word to ${listWords(shownAs)}: `
-    + `the favour fails and your standing falls by ${world.patrons.failStanding}.`;
+    + `the favor fails and your standing falls by ${world.patrons.failStanding}.`;
 }
 
 // --- Help ---
@@ -336,18 +336,18 @@ export function patronHelp(world: World): readonly { heading: string; lines: str
       heading: 'Standing',
       lines: [
         `Each ruler counts you as a ${patrons.bands.map((band) => band.name).join(', ').replace(/, ([^,]+)$/, ' or $1')}. Higher standing brings envoys, the house\u2019s goods, better prices, a title, cheaper repairs and ships, and property.`,
-        'Favours and gifts raise it. It falls if you fail a favour, do a favour for a rival of the house, or stay away from the port for more than a year.',
+        'Favors and gifts raise it. It falls if you fail a favor, do a favor for a rival of the house, or stay away from the port for more than a year.',
       ],
     },
     {
-      heading: 'Favours',
+      heading: 'Favors',
       lines: [
         'Deliver: bring goods, bought in another port, to the house.',
         'The house\u2019s goods: take them aboard, sell them, and bring back the sum named.',
         'Envoy: carry a party to another port and bring back the reply.',
         'Stay away: do not buy or sell goods at a rival port until the time named.',
-        'A great favour, asked of the Favoured, is far larger and counts for more.',
-        `You may hold ${patrons.maxFavoursHeld} favours at once, and one for each house.`,
+        'A great favor, asked of the Favored, is far larger and counts for more.',
+        `You may hold ${patrons.maxFavoursHeld} favors at once, and one for each house.`,
       ],
     },
     {

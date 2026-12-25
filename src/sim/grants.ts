@@ -40,7 +40,7 @@ function inTheWay(world: World, state: GameState, patron: Patron, row: PropertyR
   }
   const { landGreatFavours } = world.patrons;
   if (row.tier === 'land' && entry.greatFavoursDone < landGreatFavours) {
-    const what = landGreatFavours === 1 ? 'a great favour' : `${landGreatFavours} great favours`;
+    const what = landGreatFavours === 1 ? 'a great favor' : `${landGreatFavours} great favors`;
     reasons.push(`You must first have done ${what} for ${patron.shownAs}.`);
   }
   if (row.price > state.silver) {

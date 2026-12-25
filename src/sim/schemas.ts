@@ -24,7 +24,7 @@ export const shipSchema = z
     id,
     name,
     holdSpace: positiveWhole.describe('hold units'),
-    baseSpeed: positiveWhole.describe('kilometres per day with a moderate following wind'),
+    baseSpeed: positiveWhole.describe('kilometers per day with a moderate following wind'),
     windwardAbility: z
       .number()
       .positive()

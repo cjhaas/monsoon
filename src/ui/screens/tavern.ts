@@ -73,7 +73,7 @@ export const tavernScreen: Screen = (root, app, show) => {
       element('h3', { text: 'Talk of the wind' }),
       ...tavernWindTalk(windForecast(world, state), lastTurn(world, state), closed, today, world.config.longWaitWeeks)
         .map((text) => element('p', { text }))),
-    element('section', { className: 'card' }, element('h3', { text: 'A rumour' }), element('p', { id: 'rumour', text: said })),
+    element('section', { className: 'card' }, element('h3', { text: 'A rumor' }), element('p', { id: 'rumour', text: said })),
   );
   refresh();
   (hire.disabled ? screen.back : hire).focus();

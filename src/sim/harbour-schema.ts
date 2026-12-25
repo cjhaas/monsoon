@@ -13,7 +13,7 @@ export const harbourSchema = z.strictObject({
   tradeInFraction: z.number().min(0).max(1).describe('share of its price an undamaged ship fetches'),
   stakeSilver: fromZero.describe('advanced to a captain in port with no silver and no cargo'),
   stakeMinDaysApart: fromZero.describe('fewest days from one stake to the next'),
-  rumourDays: z.int().positive().describe('days a tavern rumour speaks of the same port'),
+  rumourDays: z.int().positive().describe('days a tavern rumor speaks of the same port'),
 });
 
 export type HarbourData = z.infer<typeof harbourSchema>;

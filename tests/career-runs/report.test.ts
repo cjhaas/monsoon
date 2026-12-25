@@ -113,7 +113,7 @@ describe('the report of favours and retirement', () => {
   });
 
   it('gives the standing reached, and titles and property', () => {
-    expect(line('Standing reached', 'the Emir of Aden')).toBe('| the Emir of Aden | 50% | 0% | 50% | 0% | 0% | Favoured | 50% |');
+    expect(line('Standing reached', 'the Emir of Aden')).toBe('| the Emir of Aden | 50% | 0% | 50% | 0% | 0% | Favored | 50% |');
     expect(section('Titles and property')).toContain('Careers ending with property: 1 of 2 (50%).');
     expect(line('Titles and property', 'the Emir of Aden')).toBe('| the Emir of Aden | 1 | 1 | 0 | 0 |');
     expect(line('Titles and property', 'Silver spent on property')).toBe('| Silver spent on property | 0 | 0 | 0 | 0 | 6000 |');

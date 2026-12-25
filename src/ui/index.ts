@@ -16,6 +16,7 @@ import { chooseSeed } from './seed.ts';
 import { runSmoke } from './smoke.ts';
 import { GAME_KEYS, openHelp } from './help.ts';
 import { dataErrorScreen } from './screens/data-error.ts';
+import { partsSheet } from './screens/parts-sheet.ts';
 import { createApp } from './session.ts';
 import { screenSwitcher } from './show.ts';
 
@@ -79,7 +80,10 @@ if (built.ok) {
   const screens = ['chart', 'port', 'market', 'tavern', 'shipyard', 'wait', 'calendar', 'ledger', 'save', 'load', 'audience', 'favours'] as const;
   const screen = screens.find((name) => name === asked.get('screen'));
   const made = screen ? newGame(world, chooseSeed(window.location.search), asked.get('port') ?? undefined) : null;
-  if (made?.ok) {
+  // The sheet of shared parts is no part of the game: only a test, with `debug=1`, sees it.
+  if (app.debug && asked.get('screen') === 'parts') {
+    partsSheet(stage, Number(asked.get('page') ?? 1));
+  } else if (made?.ok) {
     app.begin(made.state);
     const { longitude, latitude, pixelsPerDegree } = world.chart.closeView;
     if (asked.get('view') === 'close') app.chartView = { lon0: longitude, latTop: latitude, ppd: pixelsPerDegree };

@@ -100,10 +100,10 @@ export function checkInvariants(world: World, state: GameState): string[] {
         }
       }
     }
-    whole(`The favours done for ${id}`, favoursDone);
-    whole(`The great favours done for ${id}`, greatFavoursDone);
-    whole(`The favours failed for ${id}`, favoursFailed);
-    if (greatFavoursDone > favoursDone) problems.push(`More great favours than favours have been done for ${id}.`);
+    whole(`The favors done for ${id}`, favoursDone);
+    whole(`The great favors done for ${id}`, greatFavoursDone);
+    whole(`The favors failed for ${id}`, favoursFailed);
+    if (greatFavoursDone > favoursDone) problems.push(`More great favors than favors have been done for ${id}.`);
     whole(`The debt to ${id}`, entry.debt);
     // What was given or bought is kept, whatever the data now asks for it.
     if (typeof entry.title !== 'boolean') problems.push(`It is not said whether ${id} has given a title.`);
@@ -121,19 +121,19 @@ export function checkInvariants(world: World, state: GameState): string[] {
     if (entry.debt > 0 && offer !== null) problems.push(`Something is on offer from ${id}, to whom silver is owed.`);
   }
 
-  whole('The next favour id', state.nextFavourId, 1);
+  whole('The next favor id', state.nextFavourId, 1);
   const ids = new Set<number>();
   const served = new Set<string>();
   for (const favour of state.favours) {
-    const name = `Favour ${favour.id}`;
-    whole(`The id of a favour`, favour.id, 1);
-    if (ids.has(favour.id)) problems.push(`Two favours have the id ${favour.id}.`);
+    const name = `Favor ${favour.id}`;
+    whole(`The id of a favor`, favour.id, 1);
+    if (ids.has(favour.id)) problems.push(`Two favors have the id ${favour.id}.`);
     ids.add(favour.id);
     if (favour.id >= state.nextFavourId) problems.push(`${name} has an id not yet given out.`);
     if (!patrons.some((patron) => patron.id === favour.patron)) {
       problems.push(`${name} is for a patron who is not, "${favour.patron}".`);
     }
-    if (served.has(favour.patron)) problems.push(`A second favour is held for "${favour.patron}".`);
+    if (served.has(favour.patron)) problems.push(`A second favor is held for "${favour.patron}".`);
     served.add(favour.patron);
     errand(name, favour);
     if (favour.kind === 'envoy' && favour.party !== 'aboard' && favour.party !== 'ashore') {
@@ -206,8 +206,8 @@ export function checkInvariants(world: World, state: GameState): string[] {
   }
   if (retired !== null) {
     if (whole('The day of retirement', retired.day) && retired.day > today) problems.push('The captain retired on a day not yet come.');
-    if (state.favours.length > 0) problems.push('A favour is still held in retirement.');
-    if (Object.values(state.patrons).some((entry) => entry.offer !== null)) problems.push('A favour is still on offer in retirement.');
+    if (state.favours.length > 0) problems.push('A favor is still held in retirement.');
+    if (Object.values(state.patrons).some((entry) => entry.offer !== null)) problems.push('A favor is still on offer in retirement.');
     if (place.kind !== 'port') problems.push('The captain has retired at sea.');
     if (course !== null) problems.push('A course is set in retirement.');
   }
