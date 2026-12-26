@@ -10,8 +10,22 @@ import { newState, testWorld } from '../rules/helpers';
 import { beforeRetiringFullest, burdened, dayOn, loadSlot, middling, onDay, owning, poor, rich, richest } from './career-states';
 import { expect, test, type Game } from './fixtures';
 import {
-  captain, carrying, fullest, holding, JOBS, known, load, offering, stand,
+  freshStart, fullestMarket, fullHold, littleSilver, noSilverForSupplies, oneEnvoy, stayAway,
+  threeWords, twoAboard, visitedBefore,
+} from './market-states';
+import {
+  captain, carrying, doneThenOffer, fits, fullest, holding, JOBS, known, load, mostNews, offering, stand,
+  threeAndADebt, threeAndSixDebts,
 } from './patron-states';
+import {
+  afterCareer, arrived, bound, closedCoast, debtOnly, fiveInTown, fullCrew, fullestPort, lastYear, noPatron, owes, owing,
+  shortCrew,
+} from './port-states';
+import {
+  boundWithDamage, crowdedYard, damagedHull, favoredHere, fullestYard, largerForSale, ownMerchantman, soundHull,
+  tooLittleSilver, tooManyCrew, tooMuchCargo, tooMuchWithEnvoy,
+} from './shipyard-states';
+import { nextWindFarOff, noRumour } from './tavern-states';
 import { holdTextFloor } from './text-floor';
 
 const world = testWorld();
@@ -113,41 +127,39 @@ test.describe('the gallery', () => {
     await title('title-no-saves');
     await button(page, 'New game').click();
     await title('new-game');
+    await fits(page);
     await button(page, 'Begin').click();
     const port = camera(() => page, 'Port');
     await port('port');
     const market = camera(() => page, 'Market and tavern');
     await button(page, 'Market').click();
-    await market('market-fresh');
-    // Nothing aboard: the reason for every Sell stands once, above the table.
-    await expect(page.locator('#why-all-sell')).toHaveText('There is none aboard to sell.');
-    await page.locator('#good-pepper').getByRole('textbox').fill('30');
-    await expect(page.locator('#good-pepper').getByRole('button', { name: /^Buy/ })).toBeDisabled();
-    await market('market-buy-refused-no-room');
+    await market('market-new-game-nothing-aboard');
+    await expect(page.locator('#why-sell')).toHaveText('There is none aboard to sell.');
+    await page.locator('#counter input').fill('30');
+    await expect(page.locator('#buy')).toBeDisabled();
+    await market('market-buy-refused-no-room-for-thirty');
     // Nearly all the silver is laid out, the dearest goods first, so that wages go unpaid at sea.
     for (const good of ['gold', 'pepper', 'rice']) {
-      const row = page.locator(`#good-${good}`);
-      await row.getByRole('button', { name: /^The most to buy/ }).click();
-      const buy = row.getByRole('button', { name: /^Buy/ });
-      if (await buy.isEnabled()) await buy.click();
+      await page.locator(`#good-${good}`).click();
+      // Refused at nothing to buy, when Buy is too.
+      if (await page.locator('#most').isEnabled()) await page.locator('#most').click();
+      if (await page.locator('#buy').isEnabled()) await page.locator('#buy').click();
     }
-    // With the silver gone, every Buy says so.
-    await expect(page.locator('#good-gold').getByRole('button', { name: /^Buy/ })).toBeDisabled();
-    await expect(page.locator('#why-all-buy')).toContainText('not enough silver');
-    await market('market-after-buying-and-silver-spent');
-    // A button for each length of supplies in the data, none taller than two lines of its words.
+    // With the silver gone, the counter says so.
+    await page.locator('#good-gold').click();
+    await page.locator('#counter input').fill('1');
+    await expect(page.locator('#why-buy')).toContainText('not enough silver');
+    await market('market-silver-spent');
+    // A button for each length of supplies in the data, each on one line.
     const supplies = page.locator('.supplies .offer button');
     await expect(supplies).toHaveText(world.upkeep.supplyDaysOffered.map((days) => new RegExp(`^${days} days? more: `)));
     const tallest = await supplies.evaluateAll((all) =>
       Math.max(...all.map((each) => {
-        const { fontSize, paddingTop, paddingBottom } = getComputedStyle(each);
-        return (each.clientHeight - Number.parseFloat(paddingTop) - Number.parseFloat(paddingBottom)) / (1.21 * Number.parseFloat(fontSize));
+        const words = document.createRange();
+        words.selectNodeContents(each);
+        return new Set([...words.getClientRects()].map((found) => Math.round(found.top))).size;
       })));
-    // One line each; the sum comes to a little over 1 for a single line.
-    expect(tallest).toBeLessThan(1.5);
-    const reasons = await page.locator('.supplies .why').evaluateAll((all) =>
-      Math.max(...all.map((each) => each.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(each).lineHeight))));
-    expect(reasons).toBeLessThan(2.5);
+    expect(tallest).toBe(1);
     await button(page, 'Back to port').click();
     await button(page, 'Tavern').click();
     await market('tavern');
@@ -157,40 +169,41 @@ test.describe('the gallery', () => {
     await expect(page.locator('#lately')).toBeVisible();
     await port('port-on-arrival-with-lately');
     await button(page, 'Sleep one day').click();
-    await expect(page.locator('#owed')).toBeVisible();
-    await expect(page.locator('#owed')).toHaveText(/^⚠ Owed: [\d,]+ silver$/);
+    await expect(page.locator('#owed')).toHaveText(/^⚠ Owed: [\d,]+ silver\. It is taken from your silver when a day ends, in port or at sea/);
     await port('port-wages-owed');
-    // The silver stays on the date's line, debt or none, and the debt lies under it in the band.
-    const money = await page.locator('.port-top').evaluate((band) => {
-      const box = (selector: string) => band.querySelector(selector)!.getBoundingClientRect();
-      const owed = band.querySelector<HTMLElement>('#owed')!;
-      const [silver, date, debt, whole] = [box('#silver'), box('#date'), box('#owed'), band.getBoundingClientRect()];
-      owed.hidden = true;
-      const without = box('#silver').top;
-      owed.hidden = false;
+    // The tiles and the nameplate hold their lines at their fullest: the longest port name and
+    // date, the largest figures.
+    const spill = await page.locator('#stage').evaluate((stage) => {
+      const texts: Record<string, string> = {
+        '.port-nameplate h2': 'Mogadishu', '#date': '30 September 1499', '#days-in-port': 'Day 888 in port',
+        '#silver': '9,999,999', '#age': '60', '#food': '888 days', '#water': '888 days', '#crew': '⚠ 38 of 40', '#hull': '100%',
+      };
+      for (const [selector, text] of Object.entries(texts)) stage.querySelector(selector)!.textContent = text;
+      const figures = [...stage.querySelectorAll<HTMLElement>('.port-tiles .tile-figure')];
+      const box = (selector: string) => stage.querySelector(selector)!.getBoundingClientRect();
+      const [plate, view] = [box('.port-nameplate'), box('.port-view')];
+      const meets = (other: DOMRect) => plate.left < other.right && other.left < plate.right
+        && plate.top < other.bottom && other.top < plate.bottom;
+      /** A line of the nameplate that has wrapped, or is wider than its room. */
+      const broken = [...stage.querySelectorAll<HTMLElement>('.port-nameplate h2, .nameplate-when')]
+        .filter((each) => {
+          const words = document.createRange();
+          words.selectNodeContents(each);
+          const tops = new Set([...words.getClientRects()].map((found) => Math.round(found.top)));
+          return tops.size > 1 || each.scrollWidth > each.clientWidth;
+        }).map((each) => each.textContent);
       return {
-        moved: silver.top - without,
-        offDate: silver.top - date.top,
-        underSilver: debt.top >= silver.bottom - 1,
-        inBand: debt.top >= whole.top && debt.bottom <= whole.bottom + 1,
+        plate: {
+          onPicture: plate.left >= view.left && plate.right <= view.right && plate.top >= view.top && plate.bottom <= view.bottom,
+          onNews: meets(box('#lately')),
+          onButtons: meets(box('.port-top')),
+          broken,
+        },
+        tiles: figures.filter((each) => each.scrollWidth > each.clientWidth || each.offsetHeight > 50).map((each) => each.id),
+        buttons: Math.max(...[...stage.querySelectorAll('.port-top button')].map((each) => each.scrollWidth - each.clientWidth)),
       };
     });
-    expect(money).toEqual({ moved: 0, offDate: 0, underSilver: true, inBand: true });
-    // The top band holds its line at its fullest: the longest port name and date, a large debt.
-    const spill = await page.locator('.port-top').evaluate((band) => {
-      const texts: Record<string, string> = { '#date': '30 September 1499', '#age': 'aged 39', '#days-in-port': 'Day 888 in port', '#silver': '0 silver', '#owed': '⚠ Owed: 8,888 silver' };
-      band.querySelector('h2')!.textContent = 'Mogadishu';
-      for (const [id, text] of Object.entries(texts)) band.querySelector(id)!.textContent = text;
-      const buttons = [...band.querySelectorAll('button')];
-      const foot = (element: Element) => element.getBoundingClientRect().bottom;
-      return {
-        // The debt goes no lower than the band does.
-        below: Math.max(0, Math.round(foot(band.querySelector('#owed')!) - foot(band))),
-        band: band.scrollWidth - band.clientWidth,
-        buttons: Math.max(...buttons.map((each) => each.scrollWidth - each.clientWidth)),
-      };
-    });
-    expect(spill).toEqual({ below: 0, band: 0, buttons: 0 });
+    expect(spill).toEqual({ plate: { onPicture: true, onNews: false, onButtons: false, broken: [] }, tiles: [], buttons: 0 });
     await button(page, 'Set sail').click();
     await expect(page.locator('#owed')).toBeVisible();
     await port('chart-wages-owed');
@@ -202,7 +215,7 @@ test.describe('the gallery', () => {
     await atSeaPanel(page);
 
     await page.goto(url('screen=port'));
-    await setDay(page, dayOf(7, 15));
+    await loadSlot(page, closedCoast());
     await expect(page.locator('#closed-notice')).toBeVisible();
     await port('port-coast-closed');
   });
@@ -310,11 +323,18 @@ test.describe('the gallery', () => {
     await button(page, 'Back to port').click();
 
     await page.keyboard.press('F1');
+    await expect(page.locator('#help-owed')).toBeVisible();
     await help('help-over-the-port');
     await page.keyboard.press('Escape');
     await button(page, 'Set sail').click();
     await page.keyboard.press('F1');
     await help('help-over-the-chart');
+    await page.keyboard.press('Escape');
+    await button(page, 'Back to port').click();
+    await button(page, 'Tavern').click();
+    await page.keyboard.press('F1');
+    await expect(page.locator('#help-owed')).toBeVisible();
+    await help('help-over-the-tavern');
     await page.keyboard.press('Escape');
     await button(page, 'Back to port').click();
 
@@ -362,10 +382,10 @@ test.describe('the gallery', () => {
     await newGame(page);
 
     await button(page, 'Market').click();
-    const pepper = page.locator('#good-pepper');
-    await pepper.getByRole('textbox').fill('12');
+    await page.locator('#good-pepper').click();
+    await page.locator('#counter input').fill('12');
     const before = await silver();
-    await pepper.getByRole('button', { name: /^Buy/ }).click();
+    await page.locator('#buy').click();
     const cost = before - (await silver());
     await career('pepper-bought');
     await button(page, 'Back to port').click();
@@ -414,9 +434,10 @@ test.describe('the gallery', () => {
     expect(arrived.owed).toBe(0);
 
     await button(page, 'Market').click();
-    await pepper.getByRole('button', { name: /^All aboard/ }).click();
+    await page.locator('#good-pepper').click();
+    await page.locator('#all-aboard').click();
     const unsold = await silver();
-    await pepper.getByRole('button', { name: /^Sell/ }).click();
+    await page.locator('#sell').click();
     const proceeds = (await silver()) - unsold;
     expect(proceeds).toBeGreaterThan(cost);
     await career('pepper-sold');
@@ -532,15 +553,64 @@ test.describe('the gallery', () => {
     await shot('favours-list-close-thing');
     await home();
 
+    await load(page, threeAndADebt());
+    await button(page, 'Favors (F)').click();
+    await shot('favours-list-three-and-a-debt');
+    await fits(page);
+    await home();
+
+    await load(page, threeAndSixDebts());
+    await button(page, 'Favors (F)').click();
+    await shot('favours-list-many-debts');
+    await fits(page);
+    await home();
+
     await load(page, holding(captain('colombo'), 'calicut', JOBS.stayAway));
     await button(page, 'Market').click();
     await shot('audience-market-warning');
-    await page.locator('#good-rice').getByRole('button', { name: /^Buy/ }).click();
+    await page.locator('#good-rice').click();
+    await page.locator('#buy').click();
     await shot('audience-market-confirmation');
     await button(page, 'Buy anyway').click();
     await shot('audience-market-after-breaking');
     await home();
     await shot('audience-port-lately-broken');
+
+    // The audience as rebuilt: the states the pictures above do not show.
+    for (const [value, name] of [[25, 'known'], [45, 'trusted'], [65, 'favored']] as const) {
+      await audience(offering(stand(captain(), 'calicut', value), null), `audience-standing-${name}`);
+    }
+    await audience(offering(stand(captain(), 'calicut', 90), JOBS.houseGoods), 'audience-longest-name-and-title-with-offer');
+    await audience(offering(captain(), { ...JOBS.houseGoods, units: 30, sum: 3000 }), 'audience-accept-refused-no-room');
+    await button(page, 'Accept').evaluate((made: HTMLButtonElement) => (made.disabled = false));
+    await button(page, 'Accept').click();
+    await shot('audience-error-line');
+    await audience(offering(captain('calicut', 100), JOBS.deliver), 'audience-gift-refused-no-silver');
+    await audience(offering(captain(), null), 'audience-before-a-gift');
+    await button(page, 'Give a gift of 500 silver').click();
+    await shot('audience-gift-taken');
+    const payer = captain();
+    payer.patrons['calicut']!.debt = 920;
+    await audience(payer, 'audience-debt-can-pay');
+    await button(page, 'Pay 920 silver').click();
+    await shot('audience-debt-paid');
+    await audience(holding(offering(captain(), null), 'calicut', JOBS.stayAway), 'audience-staying-away-held');
+    await audience(holding(offering(captain(), null), 'calicut', { ...JOBS.houseGoods, great: true }, { calledElsewhere: true }), 'audience-great-favour-held');
+    await button(page, 'Pay the sum').click();
+    await shot('audience-sum-paid');
+    await audience(offering(captain(), JOBS.deliver), 'audience-before-accepting');
+    await button(page, 'Accept').click();
+    await shot('audience-after-accepting');
+    await audience(doneThenOffer(), 'audience-before-done-and-new-offer');
+    await button(page, 'Hand over').click();
+    await shot('audience-done-and-new-offer');
+    await audience(mostNews(), 'audience-before-most-news');
+    await button(page, 'Hand over').click();
+    await shot('audience-most-news');
+    for (const port of ['kilwa', 'malindi', 'cambay']) {
+      const patron = world.patrons.patrons.find((entry) => entry.port === port)!.id;
+      await audience(offering(captain(port), null, patron), `audience-seal-${patron}`);
+    }
   });
 
   test('property, age, retirement and the end of the career', async ({ open }) => {
@@ -597,11 +667,11 @@ test.describe('the gallery', () => {
 
     const after = onDay(burdened(), dayOn(1521, 1, 2));
     after.favours.forEach((favour) => (favour.lastDay = dayOn(1521, 6, 1)));
-    await take(after);
+    await take(arrived(after));
     await shot('port-after-1520');
     await button(page, 'Favors (F)').click();
     await shot('favours-after-1520');
-    await take(onDay(captain(), dayOn(1520, 3, 1)));
+    await take(arrived(onDay(captain(), dayOn(1520, 3, 1))));
     await shot('port-last-year');
     const atSea = onDay(captain(), dayOn(1521, 2, 1));
     atSea.place = { kind: 'sea', position: { longitude: 70, latitude: 6 } };
@@ -613,10 +683,52 @@ test.describe('the gallery', () => {
     await shot('sailing-after-1520');
   });
 
+  test('each state of the port, and the wait screen refused', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const port = camera(() => page, 'Port');
+    const waiting = camera(() => page, 'Waiting');
+    const take = async (state: GameState) => {
+      await page.goto(url('screen=port'));
+      await loadSlot(page, state);
+    };
+    await take(noPatron());
+    await port('port-no-patron-three-in-town');
+    await take(fiveInTown());
+    await port('port-favours-held-five-in-town');
+    await take(debtOnly());
+    await port('port-debt-owed-to-a-house');
+    await take(owing());
+    await button(page, 'Sleep one day').click();
+    await port('port-wages-owed-with-news');
+    await take(shortCrew());
+    await port('port-short-of-crew');
+    await take(closedCoast());
+    await expect(page.locator('#closed-notice')).toBeVisible();
+    await port('port-coast-closed-notice');
+    await take(lastYear());
+    await port('port-last-year-notice');
+    await take(afterCareer());
+    await port('port-after-the-career');
+    await take(bound());
+    await expect(page.locator('#why-sleep')).toBeVisible();
+    await port('port-course-set-sleep-refused');
+    await button(page, 'Wait for the wind').click();
+    await page.locator('.wait .card button').first().click();
+    await button(page, 'Wait').click();
+    await expect(button(page, 'Drop the course')).toBeFocused();
+    await waiting('wait-refused-course-set');
+
+    await take(fullestPort());
+    await page.evaluate(() => window.monsoonGame!.failSaves('the disk is full'));
+    for (let day = 0; day < world.config.autosaveEveryDays; day += 1) await button(page, 'Sleep one day').click();
+    await expect(page.locator('#save-problem')).toBeVisible();
+    await port('port-fullest-every-notice');
+  });
+
   test('the sheet of shared parts', async ({ open }) => {
     const page = await sized(await open(QUERY));
     const shot = camera(() => page, 'Shared parts');
-    for (const [i, name] of ['emblems-seals-and-tiles', 'side-panel-bars-and-lines', 'buttons-and-place-cards', 'other-forms'].entries()) {
+    for (const [i, name] of ['emblems-seals-and-tiles', 'side-panel-bars-and-lines', 'buttons-and-place-cards', 'other-forms', 'patron-seals'].entries()) {
       await page.goto(url(`screen=parts&page=${i + 1}`));
       await expect(page.locator('#stage[data-screen="parts"] .screen')).toBeVisible();
       await shot(name);
@@ -668,6 +780,185 @@ test.describe('the gallery', () => {
     await button(page, 'Pause').click();
     await expect(page.locator('#course-warning')).toHaveText(warned);
     await panelFits(page);
+  });
+
+  // After the voyage above, so that the pictures already in this group keep their numbers.
+  test('each state of the tavern', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const shot = camera(() => page, 'Market and tavern');
+    const take = async (state: GameState) => {
+      await page.goto(url('screen=port'));
+      await loadSlot(page, state);
+      await button(page, 'Tavern').click();
+      await expect(page.locator('#wind-talk')).toBeVisible();
+    };
+    const count = page.getByRole('textbox', { name: 'Number of hands' });
+
+    await take(captain());
+    await shot('tavern-ordinary');
+    await button(page, /^Hire/).click();
+    await expect(page.locator('#message')).toBeVisible();
+    await shot('tavern-after-hiring');
+    await count.fill('12');
+    await expect(page.locator('#why-dismiss')).toBeVisible();
+    await shot('tavern-both-refused-with-reasons');
+    await take(shortCrew());
+    await shot('tavern-short-of-crew');
+    await take(fullCrew());
+    await shot('tavern-full-crew');
+    await take(owes(30, 500));
+    await shot('tavern-wages-owed-hire-refused');
+    await take(owing());
+    await button(page, 'Back to port').click();
+    await button(page, 'Sleep one day').click();
+    await button(page, 'Tavern').click();
+    await shot('tavern-wages-owed-no-silver');
+    await take(noRumour());
+    await shot('tavern-no-rumor');
+    await take(closedCoast());
+    await shot('tavern-coast-closed');
+    await take(nextWindFarOff());
+    await shot('tavern-next-wind-far-off');
+    await take(Object.assign(nextWindFarOff(), { owed: 30, silver: 7 }));
+    await count.fill('6');
+    await button(page, /^Dismiss/).click();
+    await expect(page.locator('#why-dismiss')).toBeVisible();
+    await shot('tavern-fullest');
+  });
+
+  // After the group’s first test, so that its three pictures keep their numbers.
+  test('each state of the shipyard', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const shot = camera(() => page, 'Shipyard');
+    const take = async (state: GameState) => {
+      await page.goto(url('screen=port'));
+      await loadSlot(page, state);
+      await button(page, 'Shipyard').click();
+      await expect(page.locator('.yard')).toBeVisible();
+    };
+    const count = page.getByRole('textbox', { name: 'Points of hull to repair' });
+    const repair = button(page, /^Repair/);
+
+    await take(soundHull());
+    await shot('shipyard-sound-hull-smaller-ship');
+    await take(damagedHull());
+    await shot('shipyard-damaged-hull');
+    await count.fill('10');
+    await repair.click();
+    await expect(page.locator('#message')).toBeVisible();
+    await shot('shipyard-after-part-repair');
+    await button(page, 'All').click();
+    await repair.click();
+    await expect(page.locator('#sound')).toBeVisible();
+    await shot('shipyard-after-full-repair');
+    await take(damagedHull());
+    await count.fill('40');
+    await expect(page.locator('#why-repair')).toBeVisible();
+    await shot('shipyard-more-points-than-missing');
+    await take(damagedHull(64, 'kilwa', 100));
+    await button(page, 'All').click();
+    await shot('shipyard-not-enough-silver-to-repair');
+    await take(boundWithDamage());
+    await shot('shipyard-course-set');
+    await take(largerForSale());
+    await shot('shipyard-larger-ship-long-name-to-pay');
+    await take(ownMerchantman());
+    await shot('shipyard-your-own-long-name');
+    await take(tooManyCrew());
+    await shot('shipyard-refused-too-many-crew');
+    await take(tooMuchCargo());
+    await shot('shipyard-refused-cargo');
+    await take(tooMuchWithEnvoy());
+    await shot('shipyard-refused-envoy');
+    await take(tooLittleSilver());
+    await shot('shipyard-refused-silver');
+    await take(captain('aden'));
+    await shot('shipyard-none-you-do-not-own');
+    await take(favoredHere());
+    await button(page, 'All').click();
+    await shot('shipyard-favored-discount');
+    await take(fullestYard());
+    await repair.click();
+    await expect(page.locator('#message')).toBeVisible();
+    await shot('shipyard-fullest');
+    await take(largerForSale());
+    await page.locator('#sale-gujarati-merchantman button').click();
+    await expect(page.locator('#message')).toBeVisible();
+    await shot('shipyard-after-a-purchase');
+    // A constructed yard, selling two ships: no port in the data does. Last, as the game keeps it.
+    await take(crowdedYard());
+    await page.evaluate(() => window.monsoonGame!.sellHere('gujarati-merchantman'));
+    await repair.click();
+    await expect(page.locator('#message')).toBeVisible();
+    await shot('shipyard-two-ships-for-sale');
+  });
+
+  test('each state of the market', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const shot = camera(() => page, 'Market and tavern');
+    const enter = async (state: GameState) => {
+      await page.goto(url('screen=port'));
+      await loadSlot(page, state);
+      await button(page, 'Market').click();
+      await expect(page.locator('#counter')).toBeVisible();
+    };
+    const pick = (good: string) => page.locator(`#good-${good}`).click();
+    const count = (to: number) => page.locator('#counter input').fill(String(to));
+    /** Pictured once nothing is off the stage, cut off or laid over its neighbour. */
+    const take = async (name: string) => {
+      await fits(page);
+      await shot(name);
+    };
+
+    await enter(fullHold());
+    await take('market-full-hold');
+    await enter(littleSilver());
+    await take('market-refused-silver');
+    await enter(captain());
+    await pick('rice');
+    await count(100_000);
+    await take('market-refused-more-than-the-market-holds');
+    await enter(twoAboard());
+    await count(5);
+    await take('market-refused-only-so-many-aboard');
+    await enter(freshStart());
+    await pick('horses');
+    await take('market-first-visit');
+    await enter(visitedBefore());
+    await take('market-prices-since-the-last-visit');
+    await enter(oneEnvoy());
+    await take('market-envoy-party-aboard');
+    await enter(captain());
+    await button(page, /^10 days more/).click();
+    await take('market-after-buying-supplies');
+    await enter(noSilverForSupplies());
+    await take('market-supplies-refused-silver');
+    await enter(captain());
+    for (const days of [...world.upkeep.supplyDaysOffered].reverse()) {
+      const supply = button(page, new RegExp(`^${days} days? more`));
+      while (await supply.isEnabled()) await supply.click();
+    }
+    await take('market-supplies-refused-no-room');
+    await enter(stayAway());
+    await pick('rice');
+    await take('market-stay-away-warning');
+    await page.locator('#buy').click();
+    await take('market-stay-away-question');
+    await button(page, 'Buy anyway').click();
+    await take('market-after-buy-anyway');
+    await enter(twoAboard());
+    await pick('rice');
+    await page.locator('#sell').click();
+    await take('market-after-a-sale');
+    await enter(fullestMarket());
+    await take('market-fullest');
+    await page.locator('#sell').click();
+    await take('market-fullest-question-open');
+    await enter(threeWords());
+    await pick('rice');
+    await page.locator('#buy').click();
+    await button(page, 'Buy anyway').click();
+    await take('market-three-words-broken');
   });
 
   test('every picture has its own number, counting up from 1 in each group', () => {

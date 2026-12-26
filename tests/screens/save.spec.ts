@@ -81,9 +81,9 @@ test('a saved game comes back exactly after the game is started again', async ({
   let page = await sized(game);
   await newGame(page);
   await button(page, 'Market').click();
-  const pepper = page.locator('#good-pepper');
-  await pepper.getByRole('textbox').fill('10');
-  await pepper.getByRole('button', { name: /^Buy/ }).click();
+  await page.locator('#good-pepper').click();
+  await page.locator('#counter input').fill('10');
+  await page.locator('#buy').click();
   await button(page, 'Back to port').click();
   await saveTo(page, 1);
   const saved = await stateOf(page);
@@ -294,7 +294,8 @@ test.describe('closing and ruin, on disk', () => {
     let page = await sized(game);
     await newGame(page);
     await button(page, 'Market').click();
-    await page.locator('#good-pepper').getByRole('button', { name: /^Buy/ }).click();
+    await page.locator('#good-pepper').click();
+    await page.locator('#buy').click();
     const closed = game.app!.waitForEvent('close');
     await game.app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await closed;

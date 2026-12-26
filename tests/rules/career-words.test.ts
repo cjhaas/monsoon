@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { lifeSummary, type LifeSummary, type PatronSummary } from '../../src/sim';
 import {
-  buyQuestionWords, careerHelp, figureWords, houseUntouched, houseWords, lifeSpanWords, priceWords, retireWords,
+  buyButtonWords, buyLabelWords, buyQuestionWords, careerHelp, figureWords, houseUntouched, houseWords, lifeSpanWords, retireWords,
 } from '../../src/ui/career-words';
 import { retiredSlot } from '../../src/shell/slots';
 import { slotTitle } from '../../src/ui/words';
@@ -34,8 +34,9 @@ describe('a property and a retired career in words', () => {
 
   it('give the price as the price and the yield as the yield', () => {
     const row = world.patrons.patrons.find((patron) => patron.id === 'kilwa')!.properties[1]!;
-    expect(priceWords({ ...row, price: 40_000, yield: 1_500 }))
-      .toBe('40,000 silver \u00b7 yields 1,500 silver every 1 January');
+    const priced = { ...row, price: 40_000, yield: 1_500 };
+    expect(buyButtonWords(priced)).toBe('Buy: 40,000 silver');
+    expect(buyLabelWords(priced)).toBe(`Buy ${row.name}`);
   });
 
   it('head the card of a retired career’s slot as such', () => {

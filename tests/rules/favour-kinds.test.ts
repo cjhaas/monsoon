@@ -7,7 +7,7 @@ import {
   hashState, holdFree, holdParts, legalCommands, offerFault, payingPorts, seaRations, shipType, standingOffer, toSave, waterDays,
   type Command, type Errand, type Favour, type GameState, type Offer, type SimEvent, type World,
 } from '../../src/sim';
-import { holdWords } from '../../src/ui/port-words';
+import { holdBarParts } from '../../src/ui/market-words';
 import { eventWords } from '../../src/ui/sailing-words';
 import { newState, rawData, testWorld, travelled } from './helpers';
 import { fixedPatrons, fixedWorld, onlyKinds } from './fixed-data';
@@ -561,11 +561,13 @@ describe('an envoy, aboard', () => {
     expect(refused(state, mtepe, holding(31))).toBe('The cargo, supplies and the envoys’ parties will not fit in her hold.');
   });
 
-  it('is named in the hold’s line, whose parts add up to the total', () => {
+  it('is named on the hold’s bar, as one party or as several, and only while aboard', () => {
     const parts = { cargo: 0, food: 3, water: 5, envoys: 4 };
-    expect(holdWords(12, 60, parts, 1)).toBe('Hold 12 of 60: cargo 0, food 3, water 5, envoy’s party 4');
-    expect(holdWords(16, 60, { ...parts, envoys: 8 }, 2)).toBe('Hold 16 of 60: cargo 0, food 3, water 5, envoys’ parties 8');
-    expect(holdWords(8, 60, { ...parts, envoys: 0 }, 0)).toBe('Hold 8 of 60: cargo 0, food 3, water 5');
+    const shown = (envoys: number, parties: number) =>
+      holdBarParts({ ...parts, envoys }, parties).map((part) => `${part.name} ${part.value}`);
+    expect(shown(4, 1)).toEqual(['Cargo 0', 'Food 3', 'Water 5', 'Envoy’s party 4']);
+    expect(shown(8, 2)).toEqual(['Cargo 0', 'Food 3', 'Water 5', 'Envoys’ parties 8']);
+    expect(shown(0, 0)).toEqual(['Cargo 0', 'Food 3', 'Water 5']);
   });
 
   it('is counted in a day’s rations, so that days bought are the days shown', () => {

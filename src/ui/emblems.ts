@@ -1,6 +1,6 @@
 // The emblem of each thing to be done in port, drawn in code.
 
-import { medallion, type Shape } from './svg.ts';
+import { medallion, svgElement, type Shape } from './svg.ts';
 
 const gold = (d: string): Shape => ['path', 'draw-gold', { d }];
 /** A gold line of the given thickness, with nothing filled. */
@@ -43,6 +43,15 @@ const EMBLEMS = {
     line('M-12,21 V27 M12,21 V27', 3),
     line('M-32,29 H32', 3.5),
   ],
+  // A letter closed with a seal: what a ruler has asked, or is owed.
+  favours: [
+    ['path', 'draw-light', { d: 'M-27,-27 H27 V18 H-27 Z' }],
+    ['path', 'draw-ink-line', { d: 'M-18,-17 H18 M-18,-8 H18 M-18,1 H4', 'stroke-width': 2 }],
+    line('M-27,-27 H27 M-27,18 H27', 4),
+    gold('M6,19 L2,36 L10,31 L15,37 L17,21 Z'),
+    ['circle', 'draw-red', { cx: 14, cy: 15, r: 11 }],
+    ['circle', 'draw-gold', { cx: 14, cy: 15, r: 3.5 }],
+  ],
   // A moon.
   sleep: [gold('M10,-30 A30,30 0 1,0 30,6 A24,24 0 0,1 10,-30 Z')],
   // Lines of wind.
@@ -67,5 +76,20 @@ export const EMBLEM_NAMES = Object.keys(EMBLEMS) as EmblemName[];
 export function emblem(name: EmblemName, size: number): SVGSVGElement {
   const made = medallion(size, EMBLEMS[name]);
   made.dataset['emblem'] = name;
+  return made;
+}
+
+/** Small line drawings: wind lines and an anchor on the tavern's tiles, and the shipyard's check mark. */
+const LINE_ICONS = {
+  wind: 'M4 14h18a5 5 0 1 0-5-5M4 22h26a5 5 0 1 1-5 5M4 30h12',
+  coast: 'M20 4a4 4 0 1 0 0.01 0M20 12v22M12 19h16M6 24c0 6 6 10 14 10s14-4 14-10',
+  check: 'M7 21l8 8 18-19',
+} as const;
+
+export function lineIcon(name: keyof typeof LINE_ICONS): SVGSVGElement {
+  const made = svgElement('svg', { viewBox: '0 0 40 40', width: 40, height: 40, class: 'line-icon' }) as SVGSVGElement;
+  made.setAttribute('aria-hidden', 'true');
+  made.dataset['icon'] = name;
+  made.append(svgElement('path', { d: LINE_ICONS[name] }));
   return made;
 }

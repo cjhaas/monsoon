@@ -1,13 +1,18 @@
-// The shipyard: repairs, and the ships sold in this port.
+// The shipyard: your ship and her repairs, and the ships sold in this port.
 
 import {
-  buyShipRefusal, careerOver, dailyCost, dayNumber, repairQuote, repairRefusal, shipQuote, shipType, type Command, type Ship,
+  buyShipRefusal, careerOver, dailyCost, dayNumber, repairQuote, repairRefusal, shipQuote, shipType, standsAt,
+  type Command, type Ship,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { button, counter, element } from '../dom.ts';
-import { windwardWords } from '../port-words.ts';
-import { dayWords } from '../sailing-words.ts';
-import { dateWords, portName, silverWords } from '../words.ts';
+import { emblem, lineIcon } from '../emblems.ts';
+import { bar, reasonLine, resultLine, sidePanel } from '../parts.ts';
+import {
+  boughtWords, buyWords, favouredNoteWords, hullUnitWords, noneSoldWords, purchaseSum, repairButtonWords,
+  repairedWords, repairTimeWords, shipRows, soundWords, type Sum,
+} from '../shipyard-words.ts';
+import { dateWords, portName } from '../words.ts';
 import { inPort } from './in-port.ts';
 
 export const shipyardScreen: Screen = (root, app, show) => {
@@ -15,89 +20,163 @@ export const shipyardScreen: Screen = (root, app, show) => {
   const state = app.state!;
   if (state.place.kind !== 'port') throw new Error('The shipyard needs a ship in port.');
   const port = state.place.port;
+  const today = () => dateWords(world, dayNumber(state, world));
 
-  const date = element('p', { id: 'date' });
-  const silver = element('p', { id: 'silver' });
-  const hull = element('p', { id: 'hull' });
+  const panel = sidePanel({
+    emblem: emblem('shipyard', 220),
+    port: portName(world, port),
+    screen: 'The shipyard',
+    date: today(),
+    silver: state.silver.toLocaleString('en-GB'),
+  });
+
+  const message = resultLine('');
+  message.id = 'message';
+
+  /** The tag, the name and the facts of one ship. */
+  const head = (tag: string, type: Ship, own?: Ship) => {
+    const facts = element('dl', { className: 'ship-facts' });
+    for (const { id, label, figure, comparison } of shipRows(type, own)) {
+      const value = element('dd', {}, element('span', { className: 'ship-figure', text: figure }));
+      if (comparison) {
+        const said = element('span', { className: 'ship-compared', text: comparison.text });
+        if (comparison.way) said.dataset['way'] = comparison.way;
+        value.append(said);
+      }
+      const row = element('div', { className: 'ship-row' }, element('dt', { className: 'caps-label', text: label }), value);
+      row.dataset['fact'] = id;
+      facts.append(row);
+    }
+    return [
+      element('p', { className: `ship-tag${own ? ' for-sale' : ''}`, text: tag }),
+      element('h3', { text: type.name }),
+      facts,
+    ];
+  };
+
+  // --- Your ship, and her repairs. Built once, so that the count and the focus stay put. ---
+
+  const hullFigure = element('span', { className: 'hull-figure' });
+  const hullUnit = element('span', { className: 'hull-unit' });
+  const hull = element('p', { id: 'hull' },
+    element('span', { className: 'caps-label', text: 'Hull' }), new Text(' '), hullFigure, new Text(' '), hullUnit);
+  const hullBar = element('div');
+  const sound = element('p', { id: 'sound' }, lineIcon('check'), element('span', { text: soundWords }));
   const quote = element('p', { id: 'quote' });
-  const why = element('span', { className: 'why', id: 'why-repair' });
-  const message = element('p', { id: 'message', className: 'warning' });
-  message.setAttribute('role', 'status');
-  const ships = element('div', { className: 'ships' });
+  const why = reasonLine('');
+  why.id = 'why-repair';
 
   const missing = () => shipType(world, state.ship).sturdiness - state.ship.hull;
-  const points = counter('Points of hull to repair', () => refresh());
-  const all = button('All', () => points.set(missing()), 'quiet small');
-  const repair = button('Repair', () => send({ type: 'repair', points: points.value() }), 'small');
+  // What the last command did is no longer said once a count is chosen that is refused.
+  const points = counter('Points of hull to repair', () => {
+    refresh();
+    if (repair.disabled) message.textContent = '';
+  });
+  points.group.classList.add('large-count');
+  const all = button('All', () => points.set(missing()), 'look-ordinary');
+  const repair = button('Repair', () => {
+    const asked = points.value();
+    send({ type: 'repair', points: asked }, repairedWords(asked, repairQuote(world, state, asked).days));
+  }, 'look-main');
   repair.setAttribute('aria-describedby', why.id);
+  const work = element('div', { className: 'yard-work' },
+    element('div', { className: 'yard-repair count-row' }, points.group, all, repair), quote, why);
 
-  function send(command: Command): void {
+  const ownHead = element('div', { className: 'ship-head' });
+  const own = element('section', { className: 'ship-card' }, ownHead,
+    element('div', { className: 'ship-foot' }, hull, hullBar, sound, work));
+  const sales = element('div', { className: 'yard-sales' });
+
+  /** A command, and what to say once it is done. */
+  function send(command: Command, done: string): void {
+    const pressed = document.activeElement;
     const result = app.act(command);
-    message.textContent = result.ok ? '' : result.reason;
+    message.textContent = result.ok ? done : result.reason;
     // Repairs take days: if the last year has gone by meanwhile, the yard is shut.
-    if (careerOver(world, state)) show('port');
-    else refresh();
+    if (careerOver(world, state!)) {
+      show('port');
+      return;
+    }
+    refresh();
+    // A button pressed by keys may now be gone, hidden or refused: the focus goes to Back to port.
+    if (pressed instanceof HTMLButtonElement
+      && (!pressed.isConnected || pressed.disabled || pressed.closest('[hidden]'))) screen.back.focus();
   }
 
-  function card(type: Ship, mine: boolean): HTMLElement {
-    const facts = element('dl', { className: 'facts' });
-    const fact = (term: string, value: string) => facts.append(element('dt', { text: term }), element('dd', { text: value }));
-    fact('Hold', `${type.holdSpace} units`);
-    fact('With a fair wind', `${type.baseSpeed} km a day`);
-    fact('Crew', `needs ${type.crewNeeded}, holds ${type.crewMaximum}`);
-    fact('Sturdiness', `${type.sturdiness} points`);
-    const made = element('section', { className: 'card ship', id: `${mine ? 'own' : 'sale'}-${type.id}` },
-      element('h3', { text: mine ? `Your ${type.name}` : type.name }), facts,
-      element('p', { text: windwardWords(type.windwardAbility) }));
-    if (mine) return made;
-    const { price, tradeIn, net } = shipQuote(world, state!, type.id);
-    fact('Price', silverWords(price));
-    fact('Yours fetches', silverWords(tradeIn));
-    fact(net > 0 ? 'You receive' : 'To pay', silverWords(Math.abs(net)));
+  function saleCard(type: Ship): HTMLElement {
+    const price = shipQuote(world, state!, type.id);
+    const sum = purchaseSum(price);
+    const part = ({ label, figure }: Sum, id: string) => element('div', { className: 'sum-part', id: `${id}-${type.id}` },
+      element('p', { className: 'caps-label', text: label }),
+      ...(figure === '' ? [] : [element('p', { className: 'sum-figure', text: figure })]));
+    const sign = (text: string) => {
+      const made = element('span', { className: 'sum-sign', text });
+      made.setAttribute('aria-hidden', 'true');
+      return made;
+    };
+    const result = part(sum.result, 'result');
+    result.classList.add('sum-result');
+    if (sum.receive) result.classList.add('receive');
     const reason = buyShipRefusal(world, state!, type.id);
-    const buy = button(`Buy the ${type.name}`, () => send({ type: 'buyShip', ship: type.id }), 'small');
+    const buy = button(buyWords(price.net),
+      () => send({ type: 'buyShip', ship: type.id }, boughtWords(type.name, price.net)), 'look-main');
     buy.disabled = reason !== null;
-    made.append(buy, element('p', { className: 'why', text: reason ?? '' }));
-    return made;
+    const refused = reasonLine(reason ?? '');
+    refused.id = `why-buy-${type.id}`;
+    refused.hidden = reason === null;
+    if (reason !== null) buy.setAttribute('aria-describedby', refused.id);
+    return element('section', { className: 'ship-card', id: `sale-${type.id}` },
+      element('div', { className: 'ship-head' }, ...head('For sale', type, shipType(world, state!.ship))),
+      element('div', { className: 'ship-foot' },
+        element('div', { className: 'sum' }, part(sum.first, 'first'), sign('−'), part(sum.second, 'second'), sign('='), result),
+        buy, refused));
   }
 
   function refresh(): void {
-    const { sturdiness } = shipType(world, state!.ship);
+    const type = shipType(world, state!.ship);
     const asked = points.value();
+    const short = missing();
     const { silver: cost, days } = repairQuote(world, state!, asked);
-    date.textContent = dateWords(world, dayNumber(state!, world));
-    silver.textContent = silverWords(state!.silver);
-    hull.textContent = `Hull: ${state!.ship.hull} of ${sturdiness} points`;
+    panel.querySelector('#date')!.textContent = today();
+    panel.querySelector('#silver')!.textContent = state!.silver.toLocaleString('en-GB');
+
+    own.id = `own-${type.id}`;
+    ownHead.replaceChildren(...head('Your ship', type));
+    hullFigure.textContent = `${state!.ship.hull} of ${type.sturdiness}`;
+    hullUnit.textContent = hullUnitWords(short);
+    hullBar.replaceChildren(bar({
+      name: 'Hull', whole: type.sturdiness, parts: [{ name: 'sound', value: state!.ship.hull, fill: 'lapis' }],
+    }));
+    // A sound hull has one line in place of the count and the buttons.
+    sound.hidden = short !== 0;
+    work.hidden = short === 0;
     const reason = repairRefusal(world, state!, asked);
-    // No price is named for work that is not wanted.
-    quote.textContent = asked > missing() ? '' : `${asked} ${asked === 1 ? 'point' : 'points'}: ${silverWords(cost)}, ${dayWords(days)}. Those days also cost ${silverWords(days * dailyCost(world, state!))} in wages and port charges.`;
+    repair.textContent = repairButtonWords(asked, short, cost);
     repair.disabled = reason !== null;
+    quote.textContent = repairTimeWords(asked, short, days, dailyCost(world, state!));
     why.textContent = reason ?? '';
-    const sold = world.ships.filter((type) => type.soldAt.includes(port));
-    const forSale = sold.filter((type) => type.id !== state!.ship.type);
-    const none = sold.length === 0
-      ? `No ships are sold at ${portName(world, port)}.`
-      : 'No ships are sold here that you do not already own.';
-    ships.replaceChildren(
-      card(shipType(world, state!.ship), true),
-      ...(forSale.length > 0
-        ? forSale.map((type) => card(type, false))
-        : [element('section', { className: 'card ship' },
-          element('h3', { text: 'Ships for sale' }), element('p', { id: 'none-sold', text: none }))]),
-    );
+    why.hidden = reason === null;
+
+    const sold = world.ships.filter((ship) => ship.soldAt.includes(port));
+    const forSale = sold.filter((ship) => ship.id !== state!.ship.type);
+    // Two cards share the column's height, each in a closer form.
+    sales.classList.toggle('compact', forSale.length > 1);
+    sales.replaceChildren(...(forSale.length > 0
+      ? forSale.map(saleCard)
+      : [element('section', { className: 'ship-card none' },
+        element('h3', { text: 'Ships for sale' }),
+        element('p', { id: 'none-sold', text: noneSoldWords(sold.length, portName(world, port)) }))]));
   }
 
-  const screen = inPort(
-    root,
-    show,
-    element('h2', { text: `The shipyard at ${portName(world, port)}` }),
-    element('div', { className: 'market-top' }, date, silver, hull),
-    element('div', { className: 'repair' }, points.group, all, repair, why),
-    quote,
-    message,
-    ships,
-  );
+  const favoured = element('p', { id: 'favored', text: favouredNoteWords(world.patrons.favouredDiscount) });
+  favoured.hidden = !standsAt(world, state, port, world.patrons.favouredFromBand);
+  const foot = element('div', { className: 'yard-foot' });
+  const content = element('div', { className: 'side-content yard' },
+    element('div', { className: 'yard-ships' }, own, sales), foot);
+  const screen = inPort(root, show, panel, content);
+  screen.back.className = 'look-quiet';
+  foot.append(screen.back, element('div', { className: 'yard-said' }, favoured, message));
   refresh();
-  (repair.disabled ? screen.back : repair).focus();
+  (work.hidden || repair.disabled ? screen.back : repair).focus();
   return screen.clear;
 };

@@ -161,7 +161,7 @@ it('no screen’s words name a true day while its turn is still to come', () => 
         return `${voyageWords(world, at, held, voyage).text} ${whereWords(world, held, voyage) ?? ''}`;
       }));
       const said = [
-        byWords(world, state, errand), ...offerWords(world, state, offer), lapseWords(world, state, offer),
+        byWords(world, state, errand), ...offerWords(world, state, offer), lapseWords(state, offer) ?? '',
         taskWords(world, favour), heldStateWords(world, state, favour, 'calicut'),
         ...listed,
         dueWords(world, 1, 'the Shahbandar of Calicut', span.last),

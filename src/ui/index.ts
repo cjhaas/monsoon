@@ -31,6 +31,8 @@ declare global {
       /** Jumps a game not yet sailed to another day, and draws the screen again. */
       setDay(day: number): void;
       setHull(points: number): void;
+      /** This ship is sold in the present port too, to show a yard with two for sale. */
+      sellHere(ship: string): void;
       /** Every write of a save fails with this reason, or null to write again. */
       failSaves(reason: string | null): void;
     };
@@ -70,6 +72,12 @@ if (built.ok) {
       },
       setHull(points) {
         app.state!.ship.hull = points;
+        show(stage.dataset['screen'] as ScreenName);
+      },
+      sellHere(ship) {
+        const place = app.state!.place;
+        if (place.kind !== 'port') throw new Error('Ships are sold only in port.');
+        world.ships.find((entry) => entry.id === ship)!.soldAt.push(place.port);
         show(stage.dataset['screen'] as ScreenName);
       },
       failSaves: (reason) => app.failSaves(reason),

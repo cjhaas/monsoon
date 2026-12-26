@@ -31,11 +31,26 @@ const TENURE_WORDS: Readonly<Record<PropertyRow['tenure'], string>> = {
 
 export const rowHeading = (row: PropertyRow) => `${TIER_WORDS[row.tier]}: ${row.name}`;
 export const placeWords = (row: PropertyRow) => `${capital(EXPOSURE_WORDS[row.exposure])} \u00b7 ${TENURE_WORDS[row.tenure]}`;
-export const priceWords = (row: PropertyRow) =>
-  `${silverWords(row.price)} \u00b7 yields ${silverWords(row.yield)} every 1 January`;
 export const heldWords = (year: number) => `\u2713 Yours since ${year}`;
 export const buyQuestionWords = (row: PropertyRow) => `Buy ${row.name} for ${silverWords(row.price)}?`;
 export const titleHeldWords = (title: string) => `You hold the title ${title}.`;
+export const PROPERTY_SCREEN = 'Property';
+export const PRICE_LABEL = 'Price';
+export const YIELD_LABEL = 'Yearly yield';
+export const YIELD_NOTE = 'every 1 January';
+/** The button carries the sum; the card says of what. */
+export const buyButtonWords = (row: PropertyRow) => `Buy: ${silverWords(row.price)}`;
+export const buyLabelWords = (row: PropertyRow) => `Buy ${row.name}`;
+export const BUY_IT = 'Buy it';
+export const CANCEL = 'Cancel';
+export const BACK_TO_AUDIENCE = 'Back to the audience';
+
+export const RETIRE_HEADING = 'Retire from the sea?';
+export const RETIRE_FOR_GOOD = 'Retire for good';
+export const NOT_YET = 'Not yet';
+export const IF_TODAY = 'If you retire today';
+export const LIFE_HEADING = 'The life of a captain';
+export const BACK_TO_TITLE = 'Back to the title screen';
 
 // --- Retirement ---
 

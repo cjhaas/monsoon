@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { formatDate, fromDayNumber, toSave } from '../../src/sim';
 import { newState, testWorld, travelled } from '../rules/helpers';
+import { portLines } from '../../src/ui/new-game-words';
 import { expect, screenshot, test } from './fixtures';
+import { fits, unbroken } from './patron-states';
+import { holdTextFloor } from './text-floor';
 
 const world = testWorld();
 const { startingSilver } = world.config;
@@ -31,14 +34,39 @@ test('the title, a new game at Aden, and back', async ({ open }) => {
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(page.getByRole('radio')).toHaveCount(world.ports.length);
   const standard = world.ports.find((port) => port.id === world.config.defaultStartPort)!;
-  await expect(page.getByRole('radio', { name: standard.name })).toBeChecked();
+  await expect(page.getByRole('radio', { name: standard.name, exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: standard.name, exact: true })).toBeFocused();
+  // Each port says where it lies, what is cheap there, who holds court and what its shipyard sells.
+  for (const [i, port] of world.ports.entries()) {
+    // A space as typed, where the screen holds one a line cannot break at.
+    const plain = (text: string) => text.replaceAll('\u00a0', ' ');
+    const said = portLines(world, port.id);
+    const card = page.locator('.choice').nth(i);
+    await expect(card.locator('.place-name')).toHaveText(port.name);
+    await expect(card.locator('.port-lies')).toHaveText(plain(said.lies));
+    await expect(card.locator('.port-rows .caps-label')).toHaveText(['Cheap here', 'Court', 'Shipyard']);
+    await expect(card.locator('.port-cheap, .port-court, .port-yard'))
+      .toHaveText([said.cheap, said.court, said.yard].map(plain));
+    await expect(card.getByRole('radio')).toHaveAccessibleName(port.name);
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate(() => document.fonts.ready);
+  await fits(page);
+  await unbroken(page, '.choice');
+  // The labels line up down each card and across each row of cards, as do their values.
+  for (const part of ['.port-rows .caps-label', '.port-cheap, .port-court, .port-yard']) {
+    const lefts = await page.locator('.choice').evaluateAll((cards, selector) => cards.map((card) => [
+      ...card.querySelectorAll(selector)].map((each) => Math.round(each.getBoundingClientRect().left - card.getBoundingClientRect().left))), part);
+    expect(new Set(lefts.flat()).size).toBe(1);
+  }
+  await holdTextFloor(page, 'new game');
   await screenshot(page, 'new-game');
 
   await page.getByText('Aden', { exact: true }).click();
   await page.getByRole('button', { name: 'Begin' }).click();
   await expect(page.getByRole('heading', { name: 'Aden' })).toBeVisible();
   await expect(page.getByText(firstDay)).toBeVisible();
-  await expect(page.getByText(silver(startingSilver))).toBeVisible();
+  await expect(page.locator('#silver')).toHaveText(startingSilver.toLocaleString('en-GB'));
   await screenshot(page, 'port');
 
   // Without `?debug=1` there is no handle on the game or the chart: only the host's own object.
@@ -59,12 +87,23 @@ test('the keyboard alone starts a game, with a visible focus ring', async ({ ope
   await page.keyboard.press('Shift+Tab');
   await expect(newGame).toHaveCSS('outline-style', 'solid');
   await page.keyboard.press('Enter');
+  const standard = world.ports.findIndex((port) => port.id === world.config.defaultStartPort);
+  const [next, previous] = [world.ports[standard + 1]!, world.ports[standard - 1]!];
   await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: next.name, exact: true })).toBeChecked();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Begin' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Market' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: next.name, exact: true })).toBeVisible();
+
+  // And with Begin clicked.
+  await page.getByRole('button', { name: 'Title' }).click();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.keyboard.press('ArrowLeft');
+  await page.getByRole('button', { name: 'Begin' }).click();
+  await expect(page.getByRole('heading', { name: previous.name, exact: true })).toBeVisible();
 });
 
 test('Continue and Load bring back a written save', async ({ open, userData }) => {
@@ -80,7 +119,7 @@ test('Continue and Load bring back a written save', async ({ open, userData }) =
 
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Muscat' })).toBeVisible();
-  await expect(page.getByText(silver(1234))).toBeVisible();
+  await expect(page.locator('#silver')).toHaveText((1234).toLocaleString('en-GB'));
 
   await page.getByRole('button', { name: 'Title' }).click();
   await page.getByRole('button', { name: 'Load' }).click();

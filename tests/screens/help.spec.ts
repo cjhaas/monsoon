@@ -132,6 +132,16 @@ const CHECKS: Record<string, (game: Game) => Promise<void>> = {
       await page.keyboard.press('Escape');
     }
   },
+  async choose({ page }) {
+    await button(page, 'Market').click();
+    const chosen = page.locator('.goods tbody tr[aria-selected="true"]');
+    await expect(chosen).toHaveAttribute('id', `good-${world.goods[0]!.id}`);
+    await page.keyboard.press('ArrowDown');
+    await expect(chosen).toHaveAttribute('id', `good-${world.goods[1]!.id}`);
+    await page.keyboard.press('ArrowUp');
+    await expect(chosen).toHaveAttribute('id', `good-${world.goods[0]!.id}`);
+    await page.keyboard.press('Escape');
+  },
   async leave({ page }) {
     for (const name of ['Market', 'Tavern', 'Shipyard', 'Wait for the wind', 'Wind calendar', 'Ledger', 'Save', 'Load']) {
       await button(page, name).click();

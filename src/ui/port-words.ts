@@ -2,6 +2,7 @@
 
 import type { ForecastEntry } from '../sim/index.ts';
 import { dayWords } from './sailing-words.ts';
+import { silverWords } from './words.ts';
 
 /** The next change of the wind, from the forecast's span. The true day is never given. */
 export function outlookWords({ name, earliest, latest }: ForecastEntry, today: number): string {
@@ -13,13 +14,33 @@ export function outlookWords({ name, earliest, latest }: ForecastEntry, today: n
   return `${name} in ${from} to ${to} days`;
 }
 
-/** What is in the hold, part by part; envoys' parties are named only when there are any. */
-export function holdWords(
-  used: number, space: number, parts: { cargo: number; food: number; water: number; envoys: number }, parties: number,
-): string {
-  const aboard = parties === 0 ? '' : `, ${parties === 1 ? 'envoy\u2019s party' : 'envoys\u2019 parties'} ${parts.envoys}`;
-  return `Hold ${used} of ${space}: cargo ${parts.cargo}, food ${parts.food}, water ${parts.water}${aboard}`;
+/**
+ * Wages owed in port. While days can still pass, it says how the debt clears: the day's end
+ * takes it from the silver in hand, whether the day is slept in port or spent at sea. Silver
+ * short of the debt and `dayCost`, the day's own cost, leaves something still owed. With no
+ * silver in hand, no way of paying is advised.
+ */
+export function owedNoticeWords(owed: number, silver: number, daysPass: boolean, dayCost: number): string {
+  const debt = `Owed: ${silverWords(owed)}`;
+  if (!daysPass) return debt;
+  if (silver === 0) {
+    return `${debt}. It is taken from your silver when a day ends, in port or at sea; you have none to pay it with now.`;
+  }
+  const short = silver < owed + dayCost ? ', as far as your silver goes' : '';
+  return `${debt}. It is taken from your silver when the day ends, so \u201cSleep one day\u201d or sailing pays it${short}.`;
 }
+
+/** Under the crew figure when more are aboard than the ship needs. */
+export const crewNeededWords = (needed: number) => `${needed} needed`;
+
+export function shortCrewWords(crew: number, needed: number): string {
+  return `The ship is short of crew: ${crew} aboard, ${needed} needed.`;
+}
+
+export const closedCoastWords = 'The coast is closed by the monsoon. No ship may leave.';
+
+/** On the card for a day in port. */
+export const dayCostWords = (cost: number) => `costs ${silverWords(cost)}`;
 
 export interface SinceVisit {
   text: string;
@@ -36,54 +57,70 @@ export function sinceWords(now: number, before: number | undefined): SinceVisit 
     : { text: `▼ −${-change}, cheaper`, way: 'cheaper' };
 }
 
-/** The talk of the tavern for one coming change: a span of days, never the true one. */
-export function windTalk(entry: ForecastEntry, today: number, longWaitWeeks: number): string {
-  // The wind after the spring turn carries ships to India, after the autumn turn away from it.
-  const names: Record<string, string> = {
-    'spring-turn': 'The wind for India is expected',
-    'autumn-turn': 'The wind for Arabia and Africa is expected',
-  };
-  const name = names[entry.id] ?? entry.name;
-  if (isFarOff(entry, today, longWaitWeeks)) {
-    const coast = / (close|open)s$/.exec(name);
-    const subject = coast
-      ? `${name.slice(0, coast.index)} is not expected to ${coast[1]}`
-      : `${name.replace(/ is expected$/, '')} is not expected`;
-    return `${subject} for half a year or more.`;
-  }
-  return `${outlookWords({ ...entry, name }, today)}.`;
+// The wind after the spring turn carries ships to India, after the autumn turn away from it.
+const WINDS: Record<string, { label: string; holdsUntil: string }> = {
+  'spring-turn': { label: 'Wind for India', holdsUntil: 'autumn' },
+  'autumn-turn': { label: 'Wind for Arabia and Africa', holdsUntil: 'spring' },
+};
+
+/** One thing the tavern says of the wind or of a coast, in three parts. */
+export interface WindFact {
+  id: string;
+  kind: 'wind' | 'coast';
+  label: string;
+  figure: string;
+  /** Empty when the figure says it all. */
+  note: string;
 }
 
-// What is said of the wind each turn brought: when it is newly come, and as the next nears.
-const SET_IN: Record<string, string> = {
-  'spring-turn': 'The wind for India has set in. It should hold until the autumn.',
-  'autumn-turn': 'The wind for Arabia and Africa has set in. It should hold until the spring.',
-};
-const STILL: Record<string, string> = {
-  'spring-turn': 'The wind for India is still blowing.',
-  'autumn-turn': 'The wind for Arabia and Africa is still blowing.',
-};
+const capital = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
+/** "in 2 to 4 weeks": the forecast's span, never the true day. */
+const spanWords = (entry: ForecastEntry, today: number) => outlookWords({ ...entry, name: '' }, today).trim();
 
 /**
  * All the tavern says of the wind: the wind now blowing, the next wind to come, and then
- * two lines for each coast. The wind now blowing is said to have set in while its next
- * coming is far off, and nothing is said of that coming. Each coast is said to be open
- * or closed, then only its next change: when an open one closes, or when a closed one
- * opens. `blowing` is the id of the last turn, `closed` the ids of the zones closed today.
+ * each coast. The wind now blowing is said to have set in while its next coming is far off,
+ * and nothing is said of that coming. Each coast is said to be open or closed, then only its
+ * next change: when an open one closes, or when a closed one opens. `blowing` is the id of
+ * the last turn, `closed` the ids of the zones closed today.
  */
-export function tavernWindTalk(
+export function tavernWindFacts(
   forecast: readonly ForecastEntry[], blowing: string, closed: readonly string[], today: number, longWaitWeeks: number,
-): string[] {
-  const say = (entry: ForecastEntry) => windTalk(entry, today, longWaitWeeks);
+): WindFact[] {
+  const far = (entry: ForecastEntry) => isFarOff(entry, today, longWaitWeeks);
   const again = forecast.find((entry) => entry.id === blowing)!;
-  const now = (isFarOff(again, today, longWaitWeeks) ? SET_IN : STILL)[blowing]!;
-  const next = forecast.filter((entry) => entry.id.endsWith('-turn') && entry !== again).map(say);
-  const coasts = forecast.flatMap((entry) => {
+  const now: WindFact = {
+    id: blowing,
+    kind: 'wind',
+    label: WINDS[blowing]!.label,
+    ...(far(again)
+      ? { figure: 'Blowing', note: `has set in; should hold until the ${WINDS[blowing]!.holdsUntil}` }
+      : { figure: 'Still blowing', note: '' }),
+  };
+  const next = forecast
+    .filter((entry) => entry.id.endsWith('-turn') && entry !== again)
+    .map((entry): WindFact => ({
+      id: entry.id,
+      kind: 'wind',
+      label: WINDS[entry.id]!.label,
+      ...(far(entry)
+        ? { figure: 'Not expected', note: 'for half a year or more' }
+        : { figure: capital(spanWords(entry, today)), note: 'not blowing yet' }),
+    }));
+  const coasts = forecast.flatMap((entry): WindFact[] => {
     const [kind, zone] = entry.id.split(':');
     if (zone === undefined) return [];
     const shut = closed.includes(zone);
     if (kind !== (shut ? 'opens' : 'closes')) return [];
-    return [`${entry.name.replace(/ (closes|opens)$/, '')} is ${shut ? 'closed' : 'open'}.`, say(entry)];
+    const change = shut ? 'open' : 'close';
+    return [{
+      id: zone,
+      kind: 'coast',
+      label: capital(entry.name.replace(/^The /, '').replace(/ (closes|opens)$/, '')),
+      figure: shut ? 'Closed' : 'Open',
+      note: far(entry) ? `not expected to ${change} for half a year or more` : `${change}s ${spanWords(entry, today)}`,
+    }];
   });
   return [now, ...next, ...coasts];
 }
@@ -92,6 +129,38 @@ export function tavernWindTalk(
 export function isFarOff({ earliest }: Pick<ForecastEntry, 'earliest'>, today: number, longWaitWeeks: number): boolean {
   return earliest - today > longWaitWeeks * 7;
 }
+
+/** When nothing bought here would sell for more anywhere. */
+export const noRumourWords = 'There is nothing worth repeating today.';
+
+export const aboardWords = (crew: number) => `${crew} aboard`;
+
+export const crewBoundsWords = (needed: number, most: number) => `the ship needs ${needed} and holds ${most}`;
+
+/**
+ * The tavern's warning: the port's sentence, and what goes on while the debt stands. With the
+ * crew at its fewest, no more hands can leave.
+ */
+export const tavernOwedWords = (owed: number, silver: number, canLeave: boolean, dayCost: number) =>
+  `${owedNoticeWords(owed, silver, true, dayCost)}${canLeave ? ' Hands will leave while this stands.' : ''}`;
+
+/** The entry in the help over the port and the tavern. */
+export const owedHelp = (fewestCrew: number) => ({
+  heading: 'Wages owed',
+  lines: [
+    'When a day ends, in port or at sea, what you owe and that day\u2019s cost are taken from your silver, '
+      + 'and whatever it does not cover stays owed.',
+    'So \u201cSleep one day\u201d or sailing pays what is owed in wages, if you have silver enough for it and the day.',
+    'Hands will not sign on while wages are owed.',
+    `In port, hands leave when a day ends with wages still owed, though never so many that fewer than ${fewestCrew} remain.`,
+  ],
+});
+
+const handWords = (count: number) => `${count} ${count === 1 ? 'hand' : 'hands'}`;
+
+export const hiredWords = (count: number, silver: number) => `Hired ${handWords(count)} for ${silverWords(silver)}.`;
+
+export const dismissedWords = (count: number) => `Dismissed ${handWords(count)}.`;
 
 export function rumourWords(good: string, port: string, sell: number): string {
   const verb = good.endsWith('s') ? 'fetch' : 'fetches';
@@ -108,20 +177,17 @@ export function rangeWords(from: number, to: number): string {
   return from === to ? n(from) : `${n(from)} to ${n(to)}`;
 }
 
+/** How long a wait would be, from the soonest the change may come to the latest. */
+export function stayWords({ earliest, latest }: Pick<ForecastEntry, 'earliest' | 'latest'>, today: number): string {
+  const [from, to] = [earliest - today, latest - today];
+  return `${rangeWords(from, to)} ${to === 1 ? 'day' : 'days'}`;
+}
+
 export function waitQuestion({ name, earliest, latest }: ForecastEntry, today: number): string {
   const what = `${name.charAt(0).toLowerCase()}${name.slice(1)}`.replace(/ closes$/, ' to close').replace(/ opens$/, ' to open');
-  const [from, to] = [earliest - today, latest - today];
-  return `Wait for ${what}? You will stay ${rangeWords(from, to)} ${to === 1 ? 'day' : 'days'}.`;
+  return `Wait for ${what}? You will stay ${stayWords({ earliest, latest }, today)}.`;
 }
 
 export function agoWords(today: number, day: number): string {
   return day === today ? 'today' : `${dayWords(today - day)} ago`;
-}
-
-const PARTS = [undefined, undefined, 'half', 'a third', 'a quarter', 'a fifth', 'a sixth', 'a seventh', 'an eighth', 'a ninth', 'a tenth'];
-
-/** How a ship does against the wind, from the share of her fair-wind speed she keeps. */
-export function windwardWords(ability: number): string {
-  const part = PARTS[Math.round(1 / ability)];
-  return `Into the wind, about ${part ?? `${Math.round(ability * 100)}%`} of that speed`;
 }

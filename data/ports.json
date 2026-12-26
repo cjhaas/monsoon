@@ -1,14 +1,14 @@
 [
-  { "id": "kilwa", "name": "Kilwa", "longitude": 39.52, "latitude": -8.96, "labelSide": "left", "picture": "placeholder.webp" },
-  { "id": "mombasa", "name": "Mombasa", "longitude": 39.67, "latitude": -4.05, "labelSide": "left", "picture": "placeholder.webp" },
-  { "id": "malindi", "name": "Malindi", "longitude": 40.12, "latitude": -3.22, "labelSide": "right", "picture": "placeholder.webp" },
-  { "id": "mogadishu", "name": "Mogadishu", "longitude": 45.34, "latitude": 2.04, "labelSide": "left", "picture": "placeholder.webp" },
-  { "id": "aden", "name": "Aden", "longitude": 45.03, "latitude": 12.79, "labelSide": "top", "picture": "placeholder.webp" },
-  { "id": "muscat", "name": "Muscat", "longitude": 58.59, "latitude": 23.61, "labelSide": "left", "picture": "placeholder.webp" },
-  { "id": "hormuz", "name": "Hormuz", "longitude": 56.45, "latitude": 27.1, "labelSide": "top", "picture": "placeholder.webp" },
-  { "id": "cambay", "name": "Cambay", "longitude": 72.62, "latitude": 22.31, "labelSide": "right", "picture": "placeholder.webp" },
-  { "id": "goa", "name": "Goa", "longitude": 73.83, "latitude": 15.49, "labelSide": "right", "picture": "placeholder.webp" },
-  { "id": "calicut", "name": "Calicut", "longitude": 75.78, "latitude": 11.25, "labelSide": "right", "picture": "placeholder.webp" },
-  { "id": "cochin", "name": "Cochin", "longitude": 76.24, "latitude": 9.97, "labelSide": "right", "picture": "placeholder.webp" },
-  { "id": "colombo", "name": "Colombo", "longitude": 79.85, "latitude": 6.93, "labelSide": "bottom", "picture": "placeholder.webp" }
+  { "id": "kilwa", "name": "Kilwa", "longitude": 39.52, "latitude": -8.96, "labelSide": "left", "picture": "placeholder.webp", "lies": "An island far down East Africa’s Swahili coast." },
+  { "id": "mombasa", "name": "Mombasa", "longitude": 39.67, "latitude": -4.05, "labelSide": "left", "picture": "placeholder.webp", "lies": "An island port on East Africa’s Swahili coast." },
+  { "id": "malindi", "name": "Malindi", "longitude": 40.12, "latitude": -3.22, "labelSide": "right", "picture": "placeholder.webp", "lies": "On East Africa’s Swahili coast, north of Mombasa." },
+  { "id": "mogadishu", "name": "Mogadishu", "longitude": 45.34, "latitude": 2.04, "labelSide": "left", "picture": "placeholder.webp", "lies": "At the north end of East Africa’s Swahili coast." },
+  { "id": "aden", "name": "Aden", "longitude": 45.03, "latitude": 12.79, "labelSide": "top", "picture": "placeholder.webp", "lies": "In southern Arabia, at the mouth of the Red Sea." },
+  { "id": "muscat", "name": "Muscat", "longitude": 58.59, "latitude": 23.61, "labelSide": "left", "picture": "placeholder.webp", "lies": "In eastern Arabia, outside the Persian Gulf." },
+  { "id": "hormuz", "name": "Hormuz", "longitude": 56.45, "latitude": 27.1, "labelSide": "top", "picture": "placeholder.webp", "lies": "An island at the mouth of the Persian Gulf." },
+  { "id": "cambay", "name": "Cambay", "longitude": 72.62, "latitude": 22.31, "labelSide": "right", "picture": "placeholder.webp", "lies": "In Gujarat, far up India’s west coast." },
+  { "id": "goa", "name": "Goa", "longitude": 73.83, "latitude": 15.49, "labelSide": "right", "picture": "placeholder.webp", "lies": "Halfway down India’s west coast." },
+  { "id": "calicut", "name": "Calicut", "longitude": 75.78, "latitude": 11.25, "labelSide": "right", "picture": "placeholder.webp", "lies": "On the Malabar coast of southwest India." },
+  { "id": "cochin", "name": "Cochin", "longitude": 76.24, "latitude": 9.97, "labelSide": "right", "picture": "placeholder.webp", "lies": "On the Malabar coast, south of Calicut." },
+  { "id": "colombo", "name": "Colombo", "longitude": 79.85, "latitude": 6.93, "labelSide": "bottom", "picture": "placeholder.webp", "lies": "On Ceylon, the island off India’s southern tip." }
 ]

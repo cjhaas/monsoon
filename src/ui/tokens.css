@@ -56,6 +56,8 @@
   --button-width: 360px;
   --list-width: 960px;
   --side-width: 460px;
+  /* The audience's panel holds the five levels of standing. */
+  --side-width-wide: 620px;
   --port-width: 1824px;
   --picture-width: 1200px;
   --line: 2px;

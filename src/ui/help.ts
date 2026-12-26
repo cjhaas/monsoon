@@ -1,10 +1,12 @@
 // The controls: the keys the screens listen for, and the help screen that lists them.
 
 import { MAP_KEYS } from '../chart/keys.ts';
+import { careerOver } from '../sim/index.ts';
 import type { App } from './app.ts';
 import { patronHelp } from './audience-words.ts';
 import { careerHelp } from './career-words.ts';
 import { button, element, overlay } from './dom.ts';
+import { owedHelp } from './port-words.ts';
 
 export const GAME_KEYS = {
   pause: [' '],
@@ -18,6 +20,7 @@ export const GAME_KEYS = {
   favours: ['f', 'F'],
   retire: ['r', 'R'],
   fullScreen: ['F11'],
+  choose: ['ArrowUp', 'ArrowDown'],
 } as const satisfies Record<string, readonly string[]>;
 
 const NAMES: Record<string, string> = {
@@ -58,6 +61,7 @@ export const HELP: readonly { group: string; entries: readonly HelpEntry[]; note
       { id: 'audience', control: named(GAME_KEYS.audience), does: 'Ask for an audience, where there is a ruler' },
       { id: 'favours', control: named(GAME_KEYS.favours), does: 'The favors list, when you hold a favor or owe a debt' },
       { id: 'retire', control: named(GAME_KEYS.retire), does: 'Retire from the sea; you are asked first' },
+      { id: 'choose', control: GAME_KEYS.choose.map((key) => named([key])).join(' '), does: 'Choose a good at the market' },
       { id: 'leave', control: named(GAME_KEYS.back), does: 'Back to port from the market, tavern and the rest' },
       { id: 'focus', control: 'Tab', does: 'Move from one button to the next' },
       { id: 'press', control: 'Enter or Space', does: 'Press the button marked' },
@@ -101,6 +105,13 @@ export function openHelp(root: HTMLElement, app: App): void {
         .filter((entry) => inApp || !entry.appOnly)
         .flatMap((entry) => [element('dt', { text: entry.control }), element('dd', { id: `help-${entry.id}`, text: entry.does })])),
         ...(note === undefined ? [] : [element('p', { className: 'help-note', text: note })])));
+  // Where wages are warned of, the last column also says how a debt of them is paid.
+  // Once the career is over no day passes, so nothing is said of paying.
+  if (about === null && ['port', 'tavern'].includes(root.dataset['screen'] ?? '') && !careerOver(app.world, app.state!)) {
+    const { heading, lines } = owedHelp(app.world.upkeep.minimumCrew);
+    groups.at(-1)!.append(element('div', { id: 'help-owed', className: 'help-owed' },
+      element('h3', { text: heading }), ...lines.map((text) => element('p', { text }))));
+  }
   const done = button('Close', close);
   const box = element('section', { className: about === null ? 'card help' : 'card help about' },
     element('h2', { text: title }), element('div', { className: 'help-groups' }, ...groups), done);

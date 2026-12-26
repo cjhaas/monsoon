@@ -8,7 +8,7 @@ import {
   beforeRetiringFullest, burdened, dayOn, loadSlot, middling, onDay, owning, poor, rich, richest,
 } from './career-states';
 import { expect, test, type Game } from './fixtures';
-import { button, captain, fits, holding, JOBS, offering, sized, stand, world } from './patron-states';
+import { button, captain, fits, holding, JOBS, offering, sized, stand, tokenColor, unbroken, world } from './patron-states';
 
 const QUERY = 'debug=1&seed=1';
 const stateOf = async (page: Page): Promise<GameState> => (await page.evaluate(() => window.monsoonGame!.state()))!;
@@ -24,7 +24,9 @@ async function at(open: (query: string) => Promise<Game>, state: GameState): Pro
 async function toProperty(page: Page): Promise<void> {
   await button(page, 'Audience (A)').click();
   await button(page, 'Property and title').click();
-  await expect(heading(page, 'Property at Calicut')).toBeVisible();
+  await expect(heading(page, 'Property')).toBeVisible();
+  await expect(page.locator('.side-port')).toHaveText('Calicut');
+  await expect(button(page, 'Back to the audience')).toBeFocused();
 }
 
 const row = (page: Page, tier: PropertyTier) => page.locator(`#property-${tier}`);
@@ -54,8 +56,36 @@ test.describe('property', () => {
         await expect(row(page, tier)).toContainText(offered.name);
         await expect(row(page, tier)).toContainText(`${offered.price.toLocaleString('en-GB')} silver`);
         await expect(row(page, tier).locator('.why')).toHaveText(reasons);
-        await expect(row(page, tier).getByRole('button')).toHaveCount(reasons.length === 0 ? 1 : 0);
+        // The button stands on every card not held, with its sum; refused, it says why beside it.
+        const buy = row(page, tier).getByRole('button', { name: `Buy ${offered.name}` });
+        await expect(buy).toHaveText(`Buy: ${offered.price.toLocaleString('en-GB')} silver`);
+        if (reasons.length === 0) await expect(buy).toBeEnabled();
+        else {
+          await expect(buy).toBeDisabled();
+          await expect(buy).toHaveAccessibleDescription(reasons.join(' '));
+        }
+        await expect(row(page, tier).locator('.tile-figure')).toHaveText(
+          [`${offered.price.toLocaleString('en-GB')} silver`, `${offered.yield.toLocaleString('en-GB')} silver`]);
+        await expect(row(page, tier).locator('.tile .caps-label')).toHaveText(['Price', 'Yearly yield']);
+        await expect(row(page, tier).locator('.tile-note')).toHaveText(['every 1 January']);
+        // The title and the button keep their places at the head of the card; reasons run down from under it.
+        const card = (await row(page, tier).boundingBox())!;
+        const title = (await row(page, tier).locator('h3').boundingBox())!;
+        const button_ = (await buy.boundingBox())!;
+        const first = (await row(page, 'house').boundingBox())!;
+        expect(title.y - card.y).toBeCloseTo((await row(page, 'house').locator('h3').boundingBox())!.y - first.y, 0);
+        expect(button_.y - card.y).toBeCloseTo((await row(page, 'house').locator('.property-action button').boundingBox())!.y - first.y, 0);
+        let above = button_.y + button_.height;
+        for (const why of await row(page, tier).locator('.why').all()) {
+          const box = (await why.boundingBox())!;
+          expect(box.y).toBeGreaterThanOrEqual(above);
+          above = box.y + box.height;
+        }
       }
+      await unbroken(page, '.property-action');
+      await expect(page.locator('#silver')).toHaveText((await stateOf(page)).silver.toLocaleString('en-GB'));
+      await expect(page.locator('#date')).toHaveText('1 November 1480');
+      await expect(page.locator('svg[data-seal]')).toHaveCount(1);
       await expect(row(page, 'house')).toContainText('In the town · passes to your heirs');
       await fits(page);
     });
@@ -95,6 +125,7 @@ test.describe('property', () => {
         await expect(page.locator('#result')).toContainText(`You have bought ${offered.name}`);
         await expect(button(page, 'Back to the audience')).toBeFocused();
         expect((await stateOf(page)).silver).toBe(before.silver - offered.price);
+        await expect(page.locator('#silver')).toHaveText((before.silver - offered.price).toLocaleString('en-GB'));
       }
       expect((await stateOf(page)).patrons['calicut']!.property.map((each) => each.tier)).toEqual(['house', 'compound', 'land']);
       await fits(page);
@@ -103,11 +134,27 @@ test.describe('property', () => {
     });
   }
 
+  test('keeps the side panel where it is, whatever the state', async ({ open }) => {
+    const page = await at(open, standing(0, 100));
+    const places = async () => {
+      await toProperty(page);
+      return Promise.all(['svg[data-seal]', 'h2', '#date', '#silver']
+        .map(async (part) => (await page.locator(`.side-panel ${part}`).boundingBox())!.y));
+    };
+    const without = await places();
+    await button(page, 'Back to the audience').click();
+    await button(page, 'Back to port').click();
+    await loadSlot(page, standing(65));
+    const titled = await places();
+    await expect(page.locator('#title-held')).toBeVisible();
+    for (const [i, y] of titled.entries()) expect(y).toBeCloseTo(without[i]!, 0);
+  });
+
   test('shows the title held, and has help of its own', async ({ open }) => {
     const page = await at(open, standing(65));
     await toProperty(page);
     const { name } = world.patrons.patrons.find((patron) => patron.id === 'calicut')!.title;
-    await expect(page.locator('#title-held')).toHaveText(`You hold the title ${name}.`);
+    await expect(page.locator('.side-panel #title-held')).toHaveText(`You hold the title ${name}.`);
     await page.keyboard.press('F1');
     const help = page.getByRole('dialog', { name: 'Property, age and retirement' });
     await expect(help).toContainText('every 1 January');
@@ -129,15 +176,15 @@ test.describe('property', () => {
 
 // --- Age ---
 
-test('the captain’s age is beside the date, and a year more on the anniversary', async ({ open }) => {
+test('the captain’s age has a tile of its own, and is a year more on the anniversary', async ({ open }) => {
   const page = await at(open, captain());
   await expect(page.locator('#date')).toHaveText('1 November 1480');
-  await expect(page.locator('#age')).toHaveText('aged 20');
+  await expect(page.locator('#age')).toHaveText('20');
   await page.evaluate((day) => window.monsoonGame!.setDay(day), dayOn(1481, 10, 31));
-  await expect(page.locator('#age')).toHaveText('aged 20');
+  await expect(page.locator('#age')).toHaveText('20');
   await button(page, 'Sleep one day').click();
   await expect(page.locator('#date')).toHaveText('1 November 1481');
-  await expect(page.locator('#age')).toHaveText('aged 21');
+  await expect(page.locator('#age')).toHaveText('21');
   expect(captainAge(world, await stateOf(page))).toBe(21);
 });
 
@@ -154,6 +201,9 @@ test.describe('retiring', () => {
       await expect(heading(page, 'Retire from the sea?')).toBeVisible();
       await expect(heading(page, 'If you retire today')).toBeVisible();
       await expect(button(page, 'Not yet')).toBeFocused();
+      await expect(button(page, 'Retire for good')).toHaveClass('look-main');
+      await expect(button(page, 'Not yet')).toHaveClass('look-quiet');
+      await expect(button(page, 'Retire for good')).toHaveCSS('background-color', await tokenColor(page, 'lapis'));
       await expect(consequences(page)).toContainText('The career ends for good.');
       await expect(consequences(page)).toContainText('The 3 favors you still hold are given up');
       await expect(consequences(page)).toContainText('becomes a debt: 400 silver to the Shahbandar of Calicut.');
@@ -226,6 +276,7 @@ test.describe('the life summary', () => {
       const told = lifeSummary(world, state);
       const silver = (amount: number) => `${amount < 0 ? '−' : ''}${Math.abs(amount).toLocaleString('en-GB')} silver`;
       await expect(page.locator('#closing-line')).toHaveText(told.closingLine);
+      await expect(button(page, 'Back to the title screen')).toBeFocused();
       await expect(page.locator('#life-span')).toContainText(`aged ${told.age}`);
       await expect(page.locator('#life-span')).toContainText(`${told.yearsAtSea.years} years at sea`);
       await expect(page.locator('#figure-ports')).toHaveText(`${told.portsCalled} of ${told.portsInAll}`);
@@ -238,6 +289,7 @@ test.describe('the life summary', () => {
       else {
         await expect(page.locator('#figure-debts')).toHaveText(silver(told.debts));
         await expect(page.locator('#figure-worth')).toHaveText(silver(told.worth));
+        await expect(page.locator('#figure-debts')).toHaveCSS('color', await tokenColor(page, 'loss'));
       }
       await expect(page.locator('#home')).toHaveText(
         told.home === null ? 'You have no home of your own.' : `Your home: ${told.home.name}, held from ${told.home.shownAs}.`);
@@ -247,6 +299,7 @@ test.describe('the life summary', () => {
         await expect(line).toContainText(house.band.name);
         if (house.title !== null) await expect(line).toContainText(house.title);
       }
+      await expect(page.locator('.life-figures .tile')).toHaveCount(told.debts === 0 ? 6 : 8);
       await fits(page);
       await page.keyboard.press('F1');
       await expect(page.getByRole('dialog', { name: 'Property, age and retirement' })).toBeVisible();
@@ -469,6 +522,8 @@ test.describe('the end of the career', () => {
     await page.keyboard.press('f');
     await expect(page.locator('.favours-view .voyage')).toHaveText(
       Array(3).fill('Your sailing days are over: nothing more can be done for this.'));
+    await expect(page.locator('.favours-view .held-card')).toHaveCount(3);
+    await expect(page.locator('.favours-view .tile')).toHaveCount(0);
     await fits(page);
     await page.keyboard.press('Escape');
     await page.keyboard.press('r');
@@ -497,19 +552,22 @@ test.describe('the end of the career', () => {
 
 // --- The port's menu ---
 
-test('no button of the fullest port menu wraps or spills over its edge', async ({ open }) => {
+test('no name on the cards of the fullest port menu wraps or spills over its edge', async ({ open }) => {
   const page = await at(open, holding(captain(), 'aden', JOBS.stayAway));
   await expect(menu(page)).toHaveCount(9);
+  /** Each card’s name, or the whole of a button with none. */
   const badly = () => menu(page).evaluateAll((all) => all.filter((each) => {
+    const name = each.querySelector('.place-name') ?? each;
     const words = document.createRange();
-    words.selectNodeContents(each);
-    return words.getClientRects().length > 1 || each.scrollWidth > each.clientWidth;
-  }).map((each) => each.textContent));
+    words.selectNodeContents(name);
+    const [box, card] = [words.getBoundingClientRect(), each.getBoundingClientRect()];
+    return words.getClientRects().length > 1 || box.left < card.left || box.right > card.right || each.scrollWidth > each.clientWidth;
+  }).map((each) => (each.querySelector('.place-name') ?? each).textContent));
   expect(await badly()).toEqual([]);
   await fits(page);
-  // And the look does find a label too long.
+  // And the look does find a name too long.
   const long = 'Wait for the wind to come round to the quarter that carries a ship home';
-  await menu(page).nth(6).evaluate((each, text) => (each.textContent = text), long);
+  await menu(page).nth(6).locator('.place-name').evaluate((each, text) => (each.textContent = text), long);
   expect(await badly()).toEqual([long]);
 });
 

@@ -1,10 +1,10 @@
 // Every shared part in every form, for tests to look over. It is reached only with
-// `?debug=1&screen=parts&page=1` (pages 1 to 4): the packaged game loads its page with no query.
+// `?debug=1&screen=parts&page=1` (pages 1 to 5): the packaged game loads its page with no query.
 
 import { button, counter, element, mount } from '../dom.ts';
 import { emblem, EMBLEM_NAMES } from '../emblems.ts';
 import { bar, noticeLine, placeCard, quotation, reasonLine, resultLine, sidePanel, tile } from '../parts.ts';
-import { EXAMPLE_SEALS, seal, type SealDescription } from '../seals.ts';
+import { EXAMPLE_SEALS, PATRON_SEALS, seal, type SealDescription } from '../seals.ts';
 
 const nothing = () => {};
 const row = (...children: Node[]) => element('div', { className: 'sheet-row' }, ...children);
@@ -101,6 +101,7 @@ function buttons(): Node[] {
       placeCard({ name: 'Audience (A)', emblem: 'audience' }, nothing),
       placeCard({ name: 'Tavern', emblem: 'tavern' }, nothing),
       placeCard({ name: 'Shipyard', emblem: 'shipyard' }, nothing),
+      placeCard({ name: 'Favors (F)', emblem: 'favours' }, nothing),
       placeCard({ name: 'Set sail', emblem: 'sail', solid: true }, nothing),
       placeCard({ name: 'Sleep one day', emblem: 'sleep', note: 'costs 24 silver', small: true }, nothing),
       placeCard({ name: 'Wait for the wind', emblem: 'wait', note: 'turns in 14 to 17 weeks', small: true }, nothing),
@@ -145,7 +146,15 @@ function others(): Node[] {
   ];
 }
 
-const PAGES = [drawings, beside, buttons, others];
+/** The nine patrons\u2019 seals, each at the size of the audience\u2019s panel and at a small one. */
+function seals(): Node[] {
+  const one = ([patron, description]: [string, SealDescription]) => element('div', { className: 'sheet-seal' },
+    seal(description, 220), seal(description, 80), element('p', { className: 'caps-label', text: patron }));
+  const all = Object.entries(PATRON_SEALS).map(one);
+  return [element('h2', { text: 'The patrons\u2019 seals' }), row(...all.slice(0, 5)), row(...all.slice(5))];
+}
+
+const PAGES = [drawings, beside, buttons, others, seals];
 
 export function partsSheet(root: HTMLElement, page: number): void {
   root.dataset['screen'] = 'parts';

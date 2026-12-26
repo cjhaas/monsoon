@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contrast, LEAST_CONTRAST, TEXT_PAIRS } from '../../src/ui/contrast';
-import { outlookWords, sinceWords } from '../../src/ui/port-words';
+import { outlookWords, owedNoticeWords, sinceWords } from '../../src/ui/port-words';
 import { buyRefusal, holdFree, holdParts, holdUsed, mostBuyable } from '../../src/sim';
 import { newState, testWorld } from './helpers';
 
@@ -33,6 +33,29 @@ describe('the wind outlook', () => {
   it('names the one day when the earliest and latest are the same', () => {
     expect(say(21, 21)).toBe('The turn in 21 days');
     expect(say(1, 1)).toBe('The turn in 1 day');
+  });
+});
+
+describe('wages owed in port', () => {
+  const how = 'It is taken from your silver when the day ends, so \u201cSleep one day\u201d or sailing pays it';
+
+  it('advises a day slept or a voyage only with silver to pay from', () => {
+    expect(owedNoticeWords(30, 500, true, 24)).toBe(`Owed: 30 silver. ${how}.`);
+    expect(owedNoticeWords(30, 54, true, 24)).toBe(`Owed: 30 silver. ${how}.`);
+    expect(owedNoticeWords(30, 29, true, 24)).toBe(`Owed: 30 silver. ${how}, as far as your silver goes.`);
+    // Enough for the debt and not for the day too: a smaller debt will remain.
+    for (const silver of [30, 53]) {
+      expect(owedNoticeWords(30, silver, true, 24)).toBe(`Owed: 30 silver. ${how}, as far as your silver goes.`);
+    }
+  });
+
+  it('with no silver says there is none to pay with', () => {
+    expect(owedNoticeWords(30, 0, true, 24)).toBe(
+      'Owed: 30 silver. It is taken from your silver when a day ends, in port or at sea; you have none to pay it with now.');
+  });
+
+  it('once no day can pass, says nothing of how to pay', () => {
+    for (const silver of [0, 29, 500]) expect(owedNoticeWords(30, silver, false, 24)).toBe('Owed: 30 silver');
   });
 });
 

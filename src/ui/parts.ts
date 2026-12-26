@@ -130,8 +130,12 @@ export interface SidePanelOptions {
   emblem: SVGSVGElement;
   port: string;
   screen: string;
-  date: string;
-  silver: string;
+  /** Left out where nothing done on the screen spends a day. */
+  date?: string;
+  /** Left out where the screen shows the silver beside its business. */
+  silver?: string;
+  /** More of the place, under the rule. */
+  below?: readonly Node[];
 }
 
 /**
@@ -151,9 +155,10 @@ export function sidePanel(options: SidePanelOptions): HTMLElement {
         options.emblem,
         element('p', { className: 'side-port', text: options.port }),
         element('h2', { text: options.screen }),
-        element('p', { className: 'side-date', id: 'date', text: options.date }),
+        ...(options.date === undefined ? [] : [element('p', { className: 'side-date', id: 'date', text: options.date })]),
         element('div', { className: 'side-rule' }),
-        tile({ label: 'Silver in hand', figure: options.silver, id: 'silver', onLapis: true }),
+        ...(options.silver === undefined ? [] : [tile({ label: 'Silver in hand', figure: options.silver, id: 'silver', onLapis: true })]),
+        ...(options.below ?? []),
       ),
     ),
   );

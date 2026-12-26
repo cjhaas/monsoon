@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { dayOfYear, monthSpan, spans, uncertainty, xOfDay } from '../../src/ui/calendar-geometry';
 import { ledgerMarks } from '../../src/ui/ledger-marks';
-import { agoWords, isFarOff, rumourWords, tavernWindTalk, waitCost, waitQuestion, windTalk, windwardWords } from '../../src/ui/port-words';
 import {
-  closedSeason, crewCost, dailyCost, isClosed, lastTurn, repairRefusal, sellRefusal, toDayNumber, turnDays, windForecast,
+  aboardWords, agoWords, crewBoundsWords, dismissedWords, hiredWords, isFarOff, noRumourWords, rumourWords,
+  owedHelp, owedNoticeWords, tavernOwedWords, tavernWindFacts, waitCost, waitQuestion, type WindFact,
+} from '../../src/ui/port-words';
+import { windwardFigure } from '../../src/ui/shipyard-words';
+import {
+  closedSeason, crewCost, dailyCost, hireRefusal, isClosed, lastTurn, repairRefusal, sellRefusal, toDayNumber, turnDays, windForecast,
   type GameState,
 } from '../../src/sim';
 import { newState, testWorld } from './helpers';
@@ -60,54 +64,73 @@ describe('waiting', () => {
 });
 
 describe('the talk in the tavern', () => {
-  it('says where each turn’s wind will take a ship, over a span of days', () => {
-    const say = (id: string, name: string) => windTalk({ id, name, earliest: 114, latest: 128 }, 100, 26);
-    expect(say('spring-turn', 'x')).toBe('The wind for India is expected in 2 to 4 weeks.');
-    expect(say('autumn-turn', 'x')).toBe('The wind for Arabia and Africa is expected in 2 to 4 weeks.');
-    expect(say('opens:west-india', 'The west coast of India opens')).toBe('The west coast of India opens in 2 to 4 weeks.');
+  const INDIA = 'Wind for India';
+  const ARABIA = 'Wind for Arabia and Africa';
+  const COAST = 'West coast of India';
+  const told = ({ label, figure, note }: WindFact) => [label, figure, note];
+
+  /** The facts of a forecast made by hand, on day 0 unless said, with the India wind the last to turn. */
+  const byHand = (next: { earliest: number; latest: number }, coast: { earliest: number; latest: number }, shut = false, today = 0) =>
+    tavernWindFacts([
+      { id: 'spring-turn', name: 'x', earliest: today + 300, latest: today + 320 },
+      { id: 'autumn-turn', name: 'x', ...next },
+      { id: 'closes:west-india', name: 'The west coast of India closes', ...coast },
+      { id: 'opens:west-india', name: 'The west coast of India opens', ...coast },
+    ], 'spring-turn', shut ? ['west-india'] : [], today, 26);
+
+  it('gives the next wind and the coast\u2019s next change over a span of days', () => {
+    const near = { earliest: 114, latest: 128 };
+    expect(byHand(near, near, false, 100).slice(1).map(told)).toEqual([
+      [ARABIA, 'In 2 to 4 weeks', 'not blowing yet'],
+      [COAST, 'Open', 'closes in 2 to 4 weeks'],
+    ]);
+    expect(told(byHand(near, near, true, 100)[2]!)).toEqual([COAST, 'Closed', 'opens in 2 to 4 weeks']);
+    expect(byHand({ earliest: 103, latest: 109 }, { earliest: 101, latest: 101 }, false, 100).slice(1).map((fact) => fact.figure + '/' + fact.note))
+      .toEqual(['In 3 to 9 days/not blowing yet', 'Open/closes in 1 day']);
   });
 
   it('does not count weeks for a change half a year off', () => {
-    const far = (id: string, name: string, earliest = 183) => windTalk({ id, name, earliest, latest: 340 }, 0, 26);
-    expect(far('spring-turn', 'x')).toBe('The wind for India is not expected for half a year or more.');
-    expect(far('opens:west-india', 'The west coast of India opens')).toBe(
-      'The west coast of India is not expected to open for half a year or more.',
-    );
-    expect(far('closes:west-india', 'The west coast of India closes')).toBe(
-      'The west coast of India is not expected to close for half a year or more.',
-    );
+    const far = { earliest: 183, latest: 340 };
+    expect(byHand(far, far).slice(1).map(told)).toEqual([
+      [ARABIA, 'Not expected', 'for half a year or more'],
+      [COAST, 'Open', 'not expected to close for half a year or more'],
+    ]);
+    expect(told(byHand(far, far, true)[2]!)).toEqual([COAST, 'Closed', 'not expected to open for half a year or more']);
     // 26 weeks to the day is not yet far off.
-    expect(far('spring-turn', 'x', 182)).toContain('weeks');
+    const edge = { earliest: 182, latest: 340 };
+    expect(byHand(edge, edge)[1]!.figure).toContain('weeks');
+    expect(byHand(edge, edge)[2]!.note).toContain('weeks');
     expect([isFarOff({ earliest: 182 }, 0, 26), isFarOff({ earliest: 183 }, 0, 26)]).toEqual([false, true]);
   });
 
-  const ARABIA_IN = 'The wind for Arabia and Africa has set in. It should hold until the spring.';
-  const INDIA_IN = 'The wind for India has set in. It should hold until the autumn.';
   const talkOn = (seed: number, day: number) => {
     const state = newState(world, seed);
     state.step = day * world.config.stepsPerDay;
     const closed = isClosed(world, seed, 'west-india', day) ? ['west-india'] : [];
-    return tavernWindTalk(windForecast(world, state), lastTurn(world, state), closed, day, world.config.longWaitWeeks);
+    return tavernWindFacts(windForecast(world, state), lastTurn(world, state), closed, day, world.config.longWaitWeeks);
   };
+  const ARABIA_IN = [ARABIA, 'Blowing', 'has set in; should hold until the spring'];
+  const INDIA_IN = [INDIA, 'Blowing', 'has set in; should hold until the autumn'];
   // The turns of 1480 and 1481 as day numbers, by the sim's own draw.
   const spring = (seed: number, year: number) => turnDays(world, seed, year).spring;
   const autumn = (seed: number, year: number) => turnDays(world, seed, year).autumn;
+  const about = (facts: WindFact[], label: string) => facts.filter((fact) => fact.label === label).map(told);
 
   it('just after the autumn turn says the wind for Arabia and Africa is blowing', () => {
     // Seed 64: the turn of 1480 came a fortnight before the game starts.
     expect(autumn(64, 1480)).toBe(-14);
-    const lines = talkOn(64, 0);
-    expect(lines[0]).toBe(ARABIA_IN);
-    expect(lines.filter((line) => line.includes('Arabia'))).toEqual([ARABIA_IN]);
-    expect(lines).toHaveLength(4);
+    const facts = talkOn(64, 0);
+    expect(told(facts[0]!)).toEqual(ARABIA_IN);
+    expect(about(facts, ARABIA)).toEqual([ARABIA_IN]);
+    expect(facts).toHaveLength(3);
   });
 
   it('just after the spring turn says the wind for India is blowing, from the day itself', () => {
     for (const seed of [1, 2, 64]) {
       for (const day of [spring(seed, 1481), spring(seed, 1481) + 3]) {
-        const lines = talkOn(seed, day);
-        expect(lines[0]).toBe(INDIA_IN);
-        expect(lines.filter((line) => line.includes('wind for India'))).toEqual([INDIA_IN]);
+        const facts = talkOn(seed, day);
+        expect(told(facts[0]!)).toEqual(INDIA_IN);
+        expect(about(facts, INDIA)).toEqual([INDIA_IN]);
       }
     }
   });
@@ -124,17 +147,18 @@ describe('the talk in the tavern', () => {
     }
   });
 
-  const INDIA_STILL = 'The wind for India is still blowing.';
+  const INDIA_STILL = [INDIA, 'Still blowing', ''];
 
   it('names the wind still blowing as the turn nears, and does not say it is expected', () => {
     // Seed 1, day 0, and 1 October 1481 for seed 6: the autumn turn is still to come.
     const october = toDayNumber({ year: 1481, month: 10, day: 1 }, world.config.startDate);
     for (const [seed, day, year] of [[1, 0, 1480], [6, october, 1481]] as const) {
       expect(autumn(seed, year)).toBeGreaterThan(day);
-      const lines = talkOn(seed, day);
-      expect(lines[0]).toBe(INDIA_STILL);
-      expect(lines[1]).toMatch(/^The wind for Arabia and Africa is expected in /);
-      expect(lines.filter((line) => line.includes('wind for India'))).toEqual([INDIA_STILL]);
+      const facts = talkOn(seed, day);
+      expect(told(facts[0]!)).toEqual(INDIA_STILL);
+      expect([facts[1]!.label, facts[1]!.note]).toEqual([ARABIA, 'not blowing yet']);
+      expect(facts[1]!.figure).toMatch(/^In \d+ to \d+ (days|weeks)$/);
+      expect(about(facts, INDIA)).toEqual([INDIA_STILL]);
     }
   });
 
@@ -146,54 +170,48 @@ describe('the talk in the tavern', () => {
       for (let day = 0; day < 2 * 365; day += 1) {
         state.step = day * world.config.stepsPerDay;
         const blowing = lastTurn(world, state);
-        const [first, second] = blowing === 'spring-turn' ? ['India', 'Arabia and Africa'] : ['Arabia and Africa', 'India'];
-        const lines = tavernWindTalk(windForecast(world, state), blowing, [], day, world.config.longWaitWeeks);
-        const winds = lines.filter((line) => line.startsWith('The wind'));
+        const [first, second] = blowing === 'spring-turn' ? [INDIA, ARABIA] : [ARABIA, INDIA];
+        const facts = tavernWindFacts(windForecast(world, state), blowing, [], day, world.config.longWaitWeeks);
+        const winds = facts.filter((fact) => fact.kind === 'wind');
         const right =
           winds.length === 2 &&
-          winds[0] === lines[0] &&
-          new RegExp(`^The wind for ${first} (has set in|is still blowing)\\.`).test(winds[0]!) &&
-          new RegExp(`^The wind for ${second} is (not )?expected `).test(lines[1]!);
-        if (!right) faults.push(`seed ${seed}, day ${day}: ${winds.join(' ')}`);
+          winds[0] === facts[0] &&
+          winds[0]!.label === first &&
+          /^(Blowing|Still blowing)$/.test(winds[0]!.figure) &&
+          winds[1]!.label === second &&
+          /^(In \d|Not expected)/.test(winds[1]!.figure);
+        if (!right) faults.push(`seed ${seed}, day ${day}: ${winds.map(told).join(' / ')}`);
       }
     }
     expect(faults.slice(0, 5)).toEqual([]);
   });
 
-  const COAST = 'The west coast of India';
-  const NOT_CLOSING = `${COAST} is not expected to close for half a year or more.`;
-  const coastLines = (lines: string[]) => lines.filter((line) => line.startsWith(COAST));
-
+  const coast = (facts: WindFact[]) => facts.filter((fact) => fact.kind === 'coast').map(told);
   const day1481 = (month: number, day: number) => toDayNumber({ year: 1481, month, day }, world.config.startDate);
 
   it('says the coast is open, then only when it closes, near or far', () => {
-    expect(coastLines(talkOn(1, 0))).toEqual([`${COAST} is open.`, NOT_CLOSING]);
+    expect(coast(talkOn(1, 0))).toEqual([[COAST, 'Open', 'not expected to close for half a year or more']]);
     // 25 April 1481: both changes are within half a year.
-    const lines = talkOn(64, day1481(4, 25));
-    expect(coastLines(lines)).toEqual([`${COAST} is open.`, expect.stringMatching(/ closes in \d+ to \d+ weeks\.$/)]);
-    expect(lines.filter((line) => line.includes('open for') || line.includes('opens'))).toEqual([]);
+    expect(coast(talkOn(64, day1481(4, 25))))
+      .toEqual([[COAST, 'Open', expect.stringMatching(/^closes in \d+ to \d+ weeks$/)]]);
   });
 
   it('says the coast is closed, then only when it opens', () => {
-    const lines = talkOn(1, day1481(7, 15));
-    expect(coastLines(lines)).toEqual([`${COAST} is closed.`, expect.stringMatching(/ opens in \d+ to \d+ weeks\.$/)]);
-    expect(lines.filter((line) => line.includes('close for') || line.includes('closes'))).toEqual([]);
+    expect(coast(talkOn(1, day1481(7, 15))))
+      .toEqual([[COAST, 'Closed', expect.stringMatching(/^opens in \d+ to \d+ weeks$/)]]);
   });
 
   it('goes by the true days the coast closes and opens', () => {
     for (const seed of [1, 2, 64]) {
       const { closes, opens } = closedSeason(world, seed, 'west-india', 1481);
-      expect(talkOn(seed, closes - 1)).toContain(`${COAST} is open.`);
-      expect(talkOn(seed, closes)).toContain(`${COAST} is closed.`);
-      expect(talkOn(seed, opens - 1)).toContain(`${COAST} is closed.`);
-      expect(talkOn(seed, opens)).toContain(`${COAST} is open.`);
+      const figure = (day: number) => coast(talkOn(seed, day))[0]![1];
+      expect([figure(closes - 1), figure(closes), figure(opens - 1), figure(opens)]).toEqual(['Open', 'Closed', 'Closed', 'Open']);
     }
   });
 
-  it('is always four lines: two for the wind, then or between them two for the coast', () => {
+  it('is always three facts: two for the wind and one for the coast', () => {
     for (let day = 0; day < 2 * 365; day += 1) {
-      const lines = talkOn(1, day);
-      expect([lines.length, coastLines(lines).length], `day ${day}`).toEqual([4, 2]);
+      expect(talkOn(1, day).map((fact) => fact.kind), `day ${day}`).toEqual(['wind', 'wind', 'coast']);
     }
   });
 
@@ -203,10 +221,53 @@ describe('the talk in the tavern', () => {
   });
 });
 
+describe('the tavern’s words for the crew', () => {
+  it('say who is aboard and between what numbers', () => {
+    expect([aboardWords(12), crewBoundsWords(12, 20)]).toEqual(['12 aboard', 'the ship needs 12 and holds 20']);
+  });
+
+  it('say how owed wages clear, once, in the warning beside the refusal', () => {
+    expect(tavernOwedWords(30, 500, true, 24)).toBe(
+      'Owed: 30 silver. It is taken from your silver when the day ends, so “Sleep one day” or sailing pays it. '
+      + 'Hands will leave while this stands.',
+    );
+    expect(tavernOwedWords(30, 0, true, 24)).toContain('you have none to pay it with now. Hands will leave');
+    // The refusal to hire is the game's own reason alone: the warning says how the debt clears.
+    const owing = Object.assign(newState(world, 1), { owed: 30 });
+    expect(hireRefusal(world, owing, 1)).toBe('The crew will not sign on while wages are owed.');
+  });
+
+  it('do not say hands will leave when the crew is at its fewest', () => {
+    expect(tavernOwedWords(30, 500, false, 24)).toBe(owedNoticeWords(30, 500, true, 24));
+  });
+
+  it('give the help’s entry on wages owed, with the fewest crew as told to it', () => {
+    expect(owedHelp(5)).toEqual({
+      heading: 'Wages owed',
+      lines: [
+        'When a day ends, in port or at sea, what you owe and that day’s cost are taken from your silver, '
+          + 'and whatever it does not cover stays owed.',
+        'So “Sleep one day” or sailing pays what is owed in wages, if you have silver enough for it and the day.',
+        'Hands will not sign on while wages are owed.',
+        'In port, hands leave when a day ends with wages still owed, though never so many that fewer than 5 remain.',
+      ],
+    });
+  });
+
+  it('say what hiring and dismissing did', () => {
+    expect([hiredWords(1, 40), hiredWords(30, 1200)]).toEqual(['Hired 1 hand for 40 silver.', 'Hired 30 hands for 1,200 silver.']);
+    expect([dismissedWords(1), dismissedWords(3)]).toEqual(['Dismissed 1 hand.', 'Dismissed 3 hands.']);
+  });
+
+  it('have something to say when there is no rumor', () => {
+    expect(noRumourWords).toBe('There is nothing worth repeating today.');
+  });
+});
+
 describe('the shipyard’s words', () => {
   it('give how a ship does against the wind from its number', () => {
-    expect([0.25, 0.2, 0.15].map(windwardWords)).toEqual(
-      ['a quarter', 'a fifth', 'a seventh'].map((part) => `Into the wind, about ${part} of that speed`),
+    expect([0.25, 0.2, 0.15, 0.9].map(windwardFigure)).toEqual(
+      ['a quarter', 'a fifth', 'a seventh', '90%'].map((part) => `about ${part} of that`),
     );
   });
 

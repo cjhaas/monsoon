@@ -23,8 +23,11 @@ export const TEXT_PAIRS: readonly (readonly [text: string, background: string])[
   // On the lapis side panel and the solid place card.
   ['pale-blue', 'lapis'],
   ['bright-gold', 'lapis'],
-  // In the box of the large count.
+  // In the box of the large count, and in the row chosen in the market.
   ['ink', 'white'],
+  ['lapis', 'white'],
+  ['profit', 'white'],
+  ['loss', 'white'],
 ];
 
 function luminance(hex: string): number {

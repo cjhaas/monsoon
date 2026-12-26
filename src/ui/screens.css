@@ -77,38 +77,55 @@ input:focus-visible + span {
 
 .row { display: flex; gap: var(--space-medium); }
 
+/* --- A new game: each port a card that says something of it, three across --- */
+
+[data-screen='newGame'] .screen { justify-content: flex-start; gap: 10px; padding: 14px 64px 18px; box-sizing: border-box; }
+[data-screen='newGame'] h2 { line-height: 1.1; }
+
 fieldset {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-small) var(--space-medium);
-  width: var(--list-width);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 18px;
+  width: 100%;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
 legend {
-  margin-bottom: var(--space-medium);
+  margin-bottom: 14px;
   text-align: center;
   width: 100%;
 }
 
-/* A radio button drawn as a plate; the input itself stays, for the keyboard. */
-.choice { position: relative; }
+/* A radio button drawn as a card; the input itself stays, for the keyboard. */
+.choice { position: relative; display: flex; }
 .choice input { position: absolute; opacity: 0; }
-.choice span {
-  display: block;
-  padding: var(--space-small);
+.port-face {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px 20px 10px;
   border: var(--line) solid var(--colour-lapis);
-  border-radius: var(--corner);
+  border-radius: 10px;
   background: var(--colour-panel);
-  text-align: center;
+  text-align: left;
   cursor: pointer;
 }
-.choice input:checked + span {
+.port-face .place-name { font-size: 40px; line-height: 1.15; }
+.port-lines { display: flex; flex-direction: column; gap: 6px; font-size: var(--type-small); line-height: 1.25; }
+/* The three labels in one column, at the same place on every card. */
+.port-rows { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: baseline; gap: 2px 12px; }
+.port-row { display: contents; }
+.choice input:checked + .port-face .caps-label { color: var(--colour-pale-blue); }
+.choice input:checked + .port-face {
   background: var(--colour-lapis);
   color: var(--colour-panel);
 }
+[data-screen='newGame'] .foot { margin-top: auto; }
+[data-screen='newGame'] .foot > button.look-main { min-width: 240px; min-height: 60px; }
 
 /* Saving and loading */
 .covered {
@@ -143,6 +160,10 @@ summary { cursor: pointer; }
 /* The button stands as far from the lower edge as from the sides, clear of its focus ring. */
 .card.help { padding-bottom: var(--space-medium); }
 .help-note { margin-top: var(--space-small); }
+/* The column with the entry on wages is wider, so that the card stays on the stage. */
+.help-groups section:has(.help-owed) { width: 480px; }
+.help-owed { margin-top: var(--space-medium); }
+.help-owed p + p { margin-top: var(--space-small); }
 .help-groups { display: flex; gap: var(--space-large); align-items: flex-start; }
 .help-groups section { width: 380px; }
 /* The chart has twice the controls of the others: two columns keep the box off the edges. */
@@ -263,93 +284,156 @@ button.small {
 
 /* --- The port --- */
 
-.port-top {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
-  width: var(--port-width);
-  font-size: var(--type-large);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.port-top .row { flex: none; margin-left: auto; gap: var(--space-small); }
+/* The picture is the screen: it takes what height the notices and the cards leave. */
+[data-screen='port'] .screen { justify-content: flex-start; align-items: stretch; gap: 0; }
+.port-view { position: relative; flex: 1 1 0; min-height: 0; border-bottom: 4px solid var(--colour-gold); }
 /*
- * The six buttons leave no room for a debt on the line, so it goes under the silver. Room for
- * it is kept with or without one, so that nothing moves when a debt comes or goes.
+ * The paintings have a border of their own painted in, which a crop to the band would leave at the
+ * sides only: the view box keeps it out of sight on all four.
  */
-.port-money { min-height: calc(1.4 * (var(--type-large) + var(--type-small))); }
-.port-money p { margin: 0; }
-.port-money #owed { font-size: var(--type-small); }
-.port-when { min-height: calc(1.4 * (var(--type-large) + var(--type-small))); }
-#age { font-size: var(--type-small); }
-
-.port-body {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-large);
-  width: var(--port-width);
+.port-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-view-box: inset(5.8% 3.2%);
+  object-fit: cover;
+  object-position: 50% 50%;
 }
 
-.port-left {
+.port-top {
+  position: absolute;
+  top: 24px;
+  right: 40px;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-small);
-  width: var(--picture-width);
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--colour-edge);
+  border-radius: 10px;
+  background: var(--colour-background);
 }
+.port-top-rule { width: 1px; height: 28px; margin: 0 6px; background: var(--colour-edge); }
 
-/* Ruled like the chart: gold, with a vermilion line inside it. */
-.port-frame {
-  margin: 0;
-  padding: 6px;
-  border: var(--line) solid var(--colour-gold);
-  outline: var(--line) solid var(--colour-vermilion);
-  outline-offset: -5px;
+/* Ruled like the side panel: gold, with a finer line inside it. */
+.port-nameplate { position: absolute; left: 40px; bottom: 30px; padding: 8px; background: var(--colour-lapis); }
+.nameplate-frame { padding: 5px; border: 3px solid var(--colour-gold); }
+.nameplate-inner {
+  padding: 16px 44px 22px;
+  border: 1px solid var(--colour-bright-gold);
+  color: var(--colour-panel);
 }
-.port-picture { display: block; width: 100%; height: auto; }
-
-.port-right {
-  display: flex;
-  flex: 1;
-  /* A long label must not take room from the picture. */
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-small);
-}
-.port-menu {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-small);
-}
-.port-menu button { min-height: 80px; white-space: nowrap; }
-
-.port-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-small) var(--space-large);
-  margin: 0;
+.nameplate-when {
+  font-size: var(--type-note);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--colour-bright-gold);
   font-variant-numeric: tabular-nums;
 }
-.port-summary dt { color: var(--colour-secondary); font-size: var(--type-small); }
-.port-summary dd { margin: 0; }
+.port-nameplate h2 { font-size: 96px; line-height: 1; white-space: nowrap; }
 
-/* --- The market --- */
-
-[data-screen='market'] .screen { justify-content: flex-start; gap: var(--space-small); padding-top: var(--space-medium); box-sizing: border-box; }
-[data-screen='market'] h2 { font-size: var(--type-large); }
-
-.market-top { display: flex; align-items: center; gap: var(--space-large); font-variant-numeric: tabular-nums; }
-.hold-bar {
+/* News lies over the right of the picture, under the top buttons. */
+#lately {
+  position: absolute;
+  top: 104px;
+  right: 40px;
   display: flex;
-  width: 360px;
-  height: 24px;
-  border: var(--line) solid var(--colour-ink);
+  flex-direction: column;
+  gap: 8px;
+  width: 620px;
+  max-height: calc(100% - 128px);
+  box-sizing: border-box;
+  padding: 12px var(--space-medium);
+  border: var(--line) solid var(--colour-gold);
+  border-radius: 8px;
   background: var(--colour-panel);
 }
-.hold-cargo { background: var(--colour-hull); }
-.hold-food { background: var(--colour-gold); }
-.hold-water { background: var(--colour-shallow-sea); }
-.hold-envoys { background: var(--colour-secondary); }
+#lately .events { min-height: 0; overflow: auto; }
 
+.port-notices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-large);
+  margin: 12px 40px 0;
+  padding: 8px var(--space-medium);
+  border: 1px solid var(--colour-edge);
+  border-radius: 8px;
+  background: var(--colour-panel);
+}
+.port-notices[hidden] { display: none; }
+#career-over, #last-year { font-weight: 600; }
+/*
+ * A failed save's reason can be long, with Windows paths in it: broken anywhere, and cut after
+ * two lines, with the whole of it in the title.
+ */
+.port-notices #save-problem {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.port-menu { display: flex; flex-direction: column; gap: 18px; padding: 16px 40px 22px; }
+.port-groups { display: flex; justify-content: center; gap: 14px; }
+.port-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+h3.caps-label { font-family: var(--font-body); }
+.port-group:nth-last-child(1) { flex: 1.35; }
+.port-group:nth-last-child(2) { flex: 2.3; }
+.port-group:nth-last-child(3) { flex: 3; }
+.port-group:nth-last-child(3)[data-cards='4'] { flex: 4; }
+.port-group:nth-last-child(3)[data-cards='5'] { flex: 5; }
+/* After the career there may be one card only: it keeps a card's width. */
+.port-groups.over .port-group { flex: 0 0 360px; }
+.port-cards { display: grid; flex: 1; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
+.port-cards button.place { padding: var(--space-small) 8px; }
+.port-groups.many .port-cards button.place:not(.small-form) .place-name { font-size: 30px; }
+.port-groups.many .port-cards button.place.solid .place-name { font-size: 46px; }
+.port-cards .place-note { text-align: center; }
+.port-cards button.place .why-line { font-weight: 400; }
+/* Refused, the card has its reason to hold as well as its cost. */
+.port-cards button.place:disabled .place-note { font-size: var(--type-note); }
+.port-cards button.place:disabled .medallion { width: 56px; height: 56px; }
+
+.port-foot { display: flex; align-items: stretch; justify-content: center; gap: 16px; }
+.port-tiles { display: grid; flex: 1; grid-template-columns: 1.5fr repeat(5, minmax(0, 1fr)); gap: 16px; }
+.port-foot button.retire { flex: none; min-height: 0; }
+.port-passing { display: flex; justify-content: center; gap: var(--space-large); font-size: var(--type-small); }
+
+/* --- The market: the table at the left, the counter for the chosen good at the right --- */
+
+[data-screen='market'] .screen {
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 12px;
+  padding: 20px 48px;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+.market-head { display: flex; align-items: center; gap: 22px; }
+.market-head h2 { line-height: 1.1; }
+.market-silver { display: flex; align-items: baseline; gap: var(--space-small); margin-left: auto; }
+[data-screen='market'] #silver { font: 600 48px / 1.25 var(--font-heading); }
+.market-box {
+  box-sizing: border-box;
+  border: 1px solid var(--colour-edge);
+  border-radius: 10px;
+  background: var(--colour-panel);
+}
+.market-hold { display: flex; align-items: center; gap: 20px; padding: 8px var(--space-medium); }
+[data-screen='market'] #hold { font: 600 36px / 1.25 var(--font-heading); white-space: nowrap; }
+.market-hold-bar { flex: 1; min-width: 0; }
+
+.market-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 520px;
+  grid-template-rows: max-content max-content;
+  grid-template-areas: 'goods counter' 'supplies counter';
+  gap: 12px var(--space-medium);
+}
+/* The ledger's table is a `.goods` table too: these are its rules, and the market's are limited
+   to the market. */
 .goods {
   border-collapse: collapse;
   background: var(--colour-panel);
@@ -359,9 +443,73 @@ button.small {
 .goods th, .goods td { padding: 2px var(--space-small); border-bottom: 1px solid var(--colour-land-edge); text-align: left; }
 .goods .number { text-align: right; }
 .goods tbody tr { height: 66px; }
-.since { min-width: 210px; }
+
+[data-screen='market'] .goods { grid-area: goods; width: 100%; border: 1px solid var(--colour-edge); }
+[data-screen='market'] .goods th, [data-screen='market'] .goods td {
+  padding: 0 var(--space-small); border-top: 1px solid var(--colour-rule); border-bottom: 0; white-space: nowrap;
+}
+[data-screen='market'] .goods thead th {
+  height: 40px;
+  background: var(--colour-background);
+  color: var(--colour-secondary);
+  font-size: var(--type-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[data-screen='market'] .goods tbody tr { height: 56px; cursor: pointer; }
+[data-screen='market'] .goods tbody th { font-weight: 600; }
+[data-screen='market'] .goods tbody tr[aria-selected='true'] { background: var(--colour-white); outline: 3px solid var(--colour-lapis); outline-offset: -3px; }
+[data-screen='market'] .goods tbody tr:focus-visible { outline: var(--focus-line) solid var(--colour-vermilion); outline-offset: -4px; }
+[data-screen='market'] .goods .since { padding-left: var(--space-large); }
+.chosen-mark { width: 24px; color: var(--colour-lapis); font-size: var(--type-large); }
 .since[data-way='dearer'] { color: var(--colour-loss); }
 .since[data-way='cheaper'] { color: var(--colour-profit); }
+
+.market-counter { grid-area: counter; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px var(--space-medium); }
+.market-counter h3 { font-size: 52px; line-height: 1.05; }
+.counter-prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-small); }
+.counter-prices .tile { padding: 8px 22px; background: var(--colour-background); }
+.counter-facts { display: flex; flex-wrap: wrap; gap: 0 26px; font-size: var(--type-small); }
+.counter-facts > p { white-space: nowrap; }
+.fact-figure { font-weight: 600; }
+.counter-many { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--colour-edge); }
+.counter-many .amount.large-count > .quantity { flex: 1; min-width: 0; }
+.counter-fill { display: flex; gap: 8px; }
+.counter-fill > button.look-ordinary { flex: 1; min-height: 48px; padding: 0 var(--space-small); white-space: nowrap; }
+/* Buy and Sell, and under them the room where the question's answers stand (with Sell's own line
+   for a reason, below which they reach). The question is
+   laid over Buy and Sell, which keep their place unseen, so neither answer is ever under the
+   pointer that pressed one of them. */
+.counter-deal { position: relative; margin-top: auto; padding-bottom: 34px; }
+.counter-trade, .counter-question { display: flex; flex-direction: column; gap: 6px; }
+.counter-trade.asked { visibility: hidden; }
+.counter-question { position: absolute; inset: 0; justify-content: flex-end; }
+.counter-question[hidden] { display: none; }
+.counter-trade > button.look-main { min-height: 64px; }
+/* The room for one line is kept, so that the buttons do not move as reasons come and go. */
+.counter-trade > .why-line { min-height: 1.4em; }
+.counter-answers { display: flex; gap: var(--space-small); }
+.counter-answers > button { flex: 1; min-height: 64px; }
+
+.supplies {
+  grid-area: supplies;
+  display: grid;
+  grid-template-columns: 320px repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 4px var(--space-small);
+  padding: 10px var(--space-medium);
+}
+.supplies-aboard { font-size: var(--type-small); }
+.supplies .offer { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.supplies .offer button { padding: 0 var(--space-small); white-space: nowrap; }
+.supplies .why-line { line-height: 1.3; }
+#voyage-days { grid-column: 1 / -1; font-size: var(--type-small); }
+
+.market-foot { display: flex; align-items: center; gap: var(--space-medium); margin-top: auto; min-height: 56px; }
+.market-foot > button { flex: none; }
+/* What a trade broke: one line for each thing, side by side where there is room. */
+#stage[data-screen='market'] #message { display: flex; flex-wrap: wrap; gap: 0 var(--space-large); min-width: 0; font-size: var(--type-small); line-height: 1.2; }
 
 .amount { display: flex; gap: 4px; }
 .quantity {
@@ -375,19 +523,9 @@ button.small {
 }
 
 .offer { display: flex; align-items: center; gap: var(--space-small); }
-.goods .offer { width: 350px; }
-.goods .offer button { flex: none; width: 170px; white-space: nowrap; }
 .why { font-size: var(--type-small); line-height: 1.15; color: var(--colour-secondary); }
 
-.supplies { display: flex; align-items: center; gap: var(--space-medium); font-variant-numeric: tabular-nums; }
-/* The button on one line, and why it cannot be used on two at most beside it. */
-.supplies .offer { max-width: 560px; }
-.supplies .offer button { flex: none; white-space: nowrap; }
-
 /* --- The rest of the port --- */
-
-.port-below { display: flex; flex-direction: column; gap: var(--space-small); }
-.port-lately .events { max-height: 310px; overflow: auto; }
 
 .card {
   display: flex;
@@ -399,20 +537,143 @@ button.small {
   border: var(--line) solid var(--colour-land-edge);
   font-variant-numeric: tabular-nums;
 }
-[data-screen='tavern'] .card { width: var(--port-width); max-width: 1200px; box-sizing: border-box; }
-[data-screen='tavern'] .screen, [data-screen='shipyard'] .screen { gap: var(--space-small); }
+/* The shipyard: your ship and the one for sale, card beside card, and Back to port under them. */
+.side-content.yard { gap: 20px; padding: 40px 64px 36px; font-variant-numeric: tabular-nums; }
+.yard-ships { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; min-height: 0; }
+.yard-sales { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.ship-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px 30px;
+  border: 1px solid var(--colour-edge);
+  border-radius: 10px;
+  background: var(--colour-panel);
+}
+.ship-card.none { justify-content: center; align-items: center; gap: var(--space-medium); text-align: center; }
+.ship-card.none h3 { margin: 0; }
+.ship-tag {
+  display: inline-block;
+  padding: 2px 12px;
+  border: 1px solid var(--colour-secondary);
+  border-radius: 999px;
+  font-size: var(--type-label);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--colour-secondary);
+}
+.ship-tag.for-sale { border-color: var(--colour-lapis); color: var(--colour-lapis); }
+.ship-card h3 { margin: 6px 0 12px; font-size: 48px; line-height: 1.15; }
+.ship-facts { margin: 0; }
+.ship-row { display: flex; justify-content: space-between; align-items: center; gap: 20px; height: 76px; border-top: 1px solid var(--colour-rule); }
+.ship-row dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; text-align: right; }
+.ship-figure { font: 600 32px / 1.15 var(--font-heading); }
+.ship-compared { font-size: var(--type-note); line-height: 1.3; color: var(--colour-secondary); }
+.ship-compared[data-way='worse'] { color: var(--colour-loss); }
+.ship-compared[data-way='better'] { color: var(--colour-profit); }
+.ship-foot { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--colour-edge); }
+#hull { display: flex; align-items: baseline; gap: 6px 14px; }
+.hull-figure { font: 600 40px / 1.1 var(--font-heading); white-space: nowrap; }
+.hull-unit { font-size: var(--type-note); color: var(--colour-secondary); }
+#sound { display: flex; align-items: center; gap: 10px; min-height: 64px; font-size: var(--type-small); font-weight: 600; color: var(--colour-profit); }
+#sound .line-icon { stroke: var(--colour-profit); stroke-width: 4; stroke-linejoin: round; }
+.yard-work { display: flex; flex-direction: column; gap: 10px; }
+.yard-repair { display: flex; align-items: center; gap: 8px; }
+.yard-repair > button.look-ordinary { padding: 0 20px; }
+.yard-repair > button.look-main { flex: 1; padding: 0 12px; }
+.yard-work[hidden], #sound[hidden] { display: none; }
+#quote, #none-sold, #favored { font-size: var(--type-small); }
+#quote { line-height: 1.3; }
+#quote:empty { display: none; }
+.sum { display: flex; align-items: stretch; gap: 10px; }
+.sum-part { display: flex; flex: 1; flex-direction: column; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--colour-edge); border-radius: 8px; background: var(--colour-background); white-space: nowrap; }
+.sum-part .caps-label { letter-spacing: 0.02em; }
+.sum-result { flex: 1.3; border: 2px solid var(--colour-lapis); background: var(--colour-panel); }
+.sum-result.receive { border-color: var(--colour-profit); }
+.sum-result.receive > p { color: var(--colour-profit); }
+.sum-figure { font: 600 32px / 1.15 var(--font-heading); }
+.sum-sign { align-self: center; font: 600 36px / 1 var(--font-heading); color: var(--colour-secondary); }
+.ship-foot > button.look-main { min-height: 64px; white-space: nowrap; }
+.yard-foot { display: flex; align-items: center; gap: var(--space-medium); min-height: 66px; padding-top: 14px; border-top: 1px solid var(--colour-edge); }
+.yard-foot > button { flex: none; }
+.yard-said { display: flex; flex-direction: column; min-width: 0; }
+#favored[hidden] { display: none; }
+/* Even exchange: the label alone, in the middle of its box. */
+.sum-result:not(:has(.sum-figure)) { justify-content: center; text-align: center; }
 
-.repair { display: flex; align-items: center; gap: var(--space-medium); font-variant-numeric: tabular-nums; }
-.repair .why { max-width: 360px; }
-.ships { display: flex; align-items: flex-start; gap: var(--space-medium); }
-.ship { width: 420px; }
-.ship dd { text-align: right; margin: 0; }
-.ship dt { color: var(--colour-secondary); }
+/*
+ * Two ships for sale, one card above the other: the name beside its tag, each fact on one line,
+ * and the sum and the button lower.
+ */
+.yard-sales.compact { gap: 16px; }
+.compact > .ship-card { padding: 12px 30px; }
+.compact .ship-head { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; column-gap: 14px; }
+.compact .ship-head h3 { margin: 0; font-size: var(--type-large); }
+.compact .ship-facts { grid-column: 1 / -1; margin-top: 4px; }
+.compact .ship-row { height: 29px; }
+.compact .ship-row dd { flex-direction: row-reverse; align-items: baseline; gap: 14px; }
+.compact .ship-figure { font-size: var(--type-small); }
+.compact .ship-foot { gap: 6px; padding-top: 8px; }
+.compact .sum-part { padding: 2px 10px; }
+.compact .sum-figure { font-size: var(--type-body); }
+.compact .ship-foot > button.look-main { min-height: 48px; }
 
-.wait { display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }
-.wait .card { width: 1100px; gap: 4px; }
-#far-off { display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }
-#far-off h3 { margin: 0; }
+/* The tavern: the crew, then the talk, then the rumor, each ruled off from the one above. */
+.side-content.tavern { gap: 10px; }
+.tavern-part { display: flex; flex-direction: column; gap: 10px; font-variant-numeric: tabular-nums; }
+.tavern-part + .tavern-part { padding-top: 14px; border-top: 1px solid var(--colour-edge); }
+.tavern-aboard { display: flex; align-items: baseline; gap: 18px; }
+.tavern-count { font: 600 62px / 1.3 var(--font-heading); }
+.tavern-count.warns { color: var(--colour-warning); }
+.tavern-need { font-size: var(--type-note); color: var(--colour-secondary); }
+/*
+ * The count and the two buttons on one row. Each reason is beneath the row, starting at its own
+ * button's edge: Hire's first, then Dismiss's.
+ */
+.tavern-hands {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  justify-items: start;
+  align-items: start;
+  gap: 6px var(--space-medium);
+}
+#why-hire { grid-column: 2 / -1; grid-row: 2; }
+#why-dismiss { grid-column: 3; }
+.tavern-number { display: flex; align-items: center; gap: 12px; height: 64px; }
+.tavern-hands > .why-line { line-height: 1.25; }
+.tavern-hands button.look-quiet, .tavern-hands button.look-main { min-height: 64px; }
+.tavern-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.tavern-tiles .tile { padding: 12px 22px; }
+.wind-tile.tile { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-content: start; column-gap: 16px; }
+.wind-tile > * { grid-column: 2; }
+.wind-tile > .line-icon { grid-column: 1; grid-row: 1 / span 3; margin-top: 4px; }
+.line-icon { fill: none; stroke: var(--colour-lapis); stroke-width: 2.4; stroke-linecap: round; }
+/* With nothing to say the result line takes no room, but stays for a screen reader to watch. */
+.tavern-part > #message:empty { margin-top: -10px; }
+/* The italic reaches below a tight line. */
+.tavern-part > .quotation { line-height: 1.25; }
+.side-content > button.tavern-back { flex: none; align-self: flex-start; margin-top: auto; }
+
+/* One card for each change to wait for: its name to press, then its dates and its cost. */
+.side-content > .wait { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; }
+.wait .card { gap: 6px; padding: var(--space-small) var(--space-medium); border-color: var(--colour-edge); border-radius: 10px; }
+.wait-row { display: grid; grid-template-columns: 380px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-medium); width: 100%; }
+.wait .tile { align-self: stretch; padding: 8px var(--space-medium); }
+/* A change's name stays on one line. */
+.wait-row button.look-ordinary { padding: 0 var(--space-small); white-space: nowrap; }
+.wait-choose { display: flex; flex-direction: column; gap: 8px; }
+.wait-ask { font-size: var(--type-body); line-height: 34px; }
+/* A step after the list is one card, set where the list's cards begin: below the line above them. */
+.wait > .wait-step { align-items: stretch; gap: var(--space-medium); margin-top: 50px; padding: var(--space-medium); }
+.wait-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-medium); }
+.wait-step .events { font-size: var(--type-small); }
+.wait-step .events:empty { display: none; }
+.wait-question { font: 600 var(--type-large) / 1.25 var(--font-heading); }
+.wait .row { align-self: flex-start; }
+#far-off { display: flex; flex-direction: column; gap: 10px; }
+.side-content > button.wait-back { align-self: flex-start; margin-top: auto; }
 
 .overlay {
   position: absolute;
@@ -447,47 +708,165 @@ button.small {
 
 /* --- Audiences and favours --- */
 
-/* Eight buttons in the port's menu need them closer set, and less room for the news. */
-.port-menu.crowded button { min-height: 64px; }
-.port-menu.crowded + .port-lately .events { max-height: 260px; }
-
-[data-screen='audience'] .screen { gap: 10px; }
-.audience-top { display: flex; align-items: baseline; gap: var(--space-large); }
-.audience-top h2 { line-height: 1.1; }
-[data-screen='audience'] .screen .card { width: 1600px; box-sizing: border-box; gap: 4px; padding: 8px var(--space-medium); }
+/* The audience: the patron, the seal and the five levels on a wider panel, the business beside it. */
 [data-screen='audience'] [hidden] { display: none; }
-.audience { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.audience #nothing { width: 1600px; text-align: center; }
-[data-screen='audience'] .screen #gift-card { flex-direction: row; align-items: center; gap: var(--space-medium); }
-#gift-card > p { flex: 1; }
-/* The reason under the button, with room to be read. */
-#gift-card .offer { flex: none; flex-direction: column; gap: 2px; width: 780px; text-align: center; }
-#gift-card button { flex: none; }
-.audience #property:empty { display: none; }
-.standing-bar { display: flex; width: 100%; border: var(--line) solid var(--colour-lapis); }
-.band {
-  flex-basis: 0;
-  padding: 0 4px;
-  border-right: var(--line) solid var(--colour-lapis);
-  background: var(--colour-panel);
-  text-align: center;
-  font-size: var(--type-small);
-}
-.band:last-child { border-right: 0; }
-.band.now { background: var(--colour-lapis); color: var(--colour-panel); font-weight: 600; }
-.standing-marks { position: relative; width: 100%; height: 30px; }
-.standing-mark { position: absolute; transform: translateX(-50%); font-size: var(--type-small); font-weight: 600; white-space: nowrap; }
+.side-panel.wide { width: var(--side-width-wide); }
+.wide .side-inner { gap: 8px; padding: 16px var(--space-medium); }
+.wide h2 { font-size: 48px; line-height: 1.05; }
+#standing { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+#standing .caps-label, #band-next .caps-label { color: var(--colour-pale-blue); }
+.levels { display: flex; flex-direction: column; gap: 4px; width: 320px; margin: 0; padding: 0; list-style: none; text-align: left; }
+.band { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; column-gap: 14px; font-size: var(--type-body); color: var(--colour-pale-blue); }
+.pip { justify-self: center; width: 18px; height: 18px; box-sizing: border-box; border: 2px solid var(--colour-pale-blue); border-radius: 50%; }
+.band.passed .pip { background: var(--colour-pale-blue); }
+.band.now { color: var(--colour-panel); }
+.band.now .pip { width: 24px; height: 24px; border: 3px solid var(--colour-panel); background: var(--colour-bright-gold); }
+.band.now .band-name { font: 600 38px / 1.1 var(--font-heading); }
+.band-here-mark { display: block; font-size: var(--type-label); font-weight: 600; color: var(--colour-bright-gold); }
+.band .bar { grid-column: 2; }
+.band .bar-strip { height: 22px; }
+.band .bar-mark { background: var(--colour-ink); }
+.band .bar-mark-label { color: var(--colour-panel); }
+#band-here { font-size: var(--type-small); line-height: 1.3; text-wrap: balance; }
+#band-next { display: flex; flex-direction: column; align-self: stretch; gap: 2px; padding-top: 8px; border-top: 1px solid var(--colour-gold); font-size: var(--type-small); line-height: 1.3; }
+#band-next ul { margin: 0; padding: 0; list-style: none; }
+#band-next .how { margin-top: 10px; font: italic 500 var(--type-small) / 1.3 var(--font-heading); color: var(--colour-pale-blue); text-wrap: balance; }
+
+.side-content.audience-side { gap: 12px; padding: 30px 72px 30px; font-variant-numeric: tabular-nums; }
+.audience-top { display: flex; align-items: baseline; gap: var(--space-medium); }
+.audience-money { display: flex; align-items: baseline; gap: 28px; margin-left: auto; white-space: nowrap; }
+.audience-money #date { font-size: var(--type-note); color: var(--colour-secondary); }
+.audience-money #silver { font-size: var(--type-body); font-weight: 600; }
 .title-given, .great { font-weight: 600; color: var(--colour-lapis); }
-.result { text-align: center; max-width: 1600px; }
+[data-screen='audience'] :is(.title-given, .great) { font-size: var(--type-small); }
+.audience-business { display: flex; flex: 1; flex-direction: column; gap: 12px; }
+.audience { display: flex; flex-direction: column; gap: 12px; }
+.aud-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 30px;
+  border: 1px solid var(--colour-edge);
+  border-radius: 10px;
+  background: var(--colour-panel);
+}
+.aud-card h3, #offer h3 { margin: 0; }
+.held h3 > .task-line, #debt h3, .done h3 { display: block; font: 600 40px / 1.15 var(--font-heading); }
+.held h3 > .caps-label { display: block; font-family: var(--font-body); }
+.nothing-held { font-size: var(--type-small); color: var(--colour-secondary); }
+.held p, #debt p { font-size: var(--type-body); }
+#nothing.aud-card { padding-block: var(--space-medium); font: 600 var(--type-large) / 1.25 var(--font-heading); }
+
+/* A button and, under it, why it cannot be used. */
+.act { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.why:empty { display: none; }
+
+#offer { display: flex; flex-direction: column; gap: 10px; }
+#offer .quotation { font-size: 42px; line-height: 1.15; text-wrap: balance; }
+.offer-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.offer-tiles .tile { padding: 10px 20px; }
+.offer-tiles .tile-note { line-height: 1.25; }
+#lapse { font-size: var(--type-small); color: var(--colour-secondary); }
+.offer-terms { display: flex; flex-direction: column; gap: 4px; font-size: var(--type-small); line-height: 1.3; }
+.offer-risk > .gain { color: var(--colour-profit); font-weight: 600; }
+.offer-risk > .fail { color: var(--colour-loss); font-weight: 600; }
+.offer-actions { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); justify-content: start; align-items: center; gap: 4px var(--space-medium); }
+.offer-actions .why { grid-column: 1 / -1; }
+#offer .offer-actions button.look-main { min-height: 68px; padding: 0 64px; font-size: var(--type-body); }
+.offer-actions button.look-ordinary { min-height: 68px; }
+
+/* The deadline, from today to the end of the month it falls in. */
+.strip { display: flex; flex-direction: column; font-size: var(--type-note); color: var(--colour-secondary); white-space: nowrap; }
+.strip-row { position: relative; height: 26px; line-height: 26px; }
+.strip-row > span { position: absolute; top: 0; }
+.strip .strip-today-label { font-weight: 600; color: var(--colour-ink); }
+.strip-due-label { font-weight: 600; color: var(--colour-loss); }
+.strip-track { position: relative; height: 30px; }
+.strip-track > * { position: absolute; }
+.strip-line { left: 0; right: 0; top: 8px; height: 14px; box-sizing: border-box; border: 1px solid var(--colour-secondary); border-radius: 7px; background: var(--colour-disabled); }
+.strip-window { top: 3px; height: 24px; min-width: 6px; border-radius: 4px; background: var(--colour-loss); }
+.strip-today { left: 0; top: 0; width: 4px; height: 30px; background: var(--colour-ink); }
+.strip-lapse { top: 2px; width: 3px; height: 26px; background: var(--colour-secondary); }
+
+#gift-card { flex-direction: row; align-items: center; gap: var(--space-medium); padding-block: 12px; }
+#gift-card > p { flex: 1; font-size: var(--type-small); line-height: 1.3; }
+#gift-card .act { flex: none; align-items: flex-end; max-width: 520px; text-align: right; }
+
+/* What a command just did. A favour done has a card of its own. */
+.result { display: flex; flex-direction: column; gap: 4px; font-size: var(--type-body); }
+.done > .caps-label { color: var(--colour-profit); }
+.done-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.done-tiles .tile { padding: 10px 20px; background: var(--colour-background); }
+.done-tiles .gain .tile-figure { color: var(--colour-profit); }
+.done-lines { display: flex; flex-wrap: wrap; gap: 0 var(--space-large); font-size: var(--type-small); }
+
+/* A favour done and a new offer at once: both are set closer. */
+.crowded .audience-business, .crowded .audience { gap: 6px; }
+.crowded #nothing.aud-card { padding-block: 6px; }
+.crowded .aud-card { padding-block: 6px; gap: 4px; }
+.crowded .done { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; column-gap: var(--space-medium); }
+.crowded .done > .done-tiles, .crowded .done > .done-lines { grid-column: 1 / -1; }
+.crowded .done h3 { font-size: var(--type-body); }
+.crowded .done-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+.crowded .done-tiles .caps-label, .crowded .done-tiles .tile-figure { white-space: nowrap; }
+.crowded .done-tiles .tile { flex-direction: row; align-items: baseline; gap: var(--space-small); padding-block: 6px; }
+.crowded .done-tiles .tile-figure { font-size: var(--type-large); }
+.crowded .done-tiles .tile-note { font-size: var(--type-label); }
+.crowded #offer { gap: 4px; }
+.crowded #offer .quotation { font-size: var(--type-large); }
+.crowded .offer-tiles .tile { padding-block: 8px; gap: 0; }
+.crowded .offer-tiles .tile-figure { font-size: var(--type-large); }
+.crowded .offer-tiles .tile-note { font-size: var(--type-label); }
+.crowded .offer-terms { gap: 0; line-height: 1.25; }
+.crowded .strip-row { height: 22px; line-height: 22px; }
+.crowded #offer .offer-actions button { min-height: 52px; }
+
+.audience-foot { display: flex; align-items: center; gap: var(--space-medium); margin-top: auto; padding-top: 12px; border-top: 1px solid var(--colour-edge); }
+
 .foot { align-items: center; }
 
-.favours-view { display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }
-.favours-view .card { width: 1300px; box-sizing: border-box; gap: 2px; padding: 8px var(--space-medium); }
-.favours-view #debts { gap: 0; }
+/*
+ * The list of favours, as a screen of the port and laid over the chart: the heading at the top, the
+ * cards under it and the way back at the foot, at the same places in both.
+ */
+[data-screen='favours'] .screen, .overlay:has(> .favours-view) {
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 14px;
+  padding: 20px 100px 24px;
+  box-sizing: border-box;
+}
+[data-screen='favours'] .screen > .foot, .overlay:has(> .favours-view) > button { align-self: flex-start; }
+.favours-view { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; font-variant-numeric: tabular-nums; }
+.favours-view h2 { font-size: 48px; line-height: 1.15; }
+/* Three favours and a debt fit; with debts to many houses the list scrolls. */
+.favours-list { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+.favours-view .card { flex: none; border-width: 1px; border-color: var(--colour-edge); border-radius: 10px; }
+.favours-view .held-card {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 780px;
+  align-items: center;
+  gap: 8px var(--space-medium);
+  padding: 12px var(--space-medium);
+}
+.held-card > .medallion { grid-row: 1 / span 2; align-self: start; }
+.held-name .task { font: 600 var(--type-large) / 1.25 var(--font-heading); text-wrap: balance; }
+.held-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-small); align-self: stretch; }
+.held-tiles .tile { padding: 6px 16px; gap: 0; background: var(--colour-background); }
+.held-tiles .tile-figure { font-size: var(--type-large); }
+.held-tiles .tile-note { line-height: 1.3; text-wrap: balance; }
+.held-words { grid-column: 2 / -1; font-size: var(--type-small); line-height: 1.3; text-wrap: pretty; }
+/* After the career there is nothing to show in figures. */
+.held-tiles:empty { display: none; }
+.held-tiles:empty + .held-words { grid-column: 2 / -1; }
+.favours-view #debts { gap: 8px; }
+#debts h3 { font: 600 40px / 1.15 var(--font-heading); }
+.debt-lines { display: flex; flex-direction: column; gap: 8px; }
+.debt-line { display: flex; align-items: center; gap: var(--space-medium); }
+#no-favours { font: 600 var(--type-large) / 1.25 var(--font-heading); }
 
-.broken-warning { display: flex; align-items: center; justify-content: center; gap: var(--space-medium); }
+.broken-warning { text-align: center; }
 .broken-warning[hidden] { display: none; }
-.broken-warning button { min-width: 0; }
 
 .help.about .help-groups section { width: 480px; }
 .help.about .help-groups section:first-child { width: 480px; }
@@ -497,59 +876,80 @@ button.small {
 .calendar .due text { fill: var(--colour-panel); }
 /* Four across: each as wide as its word needs. */
 .chart-panel .row.four > * { flex: auto; padding-inline: 4px; }
-/* What a trade broke: one line for each thing, clear of the edges. */
-[data-screen='market'] #message { white-space: pre-line; max-width: 1700px; }
 /* The days a favour's last day may be, and the number of one not yet known. */
 .calendar .due.unsure rect { fill: var(--colour-panel); stroke: var(--colour-lapis); stroke-width: 2; stroke-dasharray: 5 3; }
 .calendar .due.unsure text { fill: var(--colour-lapis); }
 #due-list { max-width: 1760px; }
 .calendar .due-span { stroke: var(--colour-lapis); stroke-width: 2; }
 
-/* --- Property, retirement and the life summary --- */
+/* --- Property: the patron's side panel, a card for each thing to be bought --- */
 
-.port-menu button.retire { margin-top: var(--space-small); }
-/* Nine entries: a property holder with favours, at a ruler's port. */
-.port-menu.full { gap: 8px; }
-.port-menu.full button { min-height: 58px; }
-.port-menu.full + .port-lately .events { max-height: 220px; }
-/* A save that failed is said above the list, which gives up room for it. */
-.port-menu.crowded + .port-lately:has(#save-problem) .events { max-height: 160px; }
-.port-menu.full + .port-lately:has(#save-problem) .events { max-height: 120px; }
-#career-over, #last-year { font-weight: 600; }
-
-#property { display: flex; flex-direction: column; gap: var(--space-small); }
+#title-held { font-size: var(--type-small); line-height: 1.3; color: var(--colour-bright-gold); text-wrap: balance; }
 [data-screen='property'] [hidden] { display: none; }
+.side-content.property-side { gap: 12px; padding: 24px 64px; font-variant-numeric: tabular-nums; }
+#property { display: flex; flex-direction: column; gap: 14px; }
 [data-screen='property'] .property-row {
-  flex-direction: row;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 540px minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-large);
-  width: 1600px;
+  padding: 14px 30px;
+  border-width: 1px;
+  border-color: var(--colour-edge);
+  border-radius: 10px;
+}
+.property-what { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.property-what h3 { font-size: var(--type-large); line-height: 1.25; text-wrap: balance; }
+.property-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-small); }
+.property-tiles .tile { padding: 8px 18px; background: var(--colour-background); }
+.property-place { font-size: var(--type-small); color: var(--colour-secondary); }
+.property-action { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.property-action button.look-main { min-height: 56px; }
+.property-action .why { line-height: 1.25; }
+.property-action .question { font-size: var(--type-body); text-wrap: balance; }
+.property-action .row > button.look-main { flex: 1; }
+.held-since { font: 600 var(--type-large) / 56px var(--font-heading); color: var(--colour-lapis); text-align: center; }
+/* Hung from the top, so that the title held does not move what is above it. */
+[data-screen='property'] .side-inner { justify-content: flex-start; padding-top: 240px; }
+.property-side > .foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--colour-edge); }
+
+/* --- Retirement and the life summary --- */
+
+[data-screen='summary'] .screen, [data-screen='retire'] .screen {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 20px 64px 24px;
   box-sizing: border-box;
 }
-.property-what { display: flex; flex-direction: column; gap: 4px; width: 820px; }
-.property-what h3 { font-size: var(--type-large); }
-.property-place { font-size: var(--type-small); color: var(--colour-secondary); }
-.property-action { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; }
-.property-action button { min-width: 160px; }
-.held-since { font-weight: 600; color: var(--colour-lapis); }
-
-[data-screen='summary'] .screen, [data-screen='retire'] .screen { gap: 10px; }
 [data-screen='retire'] h2 { font-size: 48px; line-height: 1.1; }
 [data-screen='summary'] h2 { line-height: 1.1; }
 [data-screen='summary'] [hidden] { display: none; }
-#consequences { width: 1600px; box-sizing: border-box; gap: 0; padding: 6px var(--space-medium); align-items: center; text-align: center; }
+[data-screen='summary'] .foot, [data-screen='retire'] .foot { margin-top: auto; }
+#consequences {
+  width: 100%;
+  box-sizing: border-box;
+  gap: 0;
+  padding: 8px var(--space-medium);
+  align-items: center;
+  border-width: 1px;
+  border-color: var(--colour-edge);
+  border-radius: 10px;
+  font-size: var(--type-small);
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+}
 .life {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 1600px;
+  width: 100%;
   box-sizing: border-box;
   padding: 10px var(--space-medium);
   background: var(--colour-panel);
-  border: var(--line) solid var(--colour-gold);
-  outline: var(--line) solid var(--colour-vermilion);
-  outline-offset: -7px;
+  border: 1px solid var(--colour-edge);
+  border-radius: 10px;
   font-variant-numeric: tabular-nums;
 }
 .life h3 { font-size: var(--type-large); }
@@ -561,14 +961,14 @@ button.small {
   text-wrap: balance;
   font: 600 40px / 1.25 var(--font-heading);
 }
-.life-figures { display: flex; justify-content: center; gap: var(--space-large); margin: 0; white-space: nowrap; }
-/* Nine figures at their largest need them closer. */
-.life-figures:has(#figure-debts) { gap: var(--space-medium); }
-.life-figures div { text-align: center; }
-.life-figures dt { color: var(--colour-secondary); font-size: var(--type-small); }
-.life-figures dd { margin: 0; font-weight: 600; }
+/* The question above takes room: the story is set smaller there, so that the fullest life fits. */
+[data-screen='retire'] #closing-line { font-size: var(--type-large); }
+.life-figures { display: flex; justify-content: center; align-items: stretch; gap: var(--space-small); align-self: stretch; white-space: nowrap; }
+.life-figures .tile { flex: 0 1 auto; min-width: 150px; align-items: center; padding: 6px 14px; background: var(--colour-background); }
+.life-figures .tile-figure { font-size: var(--type-large); }
+.life-figures .tile.is-loss .tile-figure { color: var(--colour-loss); }
 .houses { border-collapse: collapse; width: 1500px; font-size: var(--type-small); }
-.houses th, .houses td { padding: 1px var(--space-small); border-bottom: 1px solid var(--colour-land-edge); text-align: left; }
+.houses th, .houses td { padding: 1px var(--space-small); border-bottom: 1px solid var(--colour-rule); text-align: left; }
 .houses thead th { color: var(--colour-secondary); font-weight: 400; }
 .houses tr.untouched th, .houses tr.untouched td { color: var(--colour-secondary); font-weight: 400; }
 
@@ -795,5 +1195,6 @@ button.place:disabled .place-note { font-size: var(--type-small); }
 
 /* The sheet of parts that tests look at. */
 .sheet-row { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-medium); }
+.sheet-seal { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 300px; }
 .on-lapis-strip { padding: var(--space-medium) var(--space-large); background: var(--colour-lapis); gap: var(--space-large); }
 .sheet-places { display: grid; grid-template-columns: repeat(5, 300px); gap: 16px; }

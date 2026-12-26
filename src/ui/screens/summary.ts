@@ -3,20 +3,21 @@
 import { lifeSummary } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { lifeView } from '../career-view.ts';
-import { RETIRED_WORDS } from '../career-words.ts';
+import { HELP_BUTTON } from '../audience-words.ts';
+import { BACK_TO_TITLE, LIFE_HEADING, RETIRED_WORDS } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
 import { openHelp } from '../help.ts';
 
 export const summaryScreen: Screen = (root, app, show) => {
   const { world } = app;
   const state = app.state!;
-  const view = lifeView(world, lifeSummary(world, state), element('h2', { text: 'The life of a captain' }));
+  const view = lifeView(world, lifeSummary(world, state), element('h2', { text: LIFE_HEADING }));
   view.querySelector('h2')!.after(element('p', { id: 'retired', text: RETIRED_WORDS }));
 
-  const title = button('Back to the title screen', () => show('title'), 'small');
+  const title = button(BACK_TO_TITLE, () => show('title'), 'look-main');
   const foot = element('div', { className: 'row foot' }, title,
-    button('Help (F1)', () => openHelp(root, app), 'quiet small'));
-  const problem = element('p', { id: 'save-problem', className: 'warning' });
+    button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'));
+  const problem = element('p', { id: 'save-problem', className: 'notice-line' });
   const refresh = () => {
     problem.textContent = app.saveProblem === null ? '' : `\u26a0 ${app.saveProblem}`;
     problem.hidden = app.saveProblem === null;

@@ -6,7 +6,7 @@ import { fits } from './patron-states';
 import { holdTextFloor, textSizes } from './text-floor';
 
 const QUERY = 'screen=parts&debug=1&seed=1';
-const EMBLEMS = ['market', 'tavern', 'shipyard', 'audience', 'sleep', 'wait', 'sail'];
+const EMBLEMS = ['market', 'tavern', 'shipyard', 'audience', 'sleep', 'wait', 'sail', 'favours'];
 
 async function sheet(open: (query?: string) => Promise<Game>, number: number): Promise<Page> {
   const { page } = await open(`${QUERY}&page=${number}`);
@@ -148,7 +148,7 @@ test('each look of button and the place cards, allowed and refused', async ({ op
     expect(refused!.fill).not.toBe(allowed!.fill);
   }
   const places = await edge('button.place');
-  expect(places).toHaveLength(10);
+  expect(places).toHaveLength(11);
   for (const place of places) expect(place.style).toBe(place.refused ? 'dashed' : 'solid');
   const cards = await page.locator('button.place').evaluateAll((all) => all.map((each) => {
     const name = each.querySelector('.place-name')!;
@@ -174,7 +174,7 @@ test('each look of button and the place cards, allowed and refused', async ({ op
   for (const small of [false, true]) {
     for (const refused of [false, true]) expect(cards.some((card) => card.small === small && card.refused === refused)).toBe(true);
   }
-  await expect(page.locator('button.place svg[data-emblem]')).toHaveCount(10);
+  await expect(page.locator('button.place svg[data-emblem]')).toHaveCount(11);
   await expect(page.getByRole('button', { name: 'Set sail', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Set sail The coast is closed.' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Sleep one day costs 24 silver' })).toBeEnabled();

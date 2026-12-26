@@ -4,12 +4,14 @@
 import type { LifeSummary, World } from '../sim/index.ts';
 import { figureWords, homeWords, HOUSE_HEADINGS, houseUntouched, houseWords, lifeSpanWords } from './career-words.ts';
 import { element } from './dom.ts';
+import { tile } from './parts.ts';
 
 export function lifeView(world: World, summary: LifeSummary, heading: HTMLElement): HTMLElement {
-  const figures = element('dl', { className: 'life-figures' }, ...figureWords(summary).map(({ id, term, value, loss }) =>
-    element('div', {},
-      element('dt', { text: term }),
-      element('dd', { id: `figure-${id}`, text: value, className: loss ? 'loss' : '' }))));
+  const figures = element('div', { className: 'life-figures' }, ...figureWords(summary).map(({ id, term, value, loss }) => {
+    const made = tile({ label: term, figure: value, id: `figure-${id}` });
+    if (loss) made.classList.add('is-loss');
+    return made;
+  }));
   const rows = summary.patrons.map((house) => {
     const [name, ...rest] = houseWords(house);
     const row = element('tr', { id: `house-${house.id}`, className: houseUntouched(house) ? 'untouched' : '' },

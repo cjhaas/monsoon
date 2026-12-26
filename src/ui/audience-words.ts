@@ -2,7 +2,7 @@
 // The figures are the game's own; only the words are here.
 
 import type { DaySpan, DeadlineKind, Errand, Favour, FavourVoyage, GameState, Offer, World } from '../sim/index.ts';
-import { dayNumber, favourDeadline, offerLapse, unitsNotFrom } from '../sim/index.ts';
+import { dayNumber, favourDeadline, fromDayNumber, MONTH_NAMES, offerLapse, standingBand, unitsNotFrom } from '../sim/index.ts';
 import { dayWords } from './sailing-words.ts';
 import { dateWords, goodName, portName, silverWords } from './words.ts';
 
@@ -22,10 +22,10 @@ const units = (count: number, good: string) => `${count} ${count === 1 ? 'unit' 
 const known = ({ earliest, latest }: DaySpan) => earliest === latest;
 
 /** "3 and 19 April 1481", with as much said of the first day as tells the two apart. */
-export function betweenWords(world: World, { earliest, latest }: DaySpan): string {
+export function betweenWords(world: World, { earliest, latest }: DaySpan, joint = 'and'): string {
   const [from, to] = [dateWords(world, earliest).split(' '), dateWords(world, latest).split(' ')];
   const same = from[2] !== to[2] ? 0 : from[1] !== to[1] ? 1 : 2;
-  return `${from.slice(0, from.length - same).join(' ')} and ${to.join(' ')}`;
+  return `${from.slice(0, from.length - same).join(' ')} ${joint} ${to.join(' ')}`;
 }
 
 const arrivalsOf = (change: string) => (change.startsWith('opens:') ? 'the coast opening' : 'the turn');
@@ -91,11 +91,11 @@ function untilWords(world: World, errand: Errand, last: DaySpan): string {
   return `${what}. ${lastDayWords(world, last)}`;
 }
 
-export function lapseWords(world: World, state: GameState, offer: Offer): string {
-  const day = offerLapse(state, offer);
-  return day === null
+/** Said only of an offer with no day to accept by: where there is one, the strip gives it. */
+export function lapseWords(state: GameState, offer: Offer): string | null {
+  return offerLapse(state, offer) === null
     ? 'The house will withdraw this offer once it is too late to be done. Do not wait long.'
-    : `This offer stands until ${dateWords(world, day)}. After that day it cannot be accepted.`;
+    : null;
 }
 
 /** A favour\u2019s line in the calendar\u2019s numbered list. */
@@ -105,7 +105,9 @@ export function dueWords(world: World, number: number, shownAs: string, last: Da
 
 // --- The offer ---
 
-const STANDING_AT_RISK = 'Done, it raises your standing here. Fail, and it falls a little.';
+export const DONE_RAISES = 'Done, it raises your standing here.';
+export const FAIL_LOWERS = 'Fail, and it falls a little.';
+const STANDING_AT_RISK = `${DONE_RAISES} ${FAIL_LOWERS}`;
 
 /** What is asked, in the sentences the captain needs to decide by. The deadline is said apart. */
 export function offerWords(world: World, state: GameState, offer: Errand): string[] {
@@ -141,6 +143,139 @@ export function offerWords(world: World, state: GameState, offer: Errand): strin
   }
 }
 
+/** What the patron says in asking, set as a quotation. */
+export function spokenWords(world: World, offer: Offer): string {
+  switch (offer.kind) {
+    case 'deliver': {
+      const home = finishedAt(world, offer.patron);
+      return `Bring me ${goodName(world, offer.good)} from across the sea, and ${home} will remember you.`;
+    }
+    case 'houseGoods':
+      return `Take the ${goodName(world, offer.good)} of my house aboard, sell where you will, and bring me back the sum.`;
+    case 'envoy':
+      return `Carry my envoy to ${portName(world, offer.port)}, and bring me back the reply.`;
+    case 'stayAway':
+      return `Buy nothing and sell nothing at ${portName(world, offer.port)} for a time, and I will not forget it.`;
+  }
+}
+
+export interface TileWords {
+  label: string;
+  figure: string;
+  note: string;
+}
+
+/** The days left to do it, and the kind of deadline. */
+function timeTile(world: World, state: GameState, errand: Errand): TileWords {
+  const { last } = favourDeadline(world, state, errand);
+  const left = daysLeftWords(last, dayNumber(state, world));
+  return { label: 'Time left', figure: left.replace(/ left$/, ''), note: deadlineKindWords(world, errand) };
+}
+
+/** A favor held, in three figures, for the list of favors. */
+export function heldTiles(world: World, state: GameState, favour: Favour): TileWords[] {
+  const time = timeTile(world, state, favour);
+  switch (favour.kind) {
+    case 'deliver':
+      return [
+        { label: 'Bring', figure: `${favour.units} ${goodName(world, favour.good)}`, note: 'to the house' },
+        { label: 'Pays', figure: silverWords(favour.payment), note: 'for the lot' },
+        time,
+      ];
+    case 'houseGoods':
+      return [
+        { label: 'The house\u2019s goods', figure: `${favour.units} ${goodName(world, favour.good)}`, note: 'put aboard on trust' },
+        { label: 'Bring back', figure: silverWords(favour.sum), note: 'the price of the goods' },
+        time,
+      ];
+    case 'envoy':
+      return [
+        { label: 'Envoy to', figure: portName(world, favour.port), note: 'and back with the reply' },
+        { label: 'Pays', figure: silverWords(favour.payment), note: 'with the reply' },
+        time,
+      ];
+    case 'stayAway':
+      return [
+        { label: 'Stay away from', figure: portName(world, favour.port), note: 'no buying or selling' },
+        { label: 'Pays', figure: 'No silver', note: 'nothing to hand in' },
+        time,
+      ];
+  }
+}
+
+/** The offer in three figures: what is asked, what it pays, and the time left to do it. */
+export function offerTiles(world: World, state: GameState, offer: Offer): TileWords[] {
+  const time = timeTile(world, state, offer);
+  switch (offer.kind) {
+    case 'deliver':
+      return [
+        { label: 'Bring', figure: `${offer.units} ${goodName(world, offer.good)}`, note: 'to this house' },
+        { label: 'Pays', figure: silverWords(offer.payment), note: 'for the lot' },
+        time,
+      ];
+    case 'houseGoods':
+      return [
+        { label: 'Put aboard now', figure: `${offer.units} ${goodName(world, offer.good)}`, note: 'the house\u2019s own goods' },
+        { label: 'Bring back', figure: silverWords(offer.sum), note: 'the price of the goods' },
+        time,
+      ];
+    case 'envoy':
+      return [
+        { label: 'Carry an envoy to', figure: portName(world, offer.port), note: 'and bring the reply back here' },
+        { label: 'Pays', figure: silverWords(offer.payment), note: 'with the reply' },
+        time,
+      ];
+    case 'stayAway':
+      return [
+        { label: 'Stay away from', figure: portName(world, offer.port), note: 'no buying or selling of goods' },
+        { label: 'Pays', figure: 'No silver', note: 'nothing to hand in' },
+        time,
+      ];
+  }
+}
+
+/** The sentences under the tiles and the strip: what neither says. */
+export function offerTerms(world: World, state: GameState, offer: Offer): string[] {
+  const first = firstDayWords(world, state, offer);
+  // The tiles say what the first sentence of each kind says, and the strip gives the dates.
+  const said = offerWords(world, state, offer).slice(1).filter((line) => line !== STANDING_AT_RISK);
+  return first === null ? said : [first, ...said];
+}
+
+/** Whether done or failed, the favour moves the standing: all but the house\u2019s goods say so in one pair of lines. */
+export const riskShown = (offer: Offer) => offer.kind !== 'houseGoods';
+
+// --- The deadline strip ---
+
+export const shortMonth = (month: number) => MONTH_NAMES[month - 1]!.slice(0, 3);
+
+export const TODAY = 'Today';
+
+export const closesWords = (world: World, day: number) => `Offer closes ${dateWords(world, day).replace(/ \d{4}$/, '')}`;
+
+/** The strip\u2019s label over the last day: one date once it is known, else the span it may fall in. */
+export const dueLabelWords = (world: World, last: DaySpan) =>
+  `Last day: ${known(last) ? dateWords(world, last.latest) : betweenWords(world, last, 'to')}`;
+
+const DATE = new RegExp(`(?<!\\d)\\d{1,2} (?:${MONTH_NAMES.join('|')})(?: \\d{4})?`, 'g');
+
+/** The same words, with no place inside a date where a line may break. */
+export const unbrokenDates = (text: string) => text.replace(DATE, (date) => date.replaceAll(' ', '\u00a0'));
+
+/** The first day of a span given by its day alone, as in "5 to 6 November". */
+const SPAN_START = new RegExp(`(?<!\\d)(\\d{1,2}) (to|and) (?=\\d{1,2}[ \u00a0](?:${MONTH_NAMES.join('|')}))`, 'g');
+
+/** With no place to break a line inside a date, a span of days or a name of more than one word. */
+export function unbrokenNames(world: World, text: string): string {
+  const shown = world.patrons.patrons.flatMap(({ shownAs, title }) => [shownAs, capital(shownAs), title.name]);
+  const names = [...shown, ...world.patrons.bands.map((band) => band.name), ...world.ports.map((port) => port.name),
+    ...world.ships.map((ship) => ship.name)]
+    .filter((name) => name.includes(' '))
+    .sort((a, b) => b.length - a.length);
+  const whole = names.reduce((done, name) => done.replaceAll(name, name.replaceAll(' ', '\u00a0')), text);
+  return unbrokenDates(whole).replace(SPAN_START, '$1\u00a0$2\u00a0');
+}
+
 export function greatWords(world: World): string {
   const factor = world.patrons.greatStandingFactor;
   return `A great favor. It counts for more with this house: ${factor === 2 ? 'twice' : `${factor} times`} the standing.`;
@@ -166,14 +301,68 @@ export function standingHereWords(trade: boolean, favoured: boolean, title: stri
   return has.length === 0 ? 'You have no privileges here yet.' : `Here you have ${listWords(has)}.`;
 }
 
+export interface NextLevel {
+  label: string;
+  gets: string[];
+  how: string;
+}
+
 /** What the next band brings and how it is reached, by the id of the present band. */
-export const NEXT_BAND_WORDS: Readonly<Record<string, string>> = {
-  stranger: 'At Known the house will ask you to carry its envoys. Standing is won by doing favors and by giving gifts.',
-  known: 'At Trusted the house will trust you with its own goods, you buy and sell here at better prices, and you may buy a house. Favors and gifts raise your standing.',
-  trusted: 'At Favored you are given a title, repairs and ships cost less here, great favors may be asked, and you may buy a compound. Only favors reach it: gifts stop short.',
-  favoured: 'Next, Of the house: you may buy land, once you have done a great favor here. Only favors reach it: gifts raise you no further.',
-  house: 'This is the highest standing there is. Stay away more than a year and it will begin to slip.',
-};
+export function nextLevel(world: World, bandId: string): NextLevel {
+  const { bands } = world.patrons;
+  const next = bands[bands.findIndex((band) => band.id === bandId) + 1];
+  if (next === undefined) {
+    return { label: 'The highest standing', gets: [], how: 'This is the highest standing there is. Stay away more than a year and it will begin to slip.' };
+  }
+  const label = next.id === 'house' ? `Next, ${next.name}` : `At ${next.name} you get`;
+  switch (next.id) {
+    case 'known':
+      return { label, gets: ['Envoy errands to carry'], how: 'Standing is won by doing favors and by giving gifts.' };
+    case 'trusted':
+      return { label, gets: ['House goods on trust', 'Better prices here', 'The right to buy a house'], how: 'Favors and gifts raise your standing.' };
+    case 'favoured':
+      return {
+        label,
+        gets: ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
+        how: 'Only favors reach it: gifts stop short.',
+      };
+    default:
+      return {
+        label,
+        gets: ['You may buy land, once you have done a great favor here'],
+        how: 'Only favors reach it: gifts raise you no further.',
+      };
+  }
+}
+
+// --- A favour done ---
+
+export const DONE_KICKER = '\u25b2 Favor done';
+
+/** The done card\u2019s heading: the silver is in its tile. */
+export const doneHeading = (shownAs: string, reply: boolean) =>
+  (reply ? `The reply is delivered to ${shownAs}` : `The favor for ${shownAs} is done`);
+
+/** The silver that changed hands, as a tile. `paid` is the sum brought back for a house\u2019s goods. */
+export function paidTile(payment: number, paid: number | undefined, reply: boolean): TileWords {
+  if (paid !== undefined) return { label: 'You paid', figure: `\u2212${silverWords(paid)}`, note: 'for the goods' };
+  return { label: 'You were paid', figure: `+${silverWords(payment)}`, note: reply ? 'for the reply' : 'for the lot' };
+}
+
+/** The standing won, as a tile, with the band it has left the captain in. */
+export function standingTile(world: World, before: number, after: number): TileWords {
+  const { bands } = world.patrons;
+  const band = standingBand(world, after);
+  const next = bands[bands.findIndex((each) => each.id === band.id) + 1];
+  // A new level has a line of its own in the same card, so the note does not name it again.
+  const risen = standingBand(world, before).id !== band.id;
+  const ahead = next === undefined ? 'the highest there is' : `${next.name} is the next step`;
+  return {
+    label: YOUR_STANDING,
+    figure: `+${after - before}`,
+    note: risen ? capital(ahead) : `still ${band.name}${next === undefined ? ',' : ';'} ${ahead}`,
+  };
+}
 
 export const titleGivenWords = (shownAs: string, title: string) => `${capital(shownAs)} gives you a title: ${title}.`;
 
@@ -188,8 +377,6 @@ export function giftWords(world: World): string {
 
 export const giftTakenWords = (world: World, shownAs: string, gained: number) =>
   `Your gift of ${silverWords(world.patrons.giftSilver)} is taken: your standing with ${shownAs} has risen by ${gained}.`;
-
-export const standingRisenWords = (shownAs: string, gained: number) => `Your standing with ${shownAs} has risen by ${gained}.`;
 
 // --- Favours held ---
 
@@ -314,6 +501,19 @@ export function whereWords(world: World, favour: Favour, voyage: FavourVoyage | 
   return `To be finished at ${finishedAt(world, favour.patron)}.`;
 }
 
+export const FAVOURS_HEADING = 'Favors';
+export const NO_FAVOURS = 'You hold no favor. Ask for an audience in a port with a ruler.';
+export const DEBTS_HEADING = 'Debts';
+export const listedName = (shownAs: string, great: boolean) => `${capital(shownAs)}${great ? ' (a great favor)' : ''}`;
+export const listedTask = (world: World, favour: Errand) => `${taskWords(world, favour)}.`;
+
+/** The last day as the strip gives it: the days left are the tile\u2019s to say. */
+export function listedByWords(world: World, state: GameState, errand: Errand): string {
+  const first = firstDayWords(world, state, errand);
+  const due = `${dueLabelWords(world, favourDeadline(world, state, errand).last)}.`;
+  return first === null ? due : `${due} ${first}`;
+}
+
 export const debtListWords = (world: World, shownAs: string, debt: number, port: string) =>
   `You owe ${shownAs} ${silverWords(debt)}. It can be paid only in ${portName(world, port)}.`;
 
@@ -357,3 +557,24 @@ export function patronHelp(world: World): readonly { heading: string; lines: str
   ];
 }
 
+
+// --- The screen\u2019s own labels and buttons ---
+
+/** The most standing there can be, which ends the top level\u2019s bar. A rule test holds it to the game\u2019s own. */
+export const MOST_STANDING = 100;
+
+export const YOUR_STANDING = 'Your standing';
+export const standingListWords = (band: string) => `${YOUR_STANDING}: ${band}`;
+export const HERE_MARK = 'you are here';
+export const BAR_MARK = 'You';
+export const howFarWords = (band: string) => `How far through ${band}`;
+export const asksWords = (shownAs: string) => `${capital(shownAs)} asks a favor`;
+export const ACCEPT = 'Accept';
+export const DECLINE = 'Decline';
+export const heldKicker = (great: boolean) => (great ? '\u2605 A great favor held' : 'A favor held');
+export const DEBT_HEADING = 'A debt stands';
+export const payWords = (silver: number) => `Pay ${silverWords(silver)}`;
+export const giftButtonWords = (silver: number) => `Give a gift of ${silverWords(silver)}`;
+export const inHandWords = (silver: number) => `${silverWords(silver)} in hand`;
+export const PROPERTY_BUTTON = 'Property and title';
+export const HELP_BUTTON = 'Help (F1)';

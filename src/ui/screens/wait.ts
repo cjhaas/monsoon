@@ -3,7 +3,9 @@
 import { dailyCost, dayNumber, windForecast, type ForecastEntry } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { button, element } from '../dom.ts';
-import { isFarOff, outlookWords, rangeWords, waitCost, waitQuestion } from '../port-words.ts';
+import { emblem } from '../emblems.ts';
+import { noticeLine, sidePanel, tile } from '../parts.ts';
+import { isFarOff, outlookWords, rangeWords, stayWords, waitCost, waitQuestion } from '../port-words.ts';
 import { addEvent, dayWords, eventWords, type LogEntry } from '../sailing-words.ts';
 import { dateWords, portName, silverWords, namesOf } from '../words.ts';
 import { inPort } from './in-port.ts';
@@ -14,41 +16,71 @@ export const waitScreen: Screen = (root, app, show) => {
   if (state.place.kind !== 'port') throw new Error('Waiting needs a ship in port.');
 
   const body = element('div', { className: 'wait' });
-  const screen = inPort(root, show, element('h2', { text: `Waiting at ${portName(world, state.place.port)}` }), body);
+  const content = element('div', { className: 'side-content' }, body);
+  const panel = sidePanel({
+    emblem: emblem('wait', 220),
+    port: portName(world, state.place.port),
+    screen: 'Waiting',
+    date: dateWords(world, dayNumber(state, world)),
+    silver: state.silver.toLocaleString('en-GB'),
+  });
+  const screen = inPort(root, show, panel, content);
+  screen.back.className = 'look-quiet wait-back';
+  content.append(screen.back);
 
-  const costWords = (entry: ForecastEntry) => {
-    const { least, most } = waitCost(dailyCost(world, state!), dayNumber(state!, world), entry);
-    return `Waiting would cost about ${rangeWords(least, most)} silver`;
+  const costOf = (entry: ForecastEntry) => waitCost(dailyCost(world, state!), dayNumber(state!, world), entry);
+  const costFigure = (entry: ForecastEntry) => {
+    const { least, most } = costOf(entry);
+    return `${rangeWords(least, most)} silver`;
   };
   const farOff = (entry: ForecastEntry) => isFarOff(entry, dayNumber(state!, world), world.config.longWaitWeeks);
 
   function list(): void {
     const today = dayNumber(state!, world);
     const row = (entry: ForecastEntry) => {
-      const { most } = waitCost(dailyCost(world, state!), today, entry);
-      const choose = button(entry.name, () => ask(entry), 'small');
+      const cost = tile({ label: 'Waiting would cost about', figure: costFigure(entry) });
+      cost.classList.add('cost');
+      const when = tile({
+        label: 'Expected',
+        figure: outlookWords({ ...entry, name: '' }, today).trim(),
+        note: `${dateWords(world, entry.earliest)} to ${dateWords(world, entry.latest)}`,
+      });
+      when.classList.add('when');
+      // The warning lies above the name, so that a warned card is no taller than another.
+      const choose = element('div', { className: 'wait-choose' },
+        ...(costOf(entry).most > state!.silver ? [noticeLine('That may be more than you have')] : []),
+        button(entry.name, () => ask(entry), 'look-ordinary'));
       return element('div', { className: 'card', id: `wait-${entry.id.replace(':', '-')}` },
-        choose,
-        element('p', { text: `Expected ${outlookWords({ ...entry, name: '' }, today).trim()}: ${dateWords(world, entry.earliest)} to ${dateWords(world, entry.latest)}` }),
-        element('p', { className: 'cost', text: costWords(entry) }),
-        ...(most > state!.silver ? [element('p', { className: 'warning', text: '⚠ That may be more than you have' })] : []));
+        element('div', { className: 'wait-row' }, choose, when, cost));
     };
     const forecast = windForecast(world, state!);
     const far = forecast.filter(farOff);
     body.replaceChildren(
-      element('p', { text: `${silverWords(state!.silver)} in hand. What would you wait for?` }),
+      element('p', { className: 'wait-ask', text: 'What would you wait for?' }),
       ...forecast.filter((entry) => !farOff(entry)).map(row),
-      ...(far.length > 0 ? [element('section', { id: 'far-off' }, element('h3', { text: 'Far off' }), ...far.map(row))] : []),
+      ...(far.length > 0 ? [element('section', { id: 'far-off' }, element('h3', { className: 'caps-label', text: 'Far off' }), ...far.map(row))] : []),
     );
     body.querySelector('button')?.focus();
   }
 
+  /** A step after the list: one card, with what it is about as its heading and its buttons at its foot. */
+  function step(heading: HTMLElement, buttons: readonly HTMLButtonElement[], ...between: Node[]): void {
+    heading.classList.add('wait-question');
+    body.replaceChildren(element('div', { className: 'card wait-step' },
+      heading, ...between, element('div', { className: 'row' }, ...buttons)));
+  }
+  const tiles = (...each: HTMLElement[]) => element('div', { className: 'wait-tiles' }, ...each);
+
   function ask(entry: ForecastEntry): void {
-    const yes = button('Wait', () => wait(entry));
-    body.replaceChildren(
-      element('p', { id: 'question', text: waitQuestion(entry, dayNumber(state!, world)) }),
-      ...(farOff(entry) ? [element('p', { id: 'question-cost', text: `${costWords(entry)}.` })] : []),
-      element('div', { className: 'row' }, yes, button('Not now', list, 'quiet')),
+    const today = dayNumber(state!, world);
+    const yes = button('Wait', () => wait(entry), 'look-main');
+    step(
+      element('p', { id: 'question', text: waitQuestion(entry, today) }),
+      [yes, button('Not now', list, 'look-quiet')],
+      tiles(
+        tile({ label: 'You will stay', figure: stayWords(entry, today) }),
+        tile({ label: 'Waiting would cost about', figure: costFigure(entry) }),
+      ),
     );
     yes.focus();
   }
@@ -57,25 +89,26 @@ export const waitScreen: Screen = (root, app, show) => {
     const [before, silver] = [dayNumber(state!, world), state!.silver];
     const result = app.act({ type: 'waitForWind', change: entry.id });
     if (!result.ok) {
-      const parts: Node[] = [element('p', { id: 'message', className: 'warning', text: result.reason })];
-      if (state!.course !== null) {
-        parts.push(button('Drop the course', () => {
-          app.act({ type: 'clearCourse' });
-          ask(entry);
-        }));
-      }
-      body.replaceChildren(...parts, button('Not now', list, 'quiet'));
+      const no = button('Not now', list, 'look-quiet');
+      const drop = state!.course === null ? null : button('Drop the course', () => {
+        app.act({ type: 'clearCourse' });
+        ask(entry);
+      }, 'look-main');
+      step(element('p', { id: 'message', className: 'notice-line', text: result.reason }), drop === null ? [no] : [drop, no]);
+      (drop ?? no).focus();
       return;
     }
     const day = dayNumber(state!, world);
+    panel.querySelector('#date')!.textContent = dateWords(world, day);
+    panel.querySelector('#silver')!.textContent = state!.silver.toLocaleString('en-GB');
     // A merchant's advance comes in while waiting, and is not to be counted against the cost.
     const advanced = result.events.reduce((sum, event) => sum + (event.type === 'stakeGiven' ? event.silver : 0), 0);
-    const lines = [
-      element('p', { id: 'happened', text: `${entry.name}: ${dateWords(world, day)}` }),
-      element('p', { id: 'waited', text: `You waited ${dayWords(day - before)}.` }),
-      element('p', { id: 'spent', text: `Spent: ${silverWords(silver + advanced - state!.silver)}. In hand: ${silverWords(state!.silver)}.` }),
+    const figures = [
+      tile({ label: 'You waited', id: 'waited', figure: dayWords(day - before) }),
+      tile({ label: 'Spent', id: 'spent', figure: silverWords(silver + advanced - state!.silver) }),
+      tile({ label: 'In hand', id: 'in-hand', figure: silverWords(state!.silver) }),
+      ...(state!.owed > 0 ? [tile({ label: 'Owed', id: 'owed', figure: silverWords(state!.owed), warning: true })] : []),
     ];
-    if (state!.owed > 0) lines.push(element('p', { id: 'owed', className: 'warning', text: `⚠ ${silverWords(state!.owed)} is owed.` }));
     // What went on day after day is one line.
     const runs: LogEntry[] = [];
     for (const event of result.events) addEvent(runs, day, event, before);
@@ -83,8 +116,13 @@ export const waitScreen: Screen = (root, app, show) => {
       const words = eventWords(run.event, run.days, namesOf(world));
       return element('li', { className: words.loss ? 'loss' : '', text: words.text });
     });
-    const done = button('Done', () => show('port'));
-    body.replaceChildren(...lines, element('ul', { className: 'events' }, ...happened), done);
+    const done = button('Done', () => show('port'), 'look-main');
+    step(
+      element('p', { id: 'happened', text: `${entry.name}: ${dateWords(world, day)}` }),
+      [done],
+      tiles(...figures),
+      element('ul', { className: 'events' }, ...happened),
+    );
     done.focus();
   }
 

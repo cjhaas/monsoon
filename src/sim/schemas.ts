@@ -11,6 +11,7 @@ export const portSchema = z.strictObject({
   latitude: z.number().min(-90).max(90).describe('degrees north'),
   labelSide: z.enum(['left', 'top', 'right', 'bottom']).describe('side of the town its name is drawn'),
   picture: z.string().regex(/^[\w-]+\.webp$/, 'must name a .webp file').describe('the view of the port, in src/ui/assets/ports'),
+  lies: name.describe('where the port lies, in a sentence shown to the player; no rule reads it'),
 });
 
 export const goodSchema = z.strictObject({

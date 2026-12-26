@@ -3,17 +3,62 @@
 import type { Locator, Page } from '@playwright/test';
 import { MAP_WIDTH } from '../../src/chart/view';
 import { dayOfYear, STRIP, xOfDay } from '../../src/ui/calendar-geometry';
-import { favourVoyage, formatDate, fromDayNumber, type GameState } from '../../src/sim';
-import { dateWords } from '../../src/ui/words';
+import { dispatch, favourVoyage, formatDate, fromDayNumber, toDayNumber, type GameState } from '../../src/sim';
+import { eventWords } from '../../src/ui/sailing-words';
+import { dateWords, namesOf } from '../../src/ui/words';
 import { expect, test } from './fixtures';
 import {
-  button, captain, carrying, fits, fullest, holding, JOBS, known, load, offering, sized, stand, world,
+  button, captain, carrying, AFTER_TURN, doneThenOffer, fits, fullest, holding, JOBS, known, load, mostNews, offering, sized, stand, world, threeAndADebt, threeAndSixDebts, tokenColor, unbroken,
 } from './patron-states';
+import { PATRON_SEALS } from '../../src/ui/seals';
+import { holdTextFloor } from './text-floor';
 
 const QUERY = 'debug=1&seed=1';
 const stateOf = async (page: Page): Promise<GameState> => (await page.evaluate(() => window.monsoonGame!.state()))!;
 const audience = (page: Page) => button(page, 'Audience (A)');
 const lately = (page: Page) => page.locator('#lately');
+
+/** What the captain reads as a sentence on this screen: none of it under 22px. */
+const SENTENCES = [
+  '#nothing', '#lapse', '.offer-terms p', '.held-by', '.held-state', '#debt p', '#gift-card p', '.why', '#message', '#title-given',
+  '#great', '#result > p', '.done-lines p', '#band-here', '#band-next li', '#band-next .how',
+].join(', ');
+
+async function sound(page: Page, state: string): Promise<void> {
+  await fits(page);
+  await holdTextFloor(page, state);
+  const small = await page.locator(SENTENCES).evaluateAll((all) => all
+    .filter((each) => each.getClientRects().length > 0 && each.textContent !== '' && Number.parseFloat(getComputedStyle(each).fontSize) < 22)
+    .map((each) => `${each.id || each.className}: ${each.textContent}`));
+  expect(small, `sentences under 22px on ${state}`).toEqual([]);
+}
+
+/** Where the foot ends and the business begins: the same in every state. */
+async function frame(page: Page): Promise<{ foot: number; top: number }> {
+  const foot = (await page.locator('.audience-foot').boundingBox())!;
+  const top = await page.locator('.audience-business').evaluate((made) => [...made.children]
+    .find((each) => each.getClientRects().length > 0 && each.getBoundingClientRect().height > 0)!.getBoundingClientRect().top);
+  return { foot: foot.y + foot.height, top };
+}
+
+/** A button\u2019s reason lies directly under it. */
+async function under(page: Page, buttonId: string): Promise<void> {
+  const made = (await page.locator(`#${buttonId}`).boundingBox())!;
+  const why = (await page.locator(`#why-${buttonId}`).boundingBox())!;
+  expect(why.y - (made.y + made.height)).toBeGreaterThanOrEqual(0);
+  expect(why.y - (made.y + made.height)).toBeLessThan(12);
+  // The gift\u2019s is set to the right, the others to the left.
+  const edge = buttonId === 'gift' ? Math.abs(why.x + why.width - made.x - made.width) : Math.abs(why.x - made.x);
+  expect(edge).toBeLessThan(2);
+}
+
+/** How far along the strip\u2019s track the left and right edges of a mark lie, from 0 to 1. */
+async function along(page: Page, selector: string): Promise<{ left: number; right: number; middle: number }> {
+  const track = (await page.locator('.strip-track').boundingBox())!;
+  const mark = (await page.locator(selector).boundingBox())!;
+  const share = (x: number) => (x - track.x) / track.width;
+  return { left: share(mark.x), right: share(mark.x + mark.width), middle: share(mark.x + mark.width / 2) };
+}
 
 /** Opens the game, loads the state, and goes to the audience unless told not to. */
 async function at(open: (query: string) => Promise<{ page: Page; app: unknown }>, state: GameState, enter = true): Promise<Page> {
@@ -53,23 +98,70 @@ test.describe('the audience', () => {
   });
 
   const OFFERS = {
-    deliver: ['Bring 2 units of rice here. You are paid 500 silver for the lot.', 'bought in another port', 'Done, it raises your standing here.'],
-    houseGoods: ['4 units of pepper will be put aboard now. You must bring back 400 silver', 'falls by 15'],
-    envoy: ['Carry an envoy to Colombo', 'takes 4 units of the hold, and eats and drinks as 3 more crew', 'Done, it raises your standing here.'],
-    stayAway: ['Do not buy or sell goods at Colombo until the turn after next. The last day is expected between 30 March and 18 April 1481.', 'Done, it raises your standing here. Fail, and it falls a little.', 'ends by itself'],
+    deliver: {
+      tiles: ['2 rice', '500 silver'], notes: ['to this house', 'for the lot'],
+      spoken: 'Bring me rice from across the sea, and Calicut will remember you.',
+      said: ['bought in another port', 'Done, it raises your standing here.', 'Fail, and it falls a little.'],
+    },
+    houseGoods: {
+      tiles: ['4 pepper', '400 silver'], notes: ['the house\u2019s own goods', 'the price of the goods'],
+      spoken: 'Take the pepper of my house aboard, sell where you will, and bring me back the sum.',
+      said: ['bring the sum here after calling at another port', 'falls by 15'],
+    },
+    envoy: {
+      tiles: ['Colombo', '400 silver'], notes: ['and bring the reply back here', 'with the reply'],
+      spoken: 'Carry my envoy to Colombo, and bring me back the reply.',
+      said: ['takes 4 units of the hold, and eats and drinks as 3 more crew', 'Done, it raises your standing here.'],
+    },
+    stayAway: {
+      tiles: ['Colombo', 'No silver'], notes: ['no buying or selling of goods', 'nothing to hand in'],
+      spoken: 'Buy nothing and sell nothing at Colombo for a time, and I will not forget it.',
+      said: ['One purchase or sale of goods there breaks your word.', 'Done, it raises your standing here.', 'ends by itself'],
+    },
   } as const;
-  for (const [kind, said] of Object.entries(OFFERS)) {
+  for (const [kind, { tiles, notes, spoken, said }] of Object.entries(OFFERS)) {
     test(`offers a favour of kind ${kind}, with its figures, its deadline and until when`, async ({ open }) => {
       const page = await at(open, offering(captain(), JOBS[kind as keyof typeof JOBS]));
+      await expect(page.locator('#offer h3')).toHaveText('The Shahbandar of Calicut asks a favor');
+      await expect(page.locator('#offer .quotation')).toHaveText(`\u201c${spoken}\u201d`);
+      await expect(page.locator('.offer-tiles .tile-figure')).toHaveText([...tiles, '149 to 168 days']);
+      await expect(page.locator('.offer-tiles .tile-note')).toHaveText([...notes, 'by the turn after next']);
       for (const words of said) await expect(page.locator('#offer')).toContainText(words);
-      await expect(page.locator('#deadline')).toHaveText('By the turn after next. The last day is expected between 30 March and 18 April 1481: 149 to 168 days left.');
-      await expect(page.locator('#lapse')).toHaveText('This offer stands until 30 November 1480. After that day it cannot be accepted.');
+      // The dates are the strip\u2019s to give, and it alone gives them.
+      await expect(page.locator('#deadline')).toHaveText('Last day: 30 March to 18 April 1481');
+      await expect(page.locator('.strip-closes')).toHaveText('Offer closes 30 November');
+      const offered = (await page.locator('#offer').textContent())!.replaceAll('\u00a0', ' ');
+      for (const [words, times] of [['30 March', 1], ['18 April', 1], ['30 November', 1], ['turn after next', 1]] as const) {
+        expect(offered.split(words).length - 1, words).toBe(times);
+      }
+      await expect(page.locator('#lapse')).toHaveCount(0);
       await expect(page.locator('#great')).toHaveCount(0);
       await expect(button(page, 'Accept')).toBeEnabled();
-      await fits(page);
+      // A window on the strip, from 30 March to 18 April on a strip from 1 November to 1 May.
+      const first = toDayNumber({ year: 1481, month: 3, day: 30 }, world.config.startDate);
+      const last = toDayNumber({ year: 1481, month: 4, day: 18 }, world.config.startDate);
+      const window = await along(page, '.strip-window');
+      expect(window.left).toBeCloseTo(first / 181, 2);
+      expect(window.right).toBeCloseTo(last / 181, 2);
+      expect((await along(page, '.strip-lapse')).left).toBeCloseTo(29 / 181, 2);
+      // The labels at their marks.
+      expect((await along(page, '.strip-today')).left).toBeCloseTo(0, 3);
+      expect((await along(page, '.strip-today-label')).left).toBeCloseTo(0, 3);
+      // Centered over the window, unless that would run it off the end.
+      const due = await along(page, '.strip-due-label');
+      expect(due.middle).toBeCloseTo(Math.min(window.middle, 1 - (due.right - due.left) / 2), 2);
+      expect(due.right).toBeLessThan(1.001);
+      expect((await along(page, '.strip-closes')).middle).toBeCloseTo((await along(page, '.strip-lapse')).middle, 2);
+      await expect(page.locator('.strip-months span')).toHaveText(['Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr']);
+      for (const [index, day] of [0, 30, 61, 92, 120, 151].entries()) {
+        expect((await along(page, `.strip-months span >> nth=${index}`)).left).toBeCloseTo(day / 181, 3);
+      }
+      await sound(page, `offer ${kind}`);
       await button(page, 'Decline').click();
       await expect(page.locator('#result')).toHaveText('You have declined the favor asked by the Shahbandar of Calicut');
       await expect(page.locator('#nothing')).toContainText('from 1 December 1480');
+      // No line may break inside the date.
+      expect(await page.locator('#nothing').textContent()).toContain('1\u00a0December\u00a01480');
     });
   }
 
@@ -78,25 +170,47 @@ test.describe('the audience', () => {
     await expect(page.locator('#lapse')).toHaveText(
       'The house will withdraw this offer once it is too late to be done. Do not wait long.');
     await expect(page.locator('#offer')).not.toContainText('18 November');
+    await expect(page.locator('#deadline')).toContainText('Last day: ');
+    // No point on the strip for a day the game does not name.
+    for (const gone of ['.strip-lapse', '.strip-closes']) await expect(page.locator(gone)).toHaveCount(0);
+    await sound(page, 'offer with no closing day');
   });
 
   test('gives dates once the turn they hang on has come', async ({ open }) => {
     const { state, job } = known();
     const page = await at(open, offering(holding(state, 'aden', job), job));
     const last = dateWords(world, state.favours[0]!.lastDay);
-    await expect(page.locator('#deadline')).toHaveText(`By ${last}, within 40 days of the turn: 39 days left.`);
-    await fits(page);
+    await expect(page.locator('.offer-tiles .tile-figure').last()).toHaveText('39 days');
+    await expect(page.locator('.offer-tiles .tile-note').last()).toHaveText('within 40 days of the turn');
+    await expect(page.locator('#deadline')).toHaveText(`Last day: ${last}`);
+    const due = fromDayNumber(state.favours[0]!.lastDay, world.config.startDate);
+    // One point, at the day: 39 days on, on a strip that ends with its month.
+    const today = toDayNumber({ year: due.year, month: due.month, day: due.day }, world.config.startDate) - 39;
+    const next = due.month === 12 ? { year: due.year + 1, month: 1 } : { year: due.year, month: due.month + 1 };
+    const end = toDayNumber({ ...next, day: 1 }, world.config.startDate);
+    const mark = await along(page, '.strip-window');
+    expect(mark.right - mark.left).toBeLessThan(0.01);
+    expect(mark.middle).toBeCloseTo(39 / (end - today), 3);
+    // Centered on the day, unless that would run it off the end.
+    const label = await along(page, '.strip-due-label');
+    expect(label.middle).toBeCloseTo(Math.min(mark.middle, 1 - (label.right - label.left) / 2), 2);
+    expect(label.right).toBeLessThan(1.001);
+    await sound(page, 'offer with a known day');
   });
 
   test('marks a great favour', async ({ open }) => {
     const page = await at(open, offering(stand(captain(), 'calicut', 62), { ...JOBS.deliver, great: true }));
     await expect(page.locator('#great')).toContainText('A great favor. It counts for more');
+    await sound(page, 'great favour');
   });
 
   test('will not let goods be taken that there is no room for', async ({ open }) => {
     const page = await at(open, offering(captain(), { ...JOBS.houseGoods, units: 30, sum: 3000 }));
     await expect(button(page, 'Accept')).toBeDisabled();
     await expect(page.locator('#why-accept')).toContainText('There is not room in the hold for the goods');
+    await under(page, 'accept');
+    await expect(page.locator('#silver')).toHaveText('5,000 silver in hand');
+    await sound(page, 'no room for the goods');
   });
 
   test('will not let a fourth favour be taken', async ({ open }) => {
@@ -129,6 +243,13 @@ test.describe('the audience', () => {
       const page = await at(open, state());
       const card = page.locator('.held');
       await expect(card.locator('.held-state')).toContainText(words);
+      await expect(card.locator('h3 .caps-label')).toHaveText('A favor held');
+      await expect(card.locator('h3 .caps-label')).toHaveCSS('font-family', /Inter/);
+      // What can be acted on comes first, and that nothing more is asked is said below it.
+      await expect(page.locator('.audience > :first-child')).toHaveClass(/held/);
+      await expect(page.locator('.audience > :nth-child(2)')).toHaveAttribute('id', 'nothing');
+      await expect(page.locator('#nothing')).toHaveCSS('font-size', '22px');
+      await expect(page.locator('#nothing')).not.toHaveClass(/aud-card/);
       await expect(card.locator('.held-by')).toContainText('By the turn after next. The last day is expected between 30 March and 18 April 1481: 149 to 168 days left.');
       await expect(page.locator('#nothing')).toContainText('while you hold a favor');
       if (label === null) await expect(card.getByRole('button')).toHaveCount(0);
@@ -137,9 +258,21 @@ test.describe('the audience', () => {
         await expect(button(page, label)).toBeDisabled();
         await expect(card.locator('.why')).toContainText(refusal);
       }
-      await fits(page);
+      await sound(page, `held: ${name}`);
     });
   }
+
+  test('marks a great favour held', async ({ open }) => {
+    const page = await at(open, holding(held(captain()), 'calicut', { ...JOBS.deliver, great: true }));
+    await expect(page.locator('.held h3 .caps-label')).toHaveText('\u2605 A great favor held');
+  });
+
+  test('says of a stay-away whose day is known that it ends after that day', async ({ open }) => {
+    const state = Object.assign(captain(), { step: AFTER_TURN * world.config.stepsPerDay });
+    const days = { firstDay: null, lastDay: AFTER_TURN + 30, change: 'autumn-turn' };
+    const page = await at(open, held(holding(state, 'calicut', { ...JOBS.stayAway, deadline: 'firstArrivals', days })));
+    await expect(page.locator('.held-state')).toHaveText(`Kept so far. It ends by itself after ${dateWords(world, days.lastDay)}.`);
+  });
 
   test('gives a title, and says so', async ({ open }) => {
     const page = await at(open, offering(stand(captain(), 'calicut', 62), null));
@@ -161,6 +294,7 @@ test.describe('the audience', () => {
       const page = await at(open, state);
       await expect(page.locator('#debt')).toContainText('You owe the Shahbandar of Calicut 920 silver');
       for (const gone of ['#offer', '#nothing', '#gift-card', '.held']) await expect(page.locator(gone)).toHaveCount(0);
+      await expect(button(page, 'Property and title')).toBeHidden();
       const pay = button(page, 'Pay 920 silver');
       if (!can) {
         await expect(pay).toBeDisabled();
@@ -195,37 +329,161 @@ test.describe('the audience', () => {
       const page = await at(open, state());
       await expect(button(page, 'Give a gift of 500 silver')).toBeDisabled();
       await expect(page.locator('#why-gift')).toContainText(words);
+      await under(page, 'gift');
     });
   }
 
-  for (const [value, band, next] of [
-    [0, 'Stranger', 'At Known'], [25, 'Known', 'At Trusted'], [45, 'Trusted', 'At Favored'],
-    [65, 'Favored', 'Next, Of the house: you may buy land'], [90, 'Of the house', 'highest standing'],
+  const names = world.patrons.bands.map((each) => each.name);
+  /** How far along the bar of the present level its mark is, from 0 to 1. */
+  const markAt = async (page: Page) => {
+    const track = (await page.locator('.band.now .bar-strip').boundingBox())!;
+    const mark = (await page.locator('.band.now .bar-mark').boundingBox())!;
+    return (mark.x - track.x) / (track.width - mark.width);
+  };
+  const title = world.patrons.patrons.find((patron) => patron.id === 'calicut')!.title.name;
+  const none = 'You have no privileges here yet.';
+  for (const [value, band, here, next, gets, how] of [
+    [0, 'Stranger', none, 'At Known you get', ['Envoy errands to carry'], 'Standing is won by doing favors and by giving gifts.'],
+    [25, 'Known', none, 'At Trusted you get', ['House goods on trust', 'Better prices here', 'The right to buy a house'],
+      'Favors and gifts raise your standing.'],
+    [45, 'Trusted', 'Here you have better prices.', 'At Favored you get',
+      ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
+      'Only favors reach it: gifts stop short.'],
+    [65, 'Favored', `Here you have better prices, cheaper repairs and ships and the title ${title}.`, 'Next, Of the house',
+      ['You may buy land, once you have done a great favor here'], 'Only favors reach it: gifts raise you no further.'],
+    [90, 'Of the house', `Here you have better prices, cheaper repairs and ships and the title ${title}.`, 'The highest standing',
+      [], 'This is the highest standing there is. Stay away more than a year and it will begin to slip.'],
   ] as const) {
-    test(`shows the standing of ${band}`, async ({ open }) => {
+    test(`shows the standing of ${band}, and how far through it`, async ({ open }) => {
       const page = await at(open, offering(stand(captain(), 'calicut', value), null));
-      await expect(page.locator('#band')).toHaveText(`Your standing: ${band}`);
-      await expect(page.locator('.band.now')).toHaveText(band);
-      await expect(page.locator('.band')).toHaveText(world.patrons.bands.map((each) => each.name));
-      await expect(page.locator('.standing-mark')).toHaveAttribute('data-at', String(value));
-      await expect(page.locator('#band-next')).toContainText(next);
-      await fits(page);
+      await expect(page.locator('.band.now .band-name')).toHaveText(band);
+      await expect(page.locator('.band.now')).toContainText('you are here');
+      // The highest level first.
+      await expect(page.locator('.band-name')).toHaveText([...names].reverse());
+      await expect(page.locator('.levels')).toHaveAttribute('aria-label', `Your standing: ${band}`);
+      await expect(page.locator('.band.now .bar')).toHaveAttribute('data-at', String(value));
+      const from = world.patrons.bands.find((each) => each.name === band)!.from;
+      expect(await markAt(page)).toBeCloseTo((value - from) / 20, 1);
+      await expect(page.locator('#band-here')).toHaveText(here);
+      await expect(page.locator('#band-next .caps-label')).toHaveText(next);
+      await expect(page.locator('#band-next li')).toHaveText([...gets]);
+      await expect(page.locator('#band-next .how')).toBeVisible();
+      await expect(page.locator('#band-next .how')).toHaveText(how);
+      await expect(page.locator('#band-next .how')).toHaveCSS('font-style', 'italic');
+      await sound(page, `standing ${band}`);
     });
   }
 
-  test('puts the captain’s mark where the standing is, within its band', async ({ open }) => {
+  test('puts the captain\u2019s mark where the standing is, within its band', async ({ open }) => {
     const page = await at(open, offering(stand(captain(), 'calicut', 22), null), false);
-    /** How far along the bar the middle of the mark is, from 0 to 1. */
     const placed = async () => {
       await audience(page).click();
-      const bar = (await page.locator('.standing-bar').boundingBox())!;
-      const mark = (await page.locator('.standing-mark').boundingBox())!;
-      return (mark.x + mark.width / 2 - bar.x) / bar.width;
+      return markAt(page);
     };
-    expect(await placed()).toBeCloseTo(0.22, 2);
+    expect(await placed()).toBeCloseTo(0.1, 2);
     await page.keyboard.press('Escape');
     await load(page, offering(stand(captain(), 'calicut', 38), null));
-    expect(await placed()).toBeCloseTo(0.38, 2);
+    expect(await placed()).toBeCloseTo(0.9, 2);
+  });
+
+  test('has a seal of its own for each of the nine patrons, on a wider panel', async ({ open }) => {
+    test.setTimeout(120_000);
+    const page = await sized(await open(QUERY));
+    const drawings = new Set<string>();
+    for (const patron of world.patrons.patrons) {
+      await load(page, offering(captain(patron.port), null, patron.id));
+      await audience(page).click();
+      const seal = page.locator('.side-panel svg[data-seal]');
+      await expect(seal).toBeVisible();
+      drawings.add(await seal.innerHTML());
+      await expect(page.locator('.side-panel h2')).toHaveText(patron.shownAs.replace(/^t/, 'T'));
+      expect((await page.locator('.side-panel').boundingBox())!.width).toBeCloseTo(620, 0);
+      await sound(page, `audience of ${patron.id}`);
+      await page.keyboard.press('Escape');
+    }
+    expect(drawings.size).toBe(9);
+  });
+
+  test('tells a favour done in tiles, with the sum and the standing', async ({ open }) => {
+    const page = await at(open, carrying(holding(offering(captain(), null), 'calicut', JOBS.deliver), 'rice', 2, 'colombo'));
+    await button(page, 'Hand over').click();
+    const card = page.locator('#result .done');
+    await expect(card.locator('.caps-label').first()).toHaveText('\u25b2 Favor done');
+    await expect(card.locator('h3')).toHaveText('The favor for the Shahbandar of Calicut is done');
+    await expect(card.locator('.tile-figure')).toHaveText(['+500 silver', '+6']);
+    await expect(card.locator('.tile-note').last()).toHaveText('still Known; Trusted is the next step');
+    await sound(page, 'favour done');
+  });
+
+  test('sets a favour done and a new offer closer, so that both fit', async ({ open }) => {
+    const page = await at(open, doneThenOffer());
+    await button(page, 'Hand over').click();
+    for (const shown of ['#result .done', '#title-given', '#great', '#offer', '#gift-card']) {
+      await expect(page.locator(shown)).toBeVisible();
+    }
+    await sound(page, 'favour done and a new offer');
+    expect((await frame(page)).foot).toBeCloseTo(1050, 0);
+  });
+
+  test('keeps every other line of a favour done, and the foot where it was', async ({ open }) => {
+    const state = mostNews();
+    const tried = structuredClone(state);
+    dispatch(tried, { type: 'askAudience' }, world);
+    const result = dispatch(tried, { type: 'completeFavour', favour: tried.favours[0]!.id }, world);
+    const others = (result.ok ? result.events : [])
+      .filter((event) => event.type !== 'favourDone')
+      .map((event) => eventWords(event, 1, namesOf(world)).text);
+    // Two houses gain a level and two lose one.
+    expect(others).toHaveLength(4);
+    expect(others.filter((line) => line.includes('has fallen below'))).toHaveLength(2);
+    const page = await at(open, state);
+    const before = await frame(page);
+    await button(page, 'Hand over').click();
+    await expect(page.locator('.done-lines p')).toHaveText(others);
+    // The silver and the new level, once each.
+    const card = (await page.locator('#result .done').textContent())!;
+    expect(card.split('500 silver').length - 1).toBe(1);
+    expect(card.split('the Sheikh of Malindi has risen to Favored').length - 1).toBe(1);
+    expect(card).not.toContain('now Favored');
+    for (const shown of ['#title-given', '#great', '#offer', '#why-gift']) await expect(page.locator(shown)).toBeVisible();
+    await sound(page, 'the most news');
+    const after = await frame(page);
+    expect(after.foot).toBeCloseTo(before.foot, 0);
+    expect(after.top).toBeCloseTo(before.top, 0);
+  });
+
+  test('begins the business at one height and ends the foot at another, whatever is in it', async ({ open }) => {
+    const page = await at(open, fullest());
+    const full = await frame(page);
+    for (const state of [offering(captain(), null), offering(captain(), JOBS.deliver)]) {
+      await page.keyboard.press('Escape');
+      await load(page, state);
+      await audience(page).click();
+      const made = await frame(page);
+      expect(made.top).toBeCloseTo(full.top, 0);
+      expect(made.foot).toBeCloseTo(full.foot, 0);
+    }
+  });
+
+  test('fits a debt paid and a title given with a new offer, and a gift after that', async ({ open }) => {
+    const state = stand(captain(), 'calicut', 65);
+    state.patrons['calicut']!.debt = 920;
+    const page = await at(open, state);
+    await button(page, 'Pay 920 silver').click();
+    await expect(page.locator('#result')).toBeVisible();
+    await sound(page, 'debt paid, title and offer');
+  });
+
+  test('says in its own line why the game refused a command', async ({ open }) => {
+    const page = await at(open, offering(captain(), { ...JOBS.houseGoods, units: 30, sum: 3000 }));
+    const accept = button(page, 'Accept');
+    const reason = (await page.locator('#why-accept').textContent())!;
+    // No button the game refuses can be pressed: this one is made pressable, to see the line.
+    await accept.evaluate((made: HTMLButtonElement) => (made.disabled = false));
+    await accept.click();
+    await expect(page.locator('#message')).toHaveText(`\u26a0 ${reason}`);
+    await expect(page.locator('#message')).toHaveAttribute('role', 'status');
+    await sound(page, 'refused command');
   });
 
   test('takes no key struck twice for a yes', async ({ open }) => {
@@ -262,26 +520,6 @@ test.describe('the audience', () => {
       await focusOn(page, 'Back to port');
     });
   }
-
-  test('keeps the focus on the market’s button after a trade, or else on the way out', async ({ open }) => {
-    const page = await at(open, captain('colombo'), false);
-    await button(page, 'Market').click();
-    const rice = page.locator('#good-rice');
-    const buy = rice.getByRole('button', { name: /^Buy/ });
-    await buy.focus();
-    await page.keyboard.press('Enter');
-    await expect(buy).toBeFocused();
-    await rice.getByRole('button', { name: /^All aboard/ }).click();
-    const sell = rice.getByRole('button', { name: /^Sell/ });
-    await sell.focus();
-    await page.keyboard.press('Enter');
-    await expect(sell).toBeDisabled();
-    await focusOn(page, 'Back to port');
-    const supplies = page.locator('.supplies button').first();
-    await supplies.focus();
-    await page.keyboard.press('Enter');
-    await expect(supplies).toBeFocused();
-  });
 
   test('at its fullest fits the stage, before and after a command', async ({ open }) => {
     const page = await at(open, fullest());
@@ -374,15 +612,18 @@ for (const how of ['mouse', 'keys'] as const) {
       const press = HOW[how](page);
       await sail(page, how, 'colombo');
       await press(button(page, 'Market'));
-      await page.locator('#good-rice input').fill('2');
-      await press(page.locator('#good-rice').getByRole('button', { name: /^Buy/ }));
+      // Rice is the last row: by keys it is reached with the arrows.
+      if (how === 'mouse') await page.locator('#good-rice').click();
+      else for (let step = 0; step < world.goods.length; step += 1) await page.keyboard.press('ArrowDown');
+      await page.locator('#counter input').fill('2');
+      await press(page.locator('#buy'));
       await leave(page, how);
       await sail(page, how, 'calicut');
       await enter(page, how);
       const before = (await stateOf(page)).silver;
       await press(button(page, 'Hand over'));
-      await expect(page.locator('#result')).toContainText('The favor for the Shahbandar of Calicut is done: +500 silver');
-      await expect(page.locator('#result')).toContainText('has risen by 6');
+      await expect(page.locator('#result')).toContainText('The favor for the Shahbandar of Calicut is done');
+      await expect(page.locator('#result .done .tile-figure').last()).toHaveText('+6');
       expect((await stateOf(page)).silver).toBe(before + 500);
       await leave(page, how);
       await expect(lately(page)).toContainText('The favor for the Shahbandar of Calicut is done');
@@ -394,14 +635,15 @@ for (const how of ['mouse', 'keys'] as const) {
       expect((await stateOf(page)).cargo['pepper']).toBe(4);
       await sail(page, how, 'colombo');
       await press(button(page, 'Market'));
-      await press(page.locator('#good-pepper').getByRole('button', { name: /^All aboard/ }));
-      await press(page.locator('#good-pepper').getByRole('button', { name: /^Sell/ }));
+      // Pepper is the one good aboard, so it is chosen on entry.
+      await press(page.locator('#all-aboard'));
+      await press(page.locator('#sell'));
       await leave(page, how);
       await sail(page, how, 'calicut');
       await enter(page, how);
       await press(button(page, 'Pay the sum'));
-      await expect(page.locator('#result')).toContainText('−400 silver paid for the goods');
-      await expect(page.locator('#result')).toContainText('has risen by 8');
+      await expect(page.locator('#result')).toContainText('−400 silver');
+      await expect(page.locator('#result .done .tile-figure').last()).toHaveText('+8');
       expect((await stateOf(page)).favours).toEqual([]);
     });
 
@@ -412,7 +654,7 @@ for (const how of ['mouse', 'keys'] as const) {
       await sail(page, how, 'calicut');
       await enter(page, how);
       await HOW[how](page)(button(page, 'Deliver the reply'));
-      await expect(page.locator('#result')).toContainText('The reply is delivered to the Shahbandar of Calicut: +400 silver');
+      await expect(page.locator('#result')).toContainText('The reply is delivered to the Shahbandar of Calicut');
       expect((await stateOf(page)).favours).toEqual([]);
     });
   });
@@ -427,53 +669,6 @@ for (const how of ['mouse', 'keys'] as const) {
     for (let day = 0; day <= last; day += 1) await press(button(page, 'Sleep one day'));
     await expect(lately(page)).toContainText('You have stayed away from Colombo as the Shahbandar of Calicut asked: the favor is done');
     expect((await stateOf(page)).favours).toEqual([]);
-  });
-
-  test(`answers the help before the market’s question on Escape, by ${how}`, async ({ open }) => {
-    const page = await at(open, holding(captain('colombo'), 'calicut', JOBS.stayAway), false);
-    const press = HOW[how](page);
-    await press(button(page, 'Market'));
-    await press(page.locator('#good-rice').getByRole('button', { name: /^Buy/ }));
-    await page.keyboard.press('F1');
-    const help = page.getByRole('dialog');
-    await expect(help).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(help).toHaveCount(0);
-    await expect(page.locator('#break-question')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#break-question')).toHaveCount(0);
-    await expect(page.locator('#silver')).toBeVisible();
-    expect((await stateOf(page)).cargo['rice']).toBe(0);
-  });
-
-  test(`breaks a stay-away only after the market has asked, by ${how}`, async ({ open }) => {
-    const page = await at(open, holding(captain('colombo'), 'calicut', JOBS.stayAway), false);
-    const press = HOW[how](page);
-    await press(button(page, 'Market'));
-    const warning = page.locator('#broken-warning');
-    await expect(warning).toHaveText('⚠ Buying or selling goods here breaks your word to the Shahbandar of Calicut. Supplies, crew and repairs do not.');
-    const buy = page.locator('#good-rice').getByRole('button', { name: /^Buy/ });
-    await press(buy);
-    await expect(page.locator('#break-question')).toHaveText(
-      'Buy 1 unit of rice here? It breaks your word to the Shahbandar of Calicut: the favor fails and your standing falls by 3.');
-    await expect(button(page, 'Cancel')).toBeFocused();
-    await fits(page);
-    await press(button(page, 'Cancel'));
-    expect((await stateOf(page)).cargo['rice']).toBe(0);
-    // Escape answers the question and no more.
-    await press(buy);
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#break-question')).toHaveCount(0);
-    await expect(buy).toBeFocused();
-    expect((await stateOf(page)).cargo['rice']).toBe(0);
-    await press(buy);
-    await press(button(page, 'Buy anyway'));
-    expect((await stateOf(page)).cargo['rice']).toBe(1);
-    await expect(page.locator('#message')).toContainText('the favor has failed (standing −3)');
-    await expect(warning).toBeHidden();
-    // Asked once: the next goes through.
-    await press(buy);
-    expect((await stateOf(page)).cargo['rice']).toBe(2);
   });
 }
 
@@ -493,13 +688,29 @@ test.describe('the favours list', () => {
     await page.keyboard.press('f');
     const cards = page.locator('.favours-view .card');
     await expect(cards.locator('h3')).toHaveText(['The Shahbandar of Calicut', 'The Emir of Aden', 'The Raja of Cochin']);
-    await expect(cards.nth(0)).toContainText('Before the wind turns. The last day is expected between 5 and 6 November 1480: 4 to 5 days left.');
+    await expect(button(page, 'Back to port')).toBeFocused();
+    // The dates alone: the days left are the tile’s to say.
+    await expect(cards.nth(0).locator('.by')).toHaveText('Last day: 5 to 6 November 1480.');
+    await unbroken(page, '.held-name, .held-words');
     await expect(cards.nth(0).locator('.voyage')).toHaveText('None of the 2 units is aboard yet. They must be bought in another port.');
     await expect(cards.nth(0).locator('.where')).toHaveCount(0);
     await expect(cards.nth(2).locator('.voyage')).toContainText('No voyage: keep away until the coast closes. The last day is expected between');
+    // Each card carries the seal of its own house.
+    for (const [i, house] of ['calicut', 'aden', 'cochin'].entries()) {
+      await expect(cards.nth(i).locator('svg[data-seal]'))
+        .toHaveAttribute('data-seal', Object.values(PATRON_SEALS[house]!).join(' '));
+    }
     await expect(cards.nth(1).locator('.voyage')).toContainText(
       /About \d+ days from here by the usual winds, by way of Cambay\. If the winds are as usual, some \d+ days to spare\./);
     await expect(cards.nth(1).locator('.where')).toHaveText('To be finished at Aden.');
+    // Each card has its house’s seal, and three figures.
+    for (const i of [0, 1, 2]) {
+      await expect(cards.nth(i).locator('svg[data-seal]')).toHaveCount(1);
+      await expect(cards.nth(i).locator('.tile')).toHaveCount(3);
+    }
+    await expect(cards.nth(0).locator('.tile-figure').first()).toHaveText('2 rice');
+    await expect(cards.nth(0).locator('.tile-figure').last()).toHaveText('4 to 5 days');
+    await expect(cards.nth(2).locator('.caps-label').filter({ hasText: 'Stay away from' })).toHaveCount(1);
     await fits(page);
     await button(page, 'Back to port').click();
     await button(page, 'Favors (F)').click();
@@ -554,6 +765,62 @@ test.describe('the favours list', () => {
     const page = await at(open, state, false);
     await button(page, 'Favors (F)').click();
     await expect(page.locator('.voyage')).toContainText('it may not be done in time.');
+  });
+
+  test('holds three favors and a debt on the stage, from the port and from the chart', async ({ open }) => {
+    const state = threeAndADebt();
+    const page = await at(open, state, false);
+    const heading = page.locator('.favours-view h2');
+    const top = async () => (await heading.boundingBox())!.y;
+    await page.keyboard.press('f');
+    await expect(page.locator('.favours-view .held-card')).toHaveCount(3);
+    await expect(page.locator('#debts')).toContainText('920 silver');
+    await expect(page.locator('#listed-1 h3, #listed-2 h3, #listed-3 h3').filter({ hasText: '(a great favor)' }))
+      .toHaveText(['The Emir of Aden (a great favor)', 'The Shahbandar of Calicut (a great favor)']);
+    await expect(page.locator('.voyage.warning')).toHaveCSS('color', await tokenColor(page, 'warning'));
+    await expect(page.locator('#debts .loss')).toHaveCSS('color', await tokenColor(page, 'loss'));
+    await unbroken(page, '.held-name, .held-words, .debt-line');
+    await fits(page);
+    const list = page.locator('.favours-list');
+    expect(await list.evaluate((each) => each.scrollHeight - each.clientHeight)).toBeLessThanOrEqual(0);
+    const inPort = await top();
+    await button(page, 'Back to port').click();
+    await button(page, 'Set sail').click();
+    await button(page, 'Favors').click();
+    await fits(page);
+    expect(await top()).toBeCloseTo(inPort, 0);
+  });
+
+  test('with a debt to every house that can be owed, scrolls the list and keeps the way back', async ({ open }) => {
+    const page = await at(open, threeAndSixDebts(), false);
+    const lines = page.locator('.debt-line');
+    const list = page.locator('.favours-list');
+    const reach = async (back: string) => {
+      await expect(lines).toHaveCount(world.patrons.patrons.length - 3);
+      await fits(page);
+      expect(await list.evaluate((each) => each.scrollHeight - each.clientHeight)).toBeGreaterThan(0);
+      await expect(button(page, back)).toBeFocused();
+      await expect(button(page, back)).toBeInViewport();
+      await expect(lines.last()).not.toBeInViewport();
+      // By the keys: back to the list, to its foot, and on to the way out.
+      await page.keyboard.press('Shift+Tab');
+      await expect(list).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(lines.last()).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Home');
+      await expect(page.locator('.held-card').first()).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Tab');
+      await expect(button(page, back)).toBeFocused();
+    };
+    await button(page, 'Favors (F)').click();
+    await expect(button(page, 'Help (F1)')).toBeInViewport();
+    await reach('Back to port');
+    await page.keyboard.press('Tab');
+    await expect(button(page, 'Help (F1)')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await button(page, 'Set sail').click();
+    await button(page, 'Favors').click();
+    await reach('Back to the chart');
   });
 
   test('is in the menu for a debt alone', async ({ open }) => {

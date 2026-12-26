@@ -138,7 +138,7 @@ test('a course to Cambay from Aden on a closed day is refused', async ({ open })
   const { page } = await open('debug=1&seed=1');
   await page.setViewportSize({ width: 1920, height: 1080 });
   await button(page, 'New game').click();
-  await page.getByText('Aden').click();
+  await page.getByText('Aden', { exact: true }).click();
   await button(page, 'Begin').click();
   await button(page, 'Set sail').click();
   await ready(page);

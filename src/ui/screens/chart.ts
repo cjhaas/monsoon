@@ -292,10 +292,12 @@ export const chartScreen: Screen = (root, app, show) => {
   }
 
   /** A screen laid over the chart, which keeps everything as it was but stands still. */
-  function openCover(opener: HTMLButtonElement, content: HTMLElement, ready?: Promise<HTMLButtonElement | null>): void {
+  function openCover(
+    opener: HTMLButtonElement, content: HTMLElement, ready?: Promise<HTMLButtonElement | null>, look?: string,
+  ): void {
     const was = paused;
     setPaused(true);
-    const close = button('Back to the chart', () => closeCover?.());
+    const close = button('Back to the chart', () => closeCover?.(), look);
     const take = overlay(root, () => closeCover?.(), content, close);
     close.focus();
     void ready?.then((first) => {
@@ -314,7 +316,7 @@ export const chartScreen: Screen = (root, app, show) => {
   }
 
   function openFavours(): void {
-    openCover(favours, favoursView(world, state));
+    openCover(favours, favoursView(world, state), undefined, 'look-quiet');
   }
 
   function openSave(): void {

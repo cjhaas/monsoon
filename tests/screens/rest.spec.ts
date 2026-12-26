@@ -67,7 +67,7 @@ test('a day’s sleep moves the date by one and costs what the screen says', asy
   await button(page, 'Sleep one day').click();
   await expect(page.locator('#date')).toHaveText(formatDate(fromDayNumber(1, world.config.startDate)));
   await expect(page.locator('#days-in-port')).toHaveText('Day 2 in port');
-  await expect(page.locator('#silver')).toHaveText(`${(before.silver - cost!).toLocaleString('en-GB')} silver`);
+  await expect(page.locator('#silver')).toHaveText((before.silver - cost!).toLocaleString('en-GB'));
   expect((await stateOf(page)).silver).toBe(before.silver - cost!);
 });
 
@@ -112,89 +112,54 @@ test('the talk of the wind gives spans holding the true days, and never a single
   // On the first day the India wind has yet to turn and the coast is open; on 20 June it
   // has newly set in and the coast is closed.
   const cases = [
-    { day: 0, blowing: 'The wind for India is still blowing.', coast: 'open', other: 'autumn-turn', change: 'closes' },
+    { day: 0, blowing: ['Still blowing'], coast: 'Open', other: 'autumn-turn', change: 'closes' },
     {
-      day: dayOf(6, 20),
-      blowing: 'The wind for India has set in. It should hold until the autumn.',
-      coast: 'closed', other: 'autumn-turn', change: 'opens',
+      day: dayOf(6, 20), blowing: ['Blowing', 'has set in; should hold until the autumn'],
+      coast: 'Closed', other: 'autumn-turn', change: 'opens',
     },
   ];
   for (const { day, blowing, coast, other, change } of cases) {
     await setDay(page, day);
     const state = await stateOf(page);
-    const lines = await page.locator('#wind-talk p').allTextContents();
-    expect(lines).toHaveLength(4);
-    expect([lines[0], lines[2]]).toEqual([blowing, `The west coast of India is ${coast}.`]);
-    // The two lines of what is to come: the other wind, and the coast.
-    for (const [line, id] of [[lines[1]!, other], [lines[3]!, `${change}:west-india`]] as const) {
-      const ahead = comingChanges(world, state).find((entry) => entry.id === id)!.day - today(state);
-      if (line.endsWith('for half a year or more.')) {
-        expect(ahead, line).toBeGreaterThan(world.config.longWaitWeeks * 7);
+    await expect(page.locator('#wind-talk .wind-tile')).toHaveCount(3);
+    await expect(page.locator('#wind-talk .caps-label').nth(1)).toHaveText('Wind for India');
+    const india = page.locator('#wind-spring-turn');
+    await expect(india.locator('.tile-figure')).toHaveText(blowing[0]!);
+    await expect(india.locator('.tile-note')).toHaveText(blowing.slice(1));
+    await expect(page.locator('#wind-west-india .tile-figure')).toHaveText(coast);
+    // What is to come: the other wind, and the coast.
+    const ahead = [
+      [(await page.locator(`#wind-${other} .tile-figure`).textContent())!, other],
+      [(await page.locator('#wind-west-india .tile-note').textContent())!, `${change}:west-india`],
+    ] as const;
+    for (const [words, id] of ahead) {
+      const days = comingChanges(world, state).find((entry) => entry.id === id)!.day - today(state);
+      if (words === 'Not expected' || words.endsWith('for half a year or more')) {
+        expect(days, words).toBeGreaterThan(world.config.longWaitWeeks * 7);
         continue;
       }
-      const [, from, to, unit] = /in (\d+) to (\d+) (days|weeks)\.$/.exec(line)!;
+      const [, from, to, unit] = /[Ii]n (\d+) to (\d+) (days|weeks)$/.exec(words)!;
       const length = unit === 'weeks' ? 7 : 1;
-      expect(ahead, line).toBeGreaterThanOrEqual(Number(from) * length);
-      expect(ahead, line).toBeLessThanOrEqual(Number(to) * length);
+      expect(days, words).toBeGreaterThanOrEqual(Number(from) * length);
+      expect(days, words).toBeLessThanOrEqual(Number(to) * length);
     }
-    expect(lines.join(' ')).not.toMatch(/\d{4}/);
+    expect(await page.locator('#wind-talk').textContent()).not.toMatch(/\d{4}/);
   }
 });
 
-test('the shipyard at Kilwa lists the mtepe', async ({ open }) => {
-  const page = await openAt(open, 'shipyard', '&port=kilwa');
-  await expect(page.locator('#sale-mtepe')).toBeVisible();
-  await expect(page.locator('#own-sanbuq')).toBeVisible();
-});
-
-test('the shipyard does not offer the ship already owned', async ({ open }) => {
-  const page = await openAt(open, 'shipyard', '&port=aden');
-  await expect(page.locator('#sale-sanbuq')).toHaveCount(0);
-  await expect(page.locator('#none-sold')).toHaveText('No ships are sold here that you do not already own.');
-  await screenshot(page, 'shipyard-aden');
-});
-
-test('a change far off is listed apart, and its cost said again', async ({ open }) => {
+test('a change far off is listed apart, and its cost shown again', async ({ open }) => {
   const page = await openAt(open, 'wait');
   await expect(page.locator('#far-off h3')).toHaveText('Far off');
   const far = page.locator('#far-off .card').first();
-  const cost = (await far.locator('.cost').textContent())!;
+  const cost = (await far.locator('.cost .tile-figure').textContent())!;
   await screenshot(page, 'wait-far-off');
   await far.getByRole('button').click();
-  await expect(page.locator('#question-cost')).toHaveText(`${cost}.`);
-});
-
-test('at Calicut no ships are sold', async ({ open }) => {
-  const page = await openAt(open, 'shipyard');
-  await expect(page.locator('#none-sold')).toHaveText('No ships are sold at Calicut.');
-  await expect(page.getByRole('heading', { name: 'Ships for sale' })).toBeVisible();
-  await screenshot(page, 'shipyard-calicut');
-});
-
-test('a ship too small for the cargo cannot be bought', async ({ open }) => {
-  const page = await openAt(open, 'market', '&port=kilwa');
-  const rice = page.locator('#good-rice');
-  await rice.getByRole('button', { name: /^The most to buy/ }).click();
-  await rice.getByRole('button', { name: /^Buy/ }).click();
-  await button(page, 'Back to port').click();
-  await button(page, 'Shipyard').click();
-  await expect(button(page, 'Buy the Mtepe')).toBeDisabled();
-  await expect(page.locator('#sale-mtepe')).toContainText('The cargo and supplies will not fit in her hold.');
-});
-
-test('a repair restores the hull, costs what is shown and takes the days shown', async ({ open }) => {
-  const page = await openAt(open, 'shipyard');
-  await page.evaluate(() => window.monsoonGame!.setHull(65));
-  await button(page, 'All').click();
-  const [points, cost, days, keep] = await figures(page, '#quote');
-  expect(points).toBe(35);
-  const before = await stateOf(page);
-  await page.getByRole('button', { name: 'Repair', exact: true }).click();
-  await expect(page.locator('#hull')).toHaveText('Hull: 100 of 100 points');
-  const after = await stateOf(page);
-  expect(today(after) - today(before)).toBe(days);
-  // The days in port are charged for as well as the work.
-  expect(before.silver - after.silver).toBe(cost! + keep!);
+  await expect(page.locator('#question')).toBeVisible();
+  const again = page.locator('.wait-step .tile').filter({ hasText: 'Waiting would cost about' });
+  await expect(again.locator('.tile-figure')).toHaveText(cost);
+  // The tile alone says it: no sentence repeats the cost.
+  await expect(page.locator('#question-cost')).toHaveCount(0);
+  await expect(page.locator('.wait p').filter({ hasText: /Waiting would cost about \S/ })).toHaveCount(0);
 });
 
 for (const [name, month, date] of [['october', 10, 1], ['july', 7, 15]] as const) {

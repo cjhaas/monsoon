@@ -169,6 +169,103 @@ export function fullest(): GameState {
   throw new Error('No seed gives the fullest audience.');
 }
 
+/**
+ * A delivery ready to be handed over that will bring a band, a title, and at once a new offer:
+ * the most the screen shows after a command. The seed is the first that brings a great favour
+ * of the house\u2019s goods, tried on a copy by the game\u2019s own commands.
+ */
+export function doneThenOffer(): GameState {
+  for (let seed = 1; seed < 2000; seed += 1) {
+    const state = Object.assign(captain('calicut'), { seed, random: newState(world, seed).random });
+    carrying(holding(state, 'calicut', JOBS.deliver), 'rice', 2, 'colombo');
+    stand(state, 'calicut', 57);
+    stand(state, 'cambay', 39);
+    stand(state, 'cochin', 60);
+    const tried = structuredClone(state);
+    if (!done(tried, { type: 'askAudience' }) || !done(tried, { type: 'completeFavour', favour: tried.favours[0]!.id })
+      || !done(tried, { type: 'askAudience' })) continue;
+    const offer = standingOffer(world, tried, 'calicut');
+    if (offer?.kind !== 'houseGoods' || !offer.great) continue;
+    return sound(state);
+  }
+  throw new Error('No seed gives a new offer after a favour done.');
+}
+
+/**
+ * The most a command can be told of: at Malindi a delivery that moves the standing with four
+ * houses, brings a title, and at once a great favour. The seed is the first that brings it,
+ * tried on a copy by the game\u2019s own commands.
+ */
+export function mostNews(): GameState {
+  for (let seed = 1; seed < 2000; seed += 1) {
+    const state = Object.assign(captain('malindi'), { seed, random: newState(world, seed).random });
+    carrying(holding(state, 'malindi', JOBS.deliver), 'rice', 2, 'colombo');
+    stand(state, 'malindi', 57);
+    stand(state, 'mombasa', 41);
+    stand(state, 'kilwa', 40);
+    stand(state, 'cochin', 59);
+    const tried = structuredClone(state);
+    if (!done(tried, { type: 'askAudience' }) || !done(tried, { type: 'completeFavour', favour: tried.favours[0]!.id })
+      || !done(tried, { type: 'askAudience' })) continue;
+    const offer = standingOffer(world, tried, 'malindi');
+    if (offer?.kind !== 'deliver' || !offer.great) continue;
+    return sound(state);
+  }
+  throw new Error('No seed gives a great favour after a favour done at Malindi.');
+}
+
+/**
+ * The list of favors at its fullest: three held, each with long words (a great favor, a day
+ * before which nothing is taken, the longest names), and a debt to a fourth house.
+ */
+export function threeAndADebt(): GameState {
+  const state = captain('kilwa');
+  holding(state, 'aden', { ...JOBS.deliver, good: 'cotton-cloth', units: 18, payment: 4200, great: true, deadline: 'firstArrivals' });
+  holding(state, 'mombasa', { ...JOBS.envoy, port: 'mogadishu' });
+  holding(state, 'calicut', { ...JOBS.houseGoods, great: true });
+  state.patrons['cambay']!.debt = 920;
+  expect(checkInvariants(world, state)).toEqual([]);
+  return state;
+}
+
+/** Three favors held, and a debt to every house that can be owed beside them: all the others. */
+export function threeAndSixDebts(): GameState {
+  const state = threeAndADebt();
+  const held = state.favours.map((favour) => favour.patron);
+  for (const { id } of world.patrons.patrons.filter((patron) => !held.includes(patron.id))) state.patrons[id]!.debt = 920;
+  expect(checkInvariants(world, state)).toEqual([]);
+  return state;
+}
+
+/**
+ * No date or name of more than one word, in any of these parts, has a space a line can break at.
+ * Read from the text itself, so it holds whether or not the present layout would break there.
+ */
+export async function unbroken(page: Page, selector: string): Promise<void> {
+  const names = [
+    ...world.patrons.patrons.flatMap(({ shownAs, title }) => [shownAs, title.name]),
+    ...world.patrons.bands.map((band) => band.name), ...world.ports.map((port) => port.name),
+    ...world.ships.map((ship) => ship.name),
+  ].filter((name) => name.includes(' '));
+  const texts = await page.locator(selector).allTextContents();
+  expect(texts.length).toBeGreaterThan(0);
+  const month = '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
+  const date = new RegExp(`\\d (?:to |and )?(?:\\d{1,2}[ \u00a0])?${month}|\\d (?:to|and)[ \u00a0]\\d{1,2}[ \u00a0]${month}|${month} \\d{4}`);
+  for (const text of texts) {
+    expect(text).not.toMatch(date);
+    for (const name of names) expect(text.toLowerCase()).not.toContain(name.toLowerCase());
+  }
+}
+
+/** A color token as the browser gives a computed color. */
+export const tokenColor = (page: Page, name: string) => page.evaluate((token) => {
+  const probe = document.body.appendChild(document.createElement('span'));
+  probe.style.color = `var(--colour-${token})`;
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}, name);
+
 /** Nothing on the stage is off it, cut off, squeezed or laid over its neighbour. */
 export async function fits(page: Page): Promise<void> {
   const found = await page.evaluate(() => {
@@ -177,19 +274,31 @@ export async function fits(page: Page): Promise<void> {
     const top = stage.querySelector('.overlay') ?? stage.querySelector('.screen')!;
     const all = [top, ...top.querySelectorAll('*')].filter((each) => each.getClientRects().length > 0 && !(each instanceof SVGElement));
     const name = (each: Element) => each.id || each.getAttribute('class') || each.tagName;
+    // The list of favors scrolls by design when there are many debts: what is in it may be below
+    // its foot, and the list itself must still lie on the stage.
+    const scrolls = (each: Element) => each.classList.contains('favours-list');
     const off = all.filter((each) => {
+      if (!scrolls(each) && each.closest('.favours-list') !== null) return false;
       const box = each.getBoundingClientRect();
       return box.top < whole.top - 1 || box.bottom > whole.bottom + 1 || box.left < whole.left - 1 || box.right > whole.right + 1;
     });
     // Boxes, not lines of type: a heading's descenders reach past its line.
     const boxes = all.filter((each) => ['DIV', 'SECTION', 'BUTTON', 'ASIDE'].includes(each.tagName));
-    const cut = boxes.filter((each) => each.scrollHeight > each.clientHeight + 1 || each.scrollWidth > each.clientWidth + 1);
+    const cut = boxes.filter((each) => (!scrolls(each) && each.scrollHeight > each.clientHeight + 1)
+      || each.scrollWidth > each.clientWidth + 1);
     const over: string[] = [];
-    // A mark lies across its bar on purpose: `standing-mark` at an audience, `bar-mark` in a shared bar.
-    const marks = ['standing-mark', 'bar-mark'];
+    // A mark lies across its bar on purpose: `bar-mark` in a shared bar, `strip-mark` on a deadline strip.
+    const marks = ['bar-mark', 'strip-mark'];
     for (const parent of [top, ...boxes]) {
-      const parts = [...parent.children].filter((each) => each.getClientRects().length > 0 && !marks.some((mark) => each.classList.contains(mark)));
+      // What is not drawn lies over nothing: the market's Buy and Sell keep their place unseen under its question.
+      const parts = [...parent.children].filter((each) => each.getClientRects().length > 0
+        && getComputedStyle(each).visibility !== 'hidden' && !marks.some((mark) => each.classList.contains(mark)));
       parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => {
+        // In port the picture is the screen: the nameplate, the top-row buttons and the news lie on it.
+        const onPicture = ['port-nameplate', 'port-top', 'lately'];
+        const laid = (under: Element, upper: Element) => under.classList.contains('port-picture')
+          && onPicture.some((each) => upper.classList.contains(each) || upper.id === each);
+        if (laid(a, b) || laid(b, a)) return;
         const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
         if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) {
           over.push(`${name(a)} over ${name(b)}`);

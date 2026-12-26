@@ -2,15 +2,19 @@
 
 import {
   anchorageOf, captainAge, careerOver, closedZonesAt, dailyCost, dayNumber, foodDays, lastCareerYear, patronAt, shipType,
-  waterDays, windForecast,
+  sleepRefusal, waterDays, windForecast,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
-import { ageWords, lastYearWords, overInPortWords } from '../career-words.ts';
+import { lastYearWords, overInPortWords } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
+import type { EmblemName } from '../emblems.ts';
 import { GAME_KEYS, openHelp } from '../help.ts';
-import { outlookWords } from '../port-words.ts';
+import { noticeLine, placeCard, reasonLine, tile } from '../parts.ts';
+import {
+  closedCoastWords, crewNeededWords, dayCostWords, outlookWords, owedNoticeWords, shortCrewWords,
+} from '../port-words.ts';
 import { dayWords, eventWords } from '../sailing-words.ts';
-import { dateWords, owedWords, portName, silverWords, namesOf } from '../words.ts';
+import { dateWords, portName, silverWords, namesOf } from '../words.ts';
 
 const PICTURES = import.meta.glob<string>('../assets/ports/*.webp', { eager: true, query: '?url', import: 'default' });
 
@@ -20,67 +24,111 @@ export const portScreen: Screen = (root, app, show) => {
   const port = state.place.port;
   const name = portName(world, port);
 
-  const date = element('p', { id: 'date' });
-  const age = element('p', { id: 'age' });
-  const days = element('p', { id: 'days-in-port' });
-  const silver = element('p', { id: 'silver' });
-  const owed = element('p', { id: 'owed', className: 'loss' });
-  const top = element(
-    'header',
-    { className: 'port-top' },
-    element('h2', { text: name }),
-    // The age lies under the date: beside it, the line would not hold them all.
-    element('div', { className: 'port-when' }, date, age),
-    days,
-    element('div', { className: 'port-money' }, silver, owed),
-    element('div', { className: 'row' },
-      button('Save', () => show('save'), 'quiet small'),
-      button('Load', () => show('load'), 'quiet small'),
-      button('Wind calendar', () => show('calendar'), 'quiet small'),
-      button('Ledger', () => show('ledger'), 'quiet small'),
-      button('Title', () => show('title'), 'quiet small'),
-      button('Help (F1)', () => openHelp(root, app), 'quiet small')),
-  );
-
   const picture = element('img', { className: 'port-picture' });
   picture.src = PICTURES[`../assets/ports/${world.ports.find((entry) => entry.id === port)!.picture}`] ?? '';
   picture.alt = `A view of ${name}`;
 
-  const message = element('p', { id: 'message', className: 'warning' });
-  message.setAttribute('role', 'status');
-  const sleep = () => {
-    const result = app.act({ type: 'sleep' });
-    message.textContent = result.ok ? '' : result.reason;
+  const top = element(
+    'header',
+    { className: 'port-top' },
+    button('Wind calendar', () => show('calendar'), 'look-top'),
+    button('Ledger', () => show('ledger'), 'look-top'),
+    element('span', { className: 'port-top-rule' }),
+    button('Save', () => show('save'), 'look-top'),
+    button('Load', () => show('load'), 'look-top'),
+    button('Title', () => show('title'), 'look-top'),
+    button('Help (F1)', () => openHelp(root, app), 'look-top'),
+  );
+
+  const date = element('span', { id: 'date' });
+  const days = element('span', { id: 'days-in-port' });
+  const nameplate = element(
+    'div',
+    { className: 'port-nameplate' },
+    element(
+      'div',
+      { className: 'nameplate-frame' },
+      element(
+        'div',
+        { className: 'nameplate-inner' },
+        element('p', { className: 'nameplate-when' }, date, document.createTextNode(' \u00b7 '), days),
+        element('h2', { text: name }),
+      ),
+    ),
+  );
+  const view = element('div', { className: 'port-view' }, picture, top, nameplate);
+  const notices = element('div', { className: 'port-notices' });
+  // What a day costs and what the wind does next are on the cards that spend days.
+  const cost = element('span', { className: 'place-note', id: 'day-cost' });
+  const outlook = element('span', { className: 'place-note', id: 'outlook' });
+
+  // After the last year only what would not be refused is shown.
+  const over = careerOver(world, state);
+  const card = (label: string, emblem: EmblemName, onClick: () => void, more: { solid?: boolean; small?: boolean } = {}) =>
+    placeCard({ name: label, emblem, ...more }, onClick);
+
+  const market = over ? null : card('Market', 'market', () => show('market'));
+  const audience = over || patronAt(world, port) === undefined ? null : card('Audience (A)', 'audience', () => show('audience'));
+  const tavern = over ? null : card('Tavern', 'tavern', () => show('tavern'));
+  const shipyard = over ? null : card('Shipyard', 'shipyard', () => show('shipyard'));
+  // Shown when there is something to list.
+  const listed = state.favours.length > 0 || Object.values(state.patrons).some((entry) => entry.debt > 0);
+  const favours = listed ? card('Favors (F)', 'favours', () => show('favours')) : null;
+
+  const why = reasonLine('');
+  why.id = 'why-sleep';
+  const sleep = over ? null : card('Sleep one day', 'sleep', () => {
+    app.act({ type: 'sleep' });
     // Once the last year has gone by, the menu is another.
     if (careerOver(world, state)) show('port');
     else refresh();
-  };
-  // After the last year only what would not be refused is shown.
-  const over = careerOver(world, state);
-  const open = (made: () => HTMLButtonElement) => (over ? [] : [made()]);
-  const market = button('Market', () => show('market'));
-  const audience = over || patronAt(world, port) === undefined ? null : button('Audience (A)', () => show('audience'));
-  const retire = button('Retire (R)', () => show('retire'));
+  }, { small: true });
+  const wait = over ? null : card('Wait for the wind', 'wait', () => show('wait'), { small: true });
+  const sail = over ? null : card('Set sail', 'sail', () => show('chart'), { solid: true });
+  // The card is named for what it does; its figures describe it.
+  for (const [made, label, note] of [[sleep, 'Sleep one day', cost], [wait, 'Wait for the wind', outlook]] as const) {
+    if (made === null) continue;
+    made.setAttribute('aria-label', label);
+    made.setAttribute('aria-describedby', note.id);
+    made.append(note);
+  }
+  sleep?.append(why);
+
+  const retire = button('Retire (R)', () => show('retire'), over ? 'look-main' : 'look-quiet');
   retire.classList.add('retire');
-  // Shown when there is something to list.
-  const listed = state.favours.length > 0 || Object.values(state.patrons).some((entry) => entry.debt > 0);
-  const favours = listed ? button('Favors (F)', () => show('favours')) : null;
+
+  const group = (label: string, cards: readonly (HTMLButtonElement | null)[]) => {
+    const present = cards.filter((each) => each !== null);
+    if (present.length === 0) return [];
+    const made = element(
+      'section',
+      { className: 'port-group' },
+      element('h3', { className: 'caps-label', text: label }),
+      element('div', { className: 'port-cards' }, ...present),
+    );
+    made.dataset['cards'] = String(present.length);
+    return [made];
+  };
+  const groups = element(
+    'div',
+    { className: 'port-groups' },
+    ...group('In town', [market, audience, tavern, shipyard, favours]),
+    ...group('Pass the time', [sleep, wait]),
+    ...group('Leave', [sail]),
+  );
+  if (over) groups.classList.add('over');
+  // Five in town leave each card less room.
+  if (groups.querySelectorAll('button').length > 7) groups.classList.add('many');
+
+  const tiles = element('div', { className: 'port-tiles' });
+  const passing = element('p', { className: 'port-passing' });
   const menu = element(
     'nav',
     { className: 'port-menu' },
-    ...open(() => market),
-    ...(audience === null ? [] : [audience]),
-    ...(favours === null ? [] : [favours]),
-    ...open(() => button('Tavern', () => show('tavern'))),
-    ...open(() => button('Shipyard', () => show('shipyard'))),
-    ...open(() => button('Sleep one day', sleep)),
-    ...open(() => button('Wait for the wind', () => show('wait'))),
-    ...open(() => button('Set sail', () => show('chart'))),
-    retire,
+    groups,
+    ...(over ? [passing] : []),
+    element('div', { className: 'port-foot' }, tiles, retire),
   );
-
-  if (menu.childElementCount > 6) menu.classList.add('crowded');
-  if (menu.childElementCount > 8) menu.classList.add('full');
 
   const listening = new AbortController();
   window.addEventListener('keydown', (event) => {
@@ -93,48 +141,71 @@ export const portScreen: Screen = (root, app, show) => {
     event.preventDefault();
   }, { signal: listening.signal });
 
-  const below = element('div', { className: 'port-below' });
-  const lately = element('div', { className: 'port-lately' });
-
   function refresh(): void {
     const day = dayNumber(state!, world);
     date.textContent = dateWords(world, day);
-    age.textContent = ageWords(captainAge(world, state!));
     days.textContent = `Day ${day - (state!.ledger[port]?.arrived ?? day) + 1} in port`;
-    silver.textContent = silverWords(state!.silver);
-    owed.textContent = owedWords(state!.owed);
-    owed.hidden = state!.owed === 0;
 
-    const summary = element('dl', { className: 'port-summary' });
-    const fact = (term: string, id: string, value: string, warn = false) => {
-      const text = element('dd', { id, text: warn ? `⚠ ${value}` : value, className: warn ? 'warning' : '' });
-      summary.append(element('div', {}, element('dt', { text: term }), text));
-    };
     const [next] = windForecast(world, state!);
-    if (next) fact('Wind outlook', 'outlook', outlookWords(next, day));
-    const type = shipType(world, state!.ship);
-    fact('A day here costs', 'day-cost', silverWords(dailyCost(world, state!)));
-    fact('Food', 'food', dayWords(foodDays(world, state!)));
-    fact('Water', 'water', dayWords(waterDays(world, state!)));
-    fact('Crew', 'crew', `${state!.ship.crew} of ${type.crewNeeded} needed`, state!.ship.crew < type.crewNeeded);
-    fact('Hull', 'hull', `${Math.round((100 * state!.ship.hull) / type.sturdiness)}%`);
+    const dayCost = dailyCost(world, state!);
+    cost.textContent = dayCostWords(dayCost);
+    outlook.textContent = next ? outlookWords(next, day) : '';
+    // With no cards to carry them, the two are said on a line of their own.
+    passing.replaceChildren(
+      ...(next ? [element('span', { id: 'outlook', text: outlookWords(next, day) })] : []),
+      element('span', { id: 'day-cost', text: `A day here costs ${silverWords(dayCost)}` }),
+    );
+    if (sleep !== null) {
+      const refusal = sleepRefusal(state!);
+      sleep.disabled = refusal !== null;
+      why.textContent = refusal ?? '';
+      why.hidden = refusal === null;
+      sleep.setAttribute('aria-describedby', refusal === null ? cost.id : `${cost.id} ${why.id}`);
+    }
 
-    const parts: HTMLElement[] = [];
+    const type = shipType(world, state!.ship);
+    const short = state!.ship.crew < type.crewNeeded;
+    const fact = (label: string, id: string, figure: string) => tile({ label, id, figure });
+    // Up to the number needed the figure is set against it; past that, it stands alone.
+    const { crew } = state!.ship;
+    const crewTile = crew > type.crewNeeded
+      ? tile({ label: 'Crew', id: 'crew', figure: String(crew), note: crewNeededWords(type.crewNeeded) })
+      : tile({ label: 'Crew', id: 'crew', figure: `${crew} of ${type.crewNeeded}`, warning: short });
+    tiles.replaceChildren(
+      fact('Silver in hand', 'silver', state!.silver.toLocaleString('en-GB')),
+      fact('Your age', 'age', String(captainAge(world, state!))),
+      fact('Food', 'food', dayWords(foodDays(world, state!))),
+      fact('Water', 'water', dayWords(waterDays(world, state!))),
+      crewTile,
+      fact('Hull', 'hull', `${Math.round((100 * state!.ship.hull) / type.sturdiness)}%`),
+    );
+
+    const lines: HTMLElement[] = [];
+    const notice = (id: string, made: HTMLElement) => {
+      made.id = id;
+      lines.push(made);
+    };
     if (careerOver(world, state!)) {
-      parts.push(element('p', { id: 'career-over', className: 'warning', text: overInPortWords(world.career.careerLastYear) }));
+      notice('career-over', element('p', { className: 'notice-line', text: overInPortWords(world.career.careerLastYear) }));
     } else if (lastCareerYear(world, state!)) {
-      parts.push(element('p', { id: 'last-year', text: lastYearWords }));
+      notice('last-year', element('p', { className: 'notice-line', text: lastYearWords }));
     }
-    parts.push(summary);
     if (closedZonesAt(world, state!.seed, anchorageOf(world, port), day).length > 0) {
-      parts.push(element('p', { id: 'closed-notice', className: 'warning', text: '⚠ The coast is closed by the monsoon. No ship may leave.' }));
+      notice('closed-notice', noticeLine(closedCoastWords));
     }
-    lately.replaceChildren();
+    if (state!.owed > 0) notice('owed', noticeLine(owedNoticeWords(state!.owed, state!.silver, !careerOver(world, state!), dailyCost(world, state!))));
+    if (short) notice('short-crew', noticeLine(shortCrewWords(state!.ship.crew, type.crewNeeded)));
     if (app.saveProblem !== null) {
-      lately.append(element('p', { id: 'save-problem', className: 'warning', text: `⚠ ${app.saveProblem}` }));
+      notice('save-problem', noticeLine(app.saveProblem));
+      // A long reason is cut after two lines: the whole of it is in the title.
+      lines.at(-1)!.title = app.saveProblem;
     }
+    notices.replaceChildren(...lines);
+    notices.hidden = lines.length === 0;
+
+    view.querySelector('#lately')?.remove();
     if (app.log.length > 0) {
-      lately.append(element(
+      view.append(element(
         'section',
         { id: 'lately' },
         element('h3', { text: 'Lately' }),
@@ -144,22 +215,12 @@ export const portScreen: Screen = (root, app, show) => {
         })),
       ));
     }
-    below.replaceChildren(...parts);
   }
 
-  const clear = mount(
-    root,
-    top,
-    element(
-      'div',
-      { className: 'port-body' },
-      element('div', { className: 'port-left' }, element('figure', { className: 'port-frame' }, picture), message, below),
-      element('div', { className: 'port-right' }, menu, lately),
-    ),
-  );
+  const clear = mount(root, view, notices, menu);
   refresh();
   const stopListening = app.onSaveProblem(refresh);
-  (over ? retire : market).focus();
+  (market ?? retire).focus();
   return () => {
     listening.abort();
     stopListening();

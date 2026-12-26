@@ -1,10 +1,13 @@
 // The words of the patrons' screens, where they hold a choice.
 
 import { describe, expect, it } from 'vitest';
-import { comingChanges, type DeadlineKind, type Favour, type FavourVoyage } from '../../src/sim';
+import { comingChanges, giftCeiling, type DeadlineKind, type Favour, type FavourVoyage } from '../../src/sim';
 import {
-  betweenWords, daysLeftWords, deadlineKindWords, deadlineWords, heldStateWords, listWords, nothingWords, patronHelp, standingHereWords, taskWords, voyageWords, whereWords,
+  betweenWords, closesWords, daysLeftWords, deadlineKindWords, deadlineWords, dueLabelWords, heldStateWords, listWords, nextLevel,
+  lapseWords, MOST_STANDING, nothingWords, offerTerms, offerTiles, paidTile, patronHelp, spokenWords, standingHereWords, standingTile,
+  doneHeading, taskWords, unbrokenDates, voyageWords, whereWords,
 } from '../../src/ui/audience-words';
+import type { Offer } from '../../src/sim';
 import { addEvent, eventWords, type LogEntry } from '../../src/ui/sailing-words';
 import { fixedWorld } from './fixed-data';
 import { newState, travelled } from './helpers';
@@ -214,5 +217,115 @@ describe('the news of favours', () => {
     const log: LogEntry[] = [];
     addEvent(log, 1, { type: 'audience', patron: 'malindi', shownAs: who.shownAs, offer: null, holding: false });
     expect(log).toEqual([]);
+  });
+});
+
+describe('the offer as it is set out', () => {
+  const offer = (more: object) => ({
+    ...terms('roundTrip', 'autumn-turn'), patron: 'aden', great: false, acceptBy: 29, ...more,
+  }) as Offer;
+  const OFFERS = {
+    deliver: offer({ kind: 'deliver', good: 'rice', units: 2, payment: 500 }),
+    houseGoods: offer({ kind: 'houseGoods', good: 'pepper', units: 4, sum: 1400 }),
+    envoy: offer({ kind: 'envoy', port: 'colombo', payment: 400 }),
+    stayAway: offer({ kind: 'stayAway', port: 'hormuz' }),
+  };
+
+  it('has a spoken line for each kind, with the good or the port filled in', () => {
+    expect(spokenWords(world, OFFERS.deliver)).toBe('Bring me rice from across the sea, and Aden will remember you.');
+    expect(spokenWords(world, OFFERS.houseGoods)).toBe('Take the pepper of my house aboard, sell where you will, and bring me back the sum.');
+    expect(spokenWords(world, OFFERS.envoy)).toBe('Carry my envoy to Colombo, and bring me back the reply.');
+    expect(spokenWords(world, OFFERS.stayAway)).toBe('Buy nothing and sell nothing at Hormuz for a time, and I will not forget it.');
+  });
+
+  it('has three tiles for each kind, with its figures', () => {
+    const figures = (made: Offer) => offerTiles(world, state(0), made).map((tile) => `${tile.label}: ${tile.figure}`);
+    expect(figures(OFFERS.deliver).slice(0, 2)).toEqual(['Bring: 2 rice', 'Pays: 500 silver']);
+    expect(figures(OFFERS.houseGoods).slice(0, 2)).toEqual(['Put aboard now: 4 pepper', 'Bring back: 1,400 silver']);
+    expect(figures(OFFERS.envoy).slice(0, 2)).toEqual(['Carry an envoy to: Colombo', 'Pays: 400 silver']);
+    expect(figures(OFFERS.stayAway).slice(0, 2)).toEqual(['Stay away from: Hormuz', 'Pays: No silver']);
+    expect(offerTiles(world, state(0), OFFERS.envoy).map((tile) => tile.note).slice(0, 2))
+      .toEqual(['and bring the reply back here', 'with the reply']);
+    for (const made of Object.values(OFFERS)) {
+      const [, , time] = offerTiles(world, state(0), made);
+      expect(time).toEqual({ label: 'Time left', figure: expect.stringMatching(/^\d+ to \d+ days$/), note: 'by the turn after next' });
+    }
+  });
+
+  it('keeps under the tiles what they do not say', () => {
+    const terms = (made: Offer) => offerTerms(world, state(0), made).join(' ');
+    expect(terms(OFFERS.deliver)).toBe('The goods must be bought in another port: what you buy here does not count.');
+    expect(terms(OFFERS.houseGoods)).toContain('your standing here falls by');
+    expect(terms(OFFERS.envoy)).toContain('eats and drinks as');
+    expect(terms(OFFERS.stayAway)).toContain('One purchase or sale of goods there breaks your word.');
+  });
+
+  it('says under the tiles the first day goods are taken, which neither tiles nor strip give', () => {
+    const early = { ...OFFERS.deliver, deadline: 'firstArrivals', change: 'autumn-turn', firstDay: 100 } as Offer;
+    expect(offerTerms(world, state(50), early)[0]).toMatch(/^The house takes nothing before .+\.$/);
+  });
+
+  it('labels the points of the strip', () => {
+    expect(closesWords(world, 29)).toBe('Offer closes 30 November');
+    expect(dueLabelWords(world, { earliest: 39, latest: 39 })).toBe('Last day: 10 December 1480');
+    expect(dueLabelWords(world, { earliest: 148, latest: 169 })).toBe('Last day: 29 March to 19 April 1481');
+  });
+
+  it('gives the day an offer closes to the strip, and says only of one with none that it will be withdrawn', () => {
+    // The day is named where the offer stands to the day before the next may be made.
+    const at = state(0);
+    at.patrons['aden']!.offerUntil = 30;
+    expect(lapseWords(at, OFFERS.deliver)).toBeNull();
+    expect(lapseWords(at, { ...OFFERS.deliver, acceptBy: 17 })).toContain('will withdraw this offer');
+  });
+
+  it('allows no line to break inside a date', () => {
+    expect(unbrokenDates('From 1 December 1480, or 3 and 19 April 1481; 12 units of 2 May.'))
+      .toBe('From 1\u00a0December\u00a01480, or 3 and 19\u00a0April\u00a01481; 12 units of 2\u00a0May.');
+  });
+});
+
+describe('the standing', () => {
+  it('says what the next level brings and how it is reached, for every level', () => {
+    expect(nextLevel(world, 'stranger')).toEqual({
+      label: 'At Known you get', gets: ['Envoy errands to carry'], how: 'Standing is won by doing favors and by giving gifts.',
+    });
+    expect(nextLevel(world, 'known')).toEqual({
+      label: 'At Trusted you get',
+      gets: ['House goods on trust', 'Better prices here', 'The right to buy a house'],
+      how: 'Favors and gifts raise your standing.',
+    });
+    expect(nextLevel(world, 'trusted')).toEqual({
+      label: 'At Favored you get',
+      gets: ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
+      how: 'Only favors reach it: gifts stop short.',
+    });
+    expect(nextLevel(world, 'favoured')).toEqual({
+      label: 'Next, Of the house',
+      gets: ['You may buy land, once you have done a great favor here'],
+      how: 'Only favors reach it: gifts raise you no further.',
+    });
+    expect(nextLevel(world, 'house')).toEqual({
+      label: 'The highest standing', gets: [],
+      how: 'This is the highest standing there is. Stay away more than a year and it will begin to slip.',
+    });
+  });
+
+  it('ends the top level where the game ends standing', () => {
+    // With the last band named for gifts, the gifts\u2019 ceiling is the most standing there is.
+    const top = world.patrons.bands.at(-1)!.id;
+    expect(giftCeiling({ ...world, patrons: { ...world.patrons, giftCeilingBand: top } })).toBe(MOST_STANDING);
+  });
+
+  it('gives the tiles of a favour done', () => {
+    expect(paidTile(2762, undefined, false)).toEqual({ label: 'You were paid', figure: '+2,762 silver', note: 'for the lot' });
+    expect(paidTile(400, undefined, true).note).toBe('for the reply');
+    expect(paidTile(0, 400, false)).toEqual({ label: 'You paid', figure: '\u2212400 silver', note: 'for the goods' });
+    expect(standingTile(world, 25, 31)).toEqual({ label: 'Your standing', figure: '+6', note: 'still Known; Trusted is the next step' });
+    expect(standingTile(world, 36, 42).note).toBe('Favored is the next step');
+    expect(standingTile(world, 76, 82).note).toBe('The highest there is');
+    expect(doneHeading('the Emir of Aden', false)).toBe('The favor for the Emir of Aden is done');
+    expect(doneHeading('the Emir of Aden', true)).toBe('The reply is delivered to the Emir of Aden');
+    expect(standingTile(world, 85, 91).note).toBe('still Of the house, the highest there is');
   });
 });
