@@ -71,6 +71,9 @@ export function marketOf(world: World, port: string, good: string): Market {
   return market;
 }
 
+/** Whether the port sells the good. Every port buys every good. */
+export const sellsGood = (world: World, port: string, good: string): boolean => marketOf(world, port, good).sells;
+
 export function stockOf(state: GameState, port: string, good: string): number {
   const stock = state.markets[port]?.[good];
   if (stock === undefined) throw new RangeError(`No stock of "${good}" at "${port}"`);
@@ -133,6 +136,7 @@ export function mostBuyable(world: World, state: GameState, good: string): numbe
   if (state.place.kind !== 'port' || knownGood(world, good) === undefined) return 0;
   const { port } = state.place;
   const market = marketOf(world, port, good);
+  if (!market.sells) return 0;
   const stock = stockOf(state, port, good);
   const space = knownGood(world, good)!.holdSpace;
   const free = holdFree(world, state);
@@ -153,6 +157,7 @@ export function buyRefusal(world: World, state: GameState, good: string, quantit
   const entry = knownGood(world, good);
   if (entry === undefined) return `There is no good called "${good}".`;
   const { port } = state.place;
+  if (!sellsGood(world, port, good)) return `This port does not sell ${entry.name.toLowerCase()}.`;
   const onSale = stockOf(state, port, good) - 1;
   if (quantity > onSale) return `The market has only ${onSale} to sell.`;
   if (buyCost(world, state, port, good, quantity) > state.silver) return 'There is not enough silver to buy that.';

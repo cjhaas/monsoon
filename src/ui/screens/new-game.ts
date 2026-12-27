@@ -14,7 +14,7 @@ export const newGameScreen: Screen = (root, app, show) => {
     input.checked = port.id === world.config.defaultStartPort;
     const name = element('span', { className: 'place-name', id: `choice-${port.id}`, text: port.name });
     const said = portLines(world, port.id);
-    const rows = (['cheap', 'court', 'yard'] as const).map((row) => element('span', { className: 'port-row' },
+    const rows = (['sells', 'court', 'yard'] as const).map((row) => element('span', { className: 'port-row' },
       element('span', { className: 'caps-label', text: CARD_LABELS[row] }),
       element('span', { className: `port-${row}`, text: said[row] })));
     const lines = element('span', { className: 'port-lines', id: `about-${port.id}` },

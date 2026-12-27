@@ -93,9 +93,36 @@ test('a new game: the place, every good with its room, the first good chosen', a
   await expect(page.locator('.port-menu')).toBeVisible();
 });
 
+test('a good not sold here has no buying price, cannot be bought, and can be sold', async ({ open }) => {
+  const state = captain();
+  state.cargo['pearls'] = 2;
+  state.cargoFrom['pearls'] = { colombo: 2 };
+  const page = await at(open, state);
+  // Calicut sells no pearls and no ivory, and does sell pepper.
+  for (const good of ['pearls', 'ivory']) {
+    await expect(row(page, good).locator('.price')).toHaveText('not sold here');
+    await expect(row(page, good).locator('.paid')).toHaveText(/^[\d,]+$/);
+  }
+  await expect(row(page, 'pepper').locator('.price')).toHaveText(/^[\d,]+$/);
+  await chosenIs(page, 'pearls');
+  await expect(page.locator('.counter-prices .tile:visible')).toHaveCount(1);
+  await expect(buy(page)).toBeDisabled();
+  await expect(buy(page)).toHaveText('Buy 1');
+  await expect(page.locator('#why-buy')).toHaveText('This port does not sell pearls.');
+  await expect(most(page)).toHaveText('Most I can buy: 0');
+  await expect(most(page)).toBeDisabled();
+  await expect(sell(page)).toBeEnabled();
+  await sound(page, 'market, a good not sold here');
+  await screenshot(page, 'market-not-sold-here');
+  await sell(page).click();
+  await expect(row(page, 'pearls').locator('.aboard')).toHaveText('1');
+  await row(page, 'pepper').click();
+  await expect(page.locator('.counter-prices .tile:visible')).toHaveCount(2);
+});
+
 test('the good chosen on entry is the first aboard', async ({ open }) => {
   const page = await at(open, twoAboard());
-  await chosenIs(page, 'pearls');
+  await chosenIs(page, 'cinnamon');
 });
 
 test('a row is chosen by mouse or by the arrows, and keeps the count asked for it', async ({ open }) => {
@@ -172,15 +199,15 @@ test('buying ten pepper and selling them back costs and pays what the buttons sa
 test('the count is changed by the buttons, and typed; nothing is below one', async ({ open }) => {
   const page = await at(open, twoAboard());
   const state = await stateOf(page);
-  await button(page, 'One more Pearls').click();
-  await button(page, 'One more Pearls').click();
+  await button(page, 'One more Cinnamon').click();
+  await button(page, 'One more Cinnamon').click();
   await expect(counted(page)).toHaveValue('3');
-  await button(page, 'One less Pearls').click();
+  await button(page, 'One less Cinnamon').click();
   await expect(counted(page)).toHaveValue('2');
   await expect(allAboard(page)).toHaveText('All aboard: 2');
-  await expect(most(page)).toHaveText(`Most I can buy: ${mostBuyable(world, state, 'pearls')}`);
+  await expect(most(page)).toHaveText(`Most I can buy: ${mostBuyable(world, state, 'cinnamon')}`);
   await most(page).click();
-  await expect(counted(page)).toHaveValue(String(mostBuyable(world, state, 'pearls')));
+  await expect(counted(page)).toHaveValue(String(mostBuyable(world, state, 'cinnamon')));
   await allAboard(page).click();
   await expect(counted(page)).toHaveValue('2');
   await counted(page).fill('nothing');
@@ -191,7 +218,7 @@ test('the count is changed by the buttons, and typed; nothing is below one', asy
   await expect(counted(page)).toHaveValue('1');
 });
 
-for (const good of ['gold', 'pepper']) {
+for (const good of ['cinnamon', 'pepper']) {
   test(`Most, then Buy, leaves no room or silver for one more ${good}`, async ({ open }) => {
     const page = await at(open, freshStart());
     await row(page, good).click();
@@ -219,9 +246,9 @@ test('each reason buying or selling is refused stands at the counter', async ({ 
   await expect(buy(page)).toBeEnabled();
   await expect(page.locator('#why-buy')).toHaveText('');
 
-  await row(page, 'gold').click();
-  const over = mostBuyable(world, start, 'gold') + 1;
-  const silver = buyRefusal(world, start, 'gold', over)!;
+  await row(page, 'cinnamon').click();
+  const over = mostBuyable(world, start, 'cinnamon') + 1;
+  const silver = buyRefusal(world, start, 'cinnamon', over)!;
   expect(silver).toContain('silver');
   await counted(page).fill(String(over));
   await refused(buy(page), 'why-buy', silver);
@@ -294,8 +321,11 @@ test('prices since the visit before are told by arrow, sign and word', async ({ 
   const page = await at(open, visitedBefore());
   await expect(row(page, 'pepper').locator('.since')).toHaveText('▲ +12, dearer');
   await expect(row(page, 'pepper').locator('.since')).toHaveCSS('color', 'rgb(163, 40, 26)');
-  await expect(row(page, 'gold').locator('.since')).toHaveText('▼ −30, cheaper');
-  await expect(row(page, 'gold').locator('.since')).toHaveCSS('color', 'rgb(31, 107, 74)');
+  // Calicut sells neither gold nor ivory: the words and colors are for what they fetch.
+  await expect(row(page, 'gold').locator('.since')).toHaveText('▼ −30, fetches less');
+  await expect(row(page, 'gold').locator('.since')).toHaveCSS('color', 'rgb(163, 40, 26)');
+  await expect(row(page, 'ivory').locator('.since')).toHaveText('▲ +7, fetches more');
+  await expect(row(page, 'ivory').locator('.since')).toHaveCSS('color', 'rgb(31, 107, 74)');
   await expect(row(page, 'rice').locator('.since')).toHaveText('＝ 0, the same');
   await expect(page.locator('.counter-facts .since')).toHaveText('▲ +12, dearer');
   await expect(page.locator('.counter-facts p').last().locator('span').first()).toBeVisible();
@@ -381,14 +411,14 @@ test('the focus stays on the button used, or goes to the way out', async ({ open
 test('an arrow that leaves the focused button refused moves the focus to the row chosen', async ({ open }) => {
   const page = await at(open, twoAboard());
   await sell(page).focus();
-  await page.keyboard.press('ArrowDown');
-  await chosenIs(page, 'frankincense');
+  await page.keyboard.press('ArrowUp');
+  await chosenIs(page, 'pepper');
   await expect(sell(page)).toBeDisabled();
-  await expect(row(page, 'frankincense')).toBeFocused();
+  await expect(row(page, 'pepper')).toBeFocused();
   // A button still allowed keeps it.
   await buy(page).focus();
   await page.keyboard.press('ArrowDown');
-  await chosenIs(page, 'rice');
+  await chosenIs(page, 'cinnamon');
   await expect(buy(page)).toBeFocused();
 });
 
@@ -416,7 +446,11 @@ test('prices are remembered from the visit before', async ({ open }) => {
   await button(page, 'Set sail').click();
   await sailTo('calicut');
   await button(page, 'Market').click();
-  await expect(since).toHaveText(world.goods.map(() => /^(▲ \+\d+, dearer|▼ −\d+, cheaper|＝ 0, the same)$/));
+  // Where Calicut sells the good the change is in what it costs, and elsewhere in what it fetches.
+  await expect(since).toHaveText(world.goods.map((good) =>
+    (world.economy.markets.find((each) => each.port === 'calicut' && each.good === good.id)!.sells
+      ? /^(▲ \+\d+, dearer|▼ −\d+, cheaper|＝ 0, the same)$/
+      : /^(▲ \+\d+, fetches more|▼ −\d+, fetches less|＝ 0, the same)$/)));
 });
 
 test('the market’s supply buttons are the data’s list and nothing else', async ({ open, context }) => {
@@ -622,7 +656,7 @@ test('the fullest market fits, with the question open', async ({ open }) => {
   const state = await stateOf(page);
   await expect(page.locator('#voyage-days')).toContainText('if the spring turn comes');
   await expect(page.locator('#broken-warning')).toContainText('and');
-  await chosenIs(page, 'frankincense');
+  await chosenIs(page, 'cinnamon');
   await expect(page.locator('#why-buy')).toHaveText('There is not room in the hold for that.');
   expect(await legend(page)).toContainEqual(['Envoy’s party', world.patrons.envoyHoldUnits]);
   for (const days of world.upkeep.supplyDaysOffered) await expect(page.locator(`#why-supplies-${days}`)).not.toHaveText('');

@@ -8,7 +8,7 @@ import {
 } from '../../src/sim';
 import { playCareer, replayFailures } from '../../tools/career-runs/career.ts';
 import {
-  checkSave, dayChecks, houseShareFault, isListed, offerFaults, outsideOfferFault, retirementFaults, send, stateFaults,
+  checkSave, dayChecks, houseShareFault, isListed, offerFaults, purchaseFault, outsideOfferFault, retirementFaults, send, stateFaults,
   wealthFault,
 } from '../../tools/career-runs/checks.ts';
 import { PLAYERS, windingUp, worthOf } from '../../tools/career-runs/players.ts';
@@ -84,6 +84,13 @@ describe('the daily checks', () => {
   });
 });
 
+describe('the check of a purchase', () => {
+  it('faults a unit bought where the data has the good not sold, and no other', () => {
+    expect(purchaseFault(world, 'aden', 'horses')).toEqual([]);
+    expect(purchaseFault(world, 'aden', 'ivory')).toEqual(['ivory was bought at aden, which does not sell it.']);
+  });
+});
+
 describe('the save check', () => {
   it('hands back the loaded game when it is the same', () => {
     const state = game();
@@ -94,7 +101,7 @@ describe('the save check', () => {
   });
 
   it('reports a save that loads differently', () => {
-    const checked = checkSave(world, game(), () => ({ ok: true, state: game({ silver: 1 }) }));
+    const checked = checkSave(world, game(), () => ({ ok: true, state: game({ silver: 1 }), events: [] }));
     expect(checked.problems).toEqual(['The save loads as a different game.']);
   });
 
@@ -191,7 +198,7 @@ describe('the check of an offer', () => {
     expect(days(300)).toBeNull();
     expect(days(minDaysToOffer - 1)).toBe(`only ${minDaysToOffer - 1} days are left`);
     expect(outsideOfferFault(world, state, { ...terms, lastDay: 22, kind: 'deliver', good: 'horses', units: 1, payment: 1 }))
-      .toMatch(/^fewer than two ports serve the errand in time/);
+      .toMatch(/^too few ports serve the errand in time \(0 of 3, 2 wanted\)/);
     expect(outsideOfferFault(world, state, { ...terms, lastDay: 300, kind: 'stayAway', port: 'cochin' }))
       .toBe('no trade there lately');
   });
@@ -258,11 +265,16 @@ describe('the check of an offer from outside, at its limits', () => {
 describe('the checks a career makes', () => {
   const months = { ...settings, endDate: { year: 1481, month: 3, day: 31 } };
   const spec = { seed: 3, player: 'courtier', port: 'calicut' } as const;
-  const sound = { offerFaults, stateFaults, wealthFault };
+  const sound = { offerFaults, purchaseFault, stateFaults, wealthFault };
   const said = (checks: typeof sound) => playCareer(world, months, spec, checks).failures.map((failure) => failure.problem);
 
   it('include the offer each audience draws', { timeout: 60_000 }, () => {
     expect(said({ ...sound, offerFaults: (_, __, offer) => [`offer of ${offer.patron}`] })).toContain('offer of calicut');
+  });
+
+  it('include every purchase', { timeout: 60_000 }, () => {
+    expect(said({ ...sound, purchaseFault: (_, port, good) => [`bought ${good} at ${port}`] }))
+      .toContainEqual(expect.stringMatching(/^bought /));
   });
 
   it('include favours and standing after each command', { timeout: 60_000 }, () => {

@@ -69,6 +69,8 @@ test('from Calicut to Colombo at 8×: the port screen, and a date the estimate a
   if (!estimate.ok) throw new Error(estimate.reason);
   await clickPort(page, 'colombo');
   await expect(page.locator('#proposal-destination')).toHaveText('To Colombo');
+  // The food and water aboard are in the figures above, and are not said again.
+  await expect(page.locator('.chart-panel')).not.toContainText('Aboard:');
   await expect(page.locator('#where')).toHaveText('In port at Calicut');
   await button(page, '8×').click();
   await button(page, 'Sail this course').click();

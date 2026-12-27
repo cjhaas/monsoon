@@ -45,6 +45,13 @@ describe('real data', () => {
     expect(faults).toEqual([]);
   });
 
+  it('has every good sold in two ports or more, and every port selling two goods or more', () => {
+    const world = testWorld();
+    const sold = world.economy.markets.filter((row) => row.sells);
+    for (const { id } of world.goods) expect(sold.filter((row) => row.good === id).length, id).toBeGreaterThanOrEqual(2);
+    for (const { id } of world.ports) expect(sold.filter((row) => row.port === id).length, id).toBeGreaterThanOrEqual(2);
+  });
+
   it('sells each ship where the design says, with the right hulls', () => {
     const ships = testWorld().ships.map((ship) => [ship.id, ship.hull, ship.soldAt]);
     expect(ships).toEqual([
@@ -164,6 +171,14 @@ describe('wording', () => {
     expect(files.length).toBeGreaterThan(0);
     const offenders = files.filter((path) => /dhow/i.test(path) || /dhow/i.test(readFileSync(path, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('patrons.json', () => {
+  it('is refused if a house\u2019s goods need no paying port in reach', () => {
+    const files = rawData();
+    (files['patrons.json'] as Row)['minBuyersInReach'] = 0;
+    expect(problemsOf(files)).toEqual([expect.stringMatching(/^patrons\.json, field minBuyersInReach: /)]);
   });
 });
 

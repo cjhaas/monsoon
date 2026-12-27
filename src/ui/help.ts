@@ -38,10 +38,11 @@ export interface HelpEntry {
   appOnly?: boolean;
 }
 
-export const HELP: readonly { group: string; entries: readonly HelpEntry[]; note?: string }[] = [
+export const HELP: readonly { group: string; entries: readonly HelpEntry[]; note?: string; hull?: string }[] = [
   {
     group: 'On the chart',
     note: 'The chart\u2019s days are reckoned by the usual winds. Near a change of the wind it gives a second, longer figure: that is the one to buy food and water for.',
+    hull: 'Gales at sea and a closed coast in its season damage the hull. A shipyard in port mends it.',
     entries: [
       { id: 'propose', control: 'Click the sea or a port', does: 'Propose a course there' },
       { id: 'sail', control: named(GAME_KEYS.sail), does: 'Sail the course proposed' },
@@ -57,6 +58,7 @@ export const HELP: readonly { group: string; entries: readonly HelpEntry[]; note
   },
   {
     group: 'In port',
+    note: 'Each good is sold only in the ports it comes from, and every port buys all of them.',
     entries: [
       { id: 'audience', control: named(GAME_KEYS.audience), does: 'Ask for an audience, where there is a ruler' },
       { id: 'favours', control: named(GAME_KEYS.favours), does: 'The favors list, when you hold a favor or owe a debt' },
@@ -100,11 +102,12 @@ export function openHelp(root: HTMLElement, app: App): void {
   const groups = about !== null
     ? about.map(({ heading, lines }) =>
       element('section', {}, element('h3', { text: heading }), ...lines.map((text) => element('p', { text }))))
-    : HELP.map(({ group, entries, note }) =>
+    : HELP.map(({ group, entries, note, hull }) =>
       element('section', {}, element('h3', { text: group }), element('dl', {}, ...entries
         .filter((entry) => inApp || !entry.appOnly)
         .flatMap((entry) => [element('dt', { text: entry.control }), element('dd', { id: `help-${entry.id}`, text: entry.does })])),
-        ...(note === undefined ? [] : [element('p', { className: 'help-note', text: note })])));
+        ...(note === undefined ? [] : [element('p', { className: 'help-note', text: note })]),
+        ...(hull === undefined ? [] : [element('p', { id: 'help-hull', className: 'help-note', text: hull })])));
   // Where wages are warned of, the last column also says how a debt of them is paid.
   // Once the career is over no day passes, so nothing is said of paying.
   if (about === null && ['port', 'tavern'].includes(root.dataset['screen'] ?? '') && !careerOver(app.world, app.state!)) {

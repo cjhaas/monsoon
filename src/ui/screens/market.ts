@@ -3,7 +3,7 @@
 
 import {
   buyCost, buyPrice, buyRefusal, courseDaysLeft, envoyParties, favoursBrokenByTradeHere, foodDays, holdParts, holdUsed,
-  mostBuyable, purchaseCost, sellIncome, seaRations, sellRefusal, shipType, stockOf, suppliesRefusal, voyageAtWorst,
+  mostBuyable, purchaseCost, sellIncome, seaRations, sellRefusal, sellsGood, shipType, stockOf, suppliesRefusal, voyageAtWorst,
   waterDays, type Command,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
@@ -16,7 +16,7 @@ import {
   mostWords, oneLessWords, oneMoreWords, quantityOfWords, rationsWords, sellCountWords, suppliesButtonWords,
 } from '../market-words.ts';
 import { bar, tile } from '../parts.ts';
-import { sinceWords } from '../port-words.ts';
+import { fetchesWords, sinceWords } from '../port-words.ts';
 import { eventWords, marketVoyageWords } from '../sailing-words.ts';
 import { namesOf, portName } from '../words.ts';
 import { inPort } from './in-port.ts';
@@ -88,8 +88,14 @@ export const marketScreen: Screen = (root, app, show) => {
   );
   table.setAttribute('role', 'grid');
   table.setAttribute('aria-label', WORDS.goods);
-  const sinceOf = (good: string) => sinceWords(buyPrice(world, state, port, good), state.ledger[port]?.before?.prices[good]?.buy);
   const paidFor = (good: string) => sellIncome(world, state, port, good, 1);
+  // Where a good is not sold there is no buying price to follow: what it sells for is.
+  const sinceOf = (good: string) => {
+    const before = state.ledger[port]?.before?.prices[good];
+    return sellsGood(world, port, good)
+      ? sinceWords(buyPrice(world, state, port, good), before?.buy)
+      : fetchesWords(paidFor(good), before?.sell);
+  };
 
   const rows = world.goods.map((good) => {
     const cell = (className: string) => element('td', { className });
@@ -106,7 +112,9 @@ export const marketScreen: Screen = (root, app, show) => {
       good,
       row,
       refresh() {
-        price.textContent = number(buyPrice(world, state, port, good.id));
+        const sold = sellsGood(world, port, good.id);
+        price.textContent = sold ? number(buyPrice(world, state, port, good.id)) : WORDS.notSold;
+        price.classList.toggle('not-sold', !sold);
         paid.textContent = number(paidFor(good.id));
         const words = sinceOf(good.id);
         since.textContent = words.text;
@@ -211,7 +219,10 @@ export const marketScreen: Screen = (root, app, show) => {
     box.setAttribute('aria-label', quantityOfWords(name));
     less!.setAttribute('aria-label', oneLessWords(name));
     more!.setAttribute('aria-label', oneMoreWords(name));
-    buyAt.querySelector('.tile-figure')!.textContent = number(buyPrice(world, state!, port, id));
+    // No buying price is shown for what is not sold: the reason beside Buy says why.
+    const sold = sellsGood(world, port, id);
+    buyAt.hidden = !sold;
+    if (sold) buyAt.querySelector('.tile-figure')!.textContent = number(buyPrice(world, state!, port, id));
     sellsAt.querySelector('.tile-figure')!.textContent = number(paidFor(id));
     aboardFact.value.textContent = String(state!.cargo[id] ?? 0);
     roomFact.value.textContent = String(chosen.holdSpace);
@@ -226,7 +237,7 @@ export const marketScreen: Screen = (root, app, show) => {
     all.textContent = allAboardWords(held);
     all.disabled = held === 0;
     // Past what the market holds there is no price to give.
-    const cost = quantity < stockOf(state!, port, id) ? buyCost(world, state!, port, id, quantity) : null;
+    const cost = sold && quantity < stockOf(state!, port, id) ? buyCost(world, state!, port, id, quantity) : null;
     buy.set(buyCountWords(quantity, cost), buyRefusal(world, state!, id, quantity));
     const refused = sellRefusal(world, state!, id, quantity);
     sell.set(sellCountWords(quantity, refused === null ? sellIncome(world, state!, port, id, quantity) : null), refused);

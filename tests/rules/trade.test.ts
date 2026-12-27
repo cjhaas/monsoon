@@ -83,12 +83,12 @@ describe('the price', () => {
 
   it('is raised by buying and lowered by selling', () => {
     const state = trader();
-    const start = sellPrice(world, state, 'calicut', 'pearls');
-    accepted(state, { type: 'buy', good: 'pearls', quantity: 10 });
-    const dearer = sellPrice(world, state, 'calicut', 'pearls');
+    const start = sellPrice(world, state, 'calicut', 'cinnamon');
+    accepted(state, { type: 'buy', good: 'cinnamon', quantity: 10 });
+    const dearer = sellPrice(world, state, 'calicut', 'cinnamon');
     expect(dearer).toBeGreaterThan(start);
-    accepted(state, { type: 'sell', good: 'pearls', quantity: 5 });
-    expect(sellPrice(world, state, 'calicut', 'pearls')).toBeLessThan(dearer);
+    accepted(state, { type: 'sell', good: 'cinnamon', quantity: 5 });
+    expect(sellPrice(world, state, 'calicut', 'cinnamon')).toBeLessThan(dearer);
   });
 });
 
@@ -113,12 +113,12 @@ describe('buying and selling', () => {
 
   it('pays for each unit sold the price at the stock it makes, even in a thin market', () => {
     const state = trader();
-    state.markets.calicut!.pearls = 5; // thin, but below the price limit
-    const market = marketOf(world, 'calicut', 'pearls');
+    state.markets.calicut!.cinnamon = 5; // thin, but below the price limit
+    const market = marketOf(world, 'calicut', 'cinnamon');
     const silver = state.silver;
-    accepted(state, { type: 'buy', good: 'pearls', quantity: 1 });
-    expect(sellIncome(world, state, 'calicut', 'pearls', 1)).toBe(midPrice(rules, market, 5));
-    accepted(state, { type: 'sell', good: 'pearls', quantity: 1 });
+    accepted(state, { type: 'buy', good: 'cinnamon', quantity: 1 });
+    expect(sellIncome(world, state, 'calicut', 'cinnamon', 1)).toBe(midPrice(rules, market, 5));
+    accepted(state, { type: 'sell', good: 'cinnamon', quantity: 1 });
     expect(state.silver).toBeLessThan(silver);
   });
 
@@ -154,7 +154,7 @@ describe('buying and selling', () => {
 
     const stocked = trader();
     accepted(stocked, { type: 'buySupplies', food: 60 * 40, water: 0 });
-    expect(refused(stocked, { type: 'buy', good: 'gold', quantity: 1 })).toMatch(/not room in the hold/);
+    expect(refused(stocked, { type: 'buy', good: 'cinnamon', quantity: 1 })).toMatch(/not room in the hold/);
   });
 
   it('is listed by legalCommands only when it would be done', () => {

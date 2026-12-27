@@ -1,6 +1,6 @@
 import type { View } from '../chart/view.ts';
 import type { MonsoonApi } from '../shell/api.ts';
-import type { Command, DispatchResult, GameState, World } from '../sim/index.ts';
+import type { Command, DispatchResult, GameState, SimEvent, World } from '../sim/index.ts';
 import type { LogEntry } from './sailing-words.ts';
 import type { WriteResult } from './write-queue.ts';
 
@@ -19,8 +19,8 @@ export interface App {
   saveProblem: string | null;
   /** Set when a game is taken up mid-voyage, for the chart to open with its clock stopped. */
   openPaused: boolean;
-  /** Takes up a game, new or loaded. `unsaved` is for one that no save holds as it is. */
-  begin(state: GameState, unsaved?: boolean): void;
+  /** Takes up a game, new or loaded. `unsaved` is for one that no save holds as it is; `news` is told at once. */
+  begin(state: GameState, unsaved?: boolean, news?: readonly SimEvent[]): void;
   /** The one way a screen changes the game. */
   act(command: Command): DispatchResult;
   /** Saves as need be and puts the game down. */

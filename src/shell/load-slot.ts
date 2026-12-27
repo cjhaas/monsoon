@@ -1,6 +1,6 @@
 // Loads a slot, falling back to earlier versions when the newest cannot be used.
 
-import { fromSave, type GameState, type World } from '../sim/index.ts';
+import { fromSave, type GameState, type SimEvent, type World } from '../sim/index.ts';
 import type { SaveStore, SaveVersion, StoredSave } from './save-store.ts';
 
 export interface SkippedSave {
@@ -9,7 +9,7 @@ export interface SkippedSave {
 }
 
 export type LoadResult =
-  | { ok: true; state: GameState; version: SaveVersion; skipped: SkippedSave[] }
+  | { ok: true; state: GameState; events: SimEvent[]; version: SaveVersion; skipped: SkippedSave[] }
   | { ok: false; reason: string; skipped: SkippedSave[] };
 
 export function loadSlot(world: World, store: SaveStore, slot: string): LoadResult {
@@ -31,7 +31,7 @@ export function loadVersions(world: World, saves: readonly StoredSave[]): LoadRe
     saves[0]?.version === 'latest' ? [] : [{ version: 'latest', reason: 'The file is missing.' }];
   for (const { version, text } of saves) {
     const result = text === null ? { ok: false as const, reason: 'The file cannot be opened.' } : fromSave(world, text);
-    if (result.ok) return { ok: true, state: result.state, version, skipped };
+    if (result.ok) return { ok: true, state: result.state, events: result.events, version, skipped };
     skipped.push({ version, reason: result.reason });
   }
   return { ok: false, reason: `No version of this save can be loaded. ${skipped[0]?.reason}`, skipped };

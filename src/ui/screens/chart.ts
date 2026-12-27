@@ -6,8 +6,8 @@ import { paintScene, townAt, type Drawn } from '../../chart/scene.ts';
 import { MAP_HEIGHT, MAP_WIDTH, project, unproject, type Pixel, type View } from '../../chart/view.ts';
 import {
   careerOver, courseDaysLeft, dayNumber, distanceKm, estimateVoyage, foodDays, headingAlong, nextStepKm, pointAlong, shipPosition, shownVoyageDays,
-  shipType, timeInDays, voyageAtWorst, waterDays, windAt,
-  type AtWorst, type Command, type Estimate, type GameState, type Place, type Position, type SimEvent,
+  shipType, timeInDays, voyageAtWorst, voyagePerils, waterDays, windAt, hullWorn,
+  type AtWorst, type Command, type Estimate, type GameState, type Peril, type Place, type Position, type SimEvent,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { calendarView } from '../calendar-view.ts';
@@ -15,9 +15,12 @@ import { overAtSeaWords } from '../career-words.ts';
 import { favoursView } from '../favours-view.ts';
 import { tickClock } from '../clock.ts';
 import { button, element, overlay } from '../dom.ts';
+import { chartCrewWords } from '../port-words.ts';
 import { loadView, saveView } from '../save-views.ts';
 import { GAME_KEYS, openHelp } from '../help.ts';
-import { chartSupplyWarning, chartWorstWords, dayWords, eventWords, windWords, type LogEntry } from '../sailing-words.ts';
+import {
+  chartSupplyWarning, chartWorstWords, dayWords, eventWords, perilWarnings, windWords, wornHullWords, type LogEntry,
+} from '../sailing-words.ts';
 import { dateWords, owedWords, portName, silverWords, namesOf } from '../words.ts';
 
 declare global {
@@ -56,12 +59,22 @@ export const chartScreen: Screen = (root, app, show) => {
   // The longer figure is reckoned once for each estimate, and kept with it: an estimate is made
   // from where the ship lies when a course is proposed, and afresh each day it stays proposed.
   const proposed = new WeakMap<Estimate, AtWorst>();
+  // Reckoned once for each estimate, as the longer figure is.
+  const expected = new WeakMap<Estimate, Peril[]>();
   let underSail: { course: GameState['course']; day: number; arrival: number; turn: AtWorst['turn'] } | null = null;
 
   function worstFor(estimate: Extract<Estimate, { ok: true }>): AtWorst {
     let worst = proposed.get(estimate);
     if (worst === undefined) proposed.set(estimate, (worst = voyageAtWorst(world, state, estimate.route)));
     return worst;
+  }
+
+  function perilsFor(destination: Place, estimate: Extract<Estimate, { ok: true }>): Peril[] {
+    let perils = expected.get(estimate);
+    if (perils === undefined) {
+      expected.set(estimate, (perils = voyagePerils(world, state, estimate.route, destination.kind === 'port')));
+    }
+    return perils;
   }
 
   /** The days left at the worst on the course set, never fewer than by the usual winds. */
@@ -100,6 +113,7 @@ export const chartScreen: Screen = (root, app, show) => {
   const hullValue = fact('Hull', 'hull');
   const silverValue = fact('Silver', 'silver');
   const owed = element('p', { id: 'owed', className: 'loss' });
+  const worn = line('worn-hull', 'warning');
 
   const pause = button('Pause', () => setPaused(!paused), 'quiet');
   const speeds = config.speedSettings.map((setting) => button(`${setting}×`, () => setSpeed(setting), 'quiet'));
@@ -130,6 +144,7 @@ export const chartScreen: Screen = (root, app, show) => {
     shortOnCourse,
     element('p', {}, windArrow, windText),
     facts,
+    worn,
     owed,
     pause,
     element('div', { className: 'row' }, ...speeds),
@@ -162,10 +177,12 @@ export const chartScreen: Screen = (root, app, show) => {
       lines.push(
         element('p', { id: 'proposal-destination', text: `To ${name}` }),
         element('p', { text: `${Math.round(estimate.route.lengthKm).toLocaleString('en-GB')} km, about ${dayWords(shownVoyageDays(estimate.days))} by the usual winds${chartWorstWords(world, estimate.days, worstFor(estimate))}` }),
-        element('p', { text: `Aboard: food for ${dayWords(food)}, water for ${dayWords(water)}` }),
       );
       const warning = chartSupplyWarning(world, estimate.days, worstFor(estimate), food, water);
       if (warning !== null) lines.push(element('p', { id: 'supply-warning', className: 'warning', text: warning }));
+      for (const text of perilWarnings(world, perilsFor(destination, estimate), state.ship.hull)) {
+        lines.push(element('p', { className: 'warning peril-warning', text }));
+      }
     }
     proposalText.replaceChildren(...lines);
     accept.hidden = cancel.hidden = !proposal?.estimate.ok;
@@ -199,9 +216,14 @@ export const chartScreen: Screen = (root, app, show) => {
     waterValue.textContent = dayWords(waterDays(world, state));
     const type = shipType(world, state.ship);
     const shortOfCrew = state.ship.crew < type.crewNeeded;
-    crewValue.textContent = `${shortOfCrew ? '⚠ ' : ''}${state.ship.crew} of ${type.crewNeeded} needed`;
+    crewValue.textContent = `${shortOfCrew ? '⚠ ' : ''}${chartCrewWords(state.ship.crew, type.crewNeeded, type.crewMaximum)}`;
     crewValue.classList.toggle('warning', shortOfCrew);
-    hullValue.textContent = `${Math.round((100 * state.ship.hull) / type.sturdiness)}%`;
+    const wornHull = hullWorn(world, state.ship);
+    hullValue.textContent = `${wornHull ? '⚠ ' : ''}${Math.round((100 * state.ship.hull) / type.sturdiness)}%`;
+    hullValue.classList.toggle('warning', wornHull);
+    // Once the career is over there is no mending to speak of.
+    worn.textContent = wornHull && !careerOver(world, state) ? `⚠ ${wornHullWords}` : '';
+    worn.hidden = worn.textContent === '';
     silverValue.textContent = silverWords(state.silver);
     owed.textContent = owedWords(state.owed);
     owed.hidden = state.owed === 0;
@@ -221,7 +243,9 @@ export const chartScreen: Screen = (root, app, show) => {
       }),
     );
     refreshProposal();
-    // A course being considered takes the place of what is said about the present one.
+    // A course being considered takes the place of what is said about the present one, and of
+    // what a worn hull does: the panel has not the room, and the hull figure still warns.
+    worn.hidden = worn.textContent === '' || proposal !== null;
     if (proposal && state.course !== null) where.hidden = shortOnCourse.hidden = drop.hidden = true;
     else where.hidden = false;
     // The panel never scrolls: the oldest news goes until the rest fits.

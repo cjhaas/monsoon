@@ -9,6 +9,15 @@ import {
 /** The most standing there is with any patron. */
 const MOST_STANDING = 100;
 
+/** Whether the data has the port sell the good, read from the rows and not asked of the simulation. */
+const soldAt = (world: World, port: string, good: string) =>
+  world.economy.markets.some((row) => row.port === port && row.good === good && row.sells);
+
+/** No unit is ever bought at a port that does not sell its good. */
+export function purchaseFault(world: World, port: string, good: string): string[] {
+  return soldAt(world, port, good) ? [] : [`${good} was bought at ${port}, which does not sell it.`];
+}
+
 /** The limits on favours held and on standing, asked from outside the simulation. */
 export function stateFaults(world: World, state: GameState): string[] {
   const problems: string[] = [];
@@ -30,12 +39,12 @@ export function stateFaults(world: World, state: GameState): string[] {
  * The plainest parts of the web rule and the fairness rule, written again from the data and
  * the public estimates, with no call of the simulation's own rule. In port, where an offer
  * is drawn: enough days before the last; two ports (cheaper than the patron's for a delivery,
- * dearer than the price named for a house's goods, the named one for an envoy) each to be
- * reached and left for the patron's port, by the usual winds and closed coasts, inside the
- * share of the days left, setting out now or on a usual day of change; the goods no larger
- * than the hold; and for staying away, trade there lately. Not looked at: the room left by
- * food, water and an envoy's party, the silver, the stocks, the row's limit, the sum, the
- * pay and the last day to accept.
+ * dearer than the price named for a house's goods), of which as many as the data asks (or the
+ * named one for an envoy) can be reached and left for the patron's port, by the usual winds
+ * and closed coasts, inside the share of the days left, setting out now or on a usual day of
+ * change; the goods no larger than the hold; and for staying away, trade there lately. Not
+ * looked at: the room left by food, water and an envoy's party, the silver, the stocks, the
+ * row's limit, the sum, the pay and the last day to accept.
  */
 export function outsideOfferFault(world: World, state: GameState, offer: Errand): string | null {
   const rules = world.patrons;
@@ -82,14 +91,19 @@ export function outsideOfferFault(world: World, state: GameState, offer: Errand)
   if (offer.units * space > type.holdSpace) return 'the goods are larger than the hold';
   const price = (port: string) => marketOf(world, port, offer.good).price;
   const floor = Math.round(rules.houseFloorFactor * price(patron.port) * 1e9) / 1e9;
-  const ports = world.ports.map((port) => port.id).filter((id) =>
-    id !== patron.port && (offer.kind === 'deliver' ? price(id) < price(patron.port) : price(id) > floor));
+  if (soldAt(world, patron.port, offer.good) !== (offer.kind === 'houseGoods')) {
+    return offer.kind === 'deliver' ? 'the patron\u2019s own port sells the good' : 'the patron\u2019s port does not sell the good';
+  }
+  const ports = world.ports.map((port) => port.id).filter((id) => id !== patron.port
+    && (offer.kind === 'deliver' ? soldAt(world, id, offer.good) && price(id) < price(patron.port) : price(id) > floor));
+  if (ports.length < 2) return `fewer than two ports serve the errand (${ports.length})`;
+  const need = offer.kind === 'deliver' ? rules.minSuppliersInReach : rules.minBuyersInReach;
   let found = 0;
   for (const port of ports) {
     if (inTime(port)) found += 1;
-    if (found === 2) return null;
+    if (found === need) return null;
   }
-  return `fewer than two ports serve the errand in time (${found} of ${ports.length})`;
+  return `too few ports serve the errand in time (${found} of ${ports.length}, ${need} wanted)`;
 }
 
 /** Ask only straight after the audience that drew the offer, in the port where it was drawn. */

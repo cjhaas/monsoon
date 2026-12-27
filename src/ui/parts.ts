@@ -58,7 +58,8 @@ export interface BarOptions {
   name: string;
   whole: number;
   parts: readonly { name: string; value: number; fill: BarFill }[];
-  mark?: { value: number; label: string };
+  /** With `unseen`, the label is not written under the bar: a screen reader still hears it. */
+  mark?: { value: number; label: string; unseen?: boolean };
   ends?: { start: string; end: string };
   /** Names each part with its number under the bar; `rest` names what is not filled. */
   legend?: { rest?: string };
@@ -93,12 +94,12 @@ export function bar(options: BarOptions): HTMLDivElement {
   };
   const made = element('div', { className: 'bar' }, strip);
   if (geometry.mark !== null) strip.append(place(element('span', { className: 'bar-mark' }), geometry.mark));
-  if (mark !== undefined || ends !== undefined) {
+  if ((mark !== undefined && !mark.unseen) || ends !== undefined) {
     const labels = element('div', { className: 'bar-labels' });
     const start = ends && element('span', { className: 'bar-start', text: ends.start });
     const end = ends && element('span', { className: 'bar-end', text: ends.end });
     if (start && end) labels.append(start, end);
-    if (mark) {
+    if (mark && !mark.unseen) {
       const label = place(element('span', { className: 'bar-mark-label', text: mark.label }), geometry.mark!);
       labels.append(label);
       if (ends) keepLabelsApart(labels, label, geometry.mark!, start, end);

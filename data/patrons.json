@@ -33,8 +33,10 @@
   "greatFavourFromBand": "favoured",
   "greatStandingFactor": 2,
   "stockShare": 0.6,
+  "minSuppliersInReach": 1,
+  "minBuyersInReach": 1,
   "minUnits": 2,
-  "deliverPremium": 1.25,
+  "deliverPremium": 1.5,
   "deliverStanding": 6,
   "houseGoodsFromBand": "trusted",
   "houseFloorFactor": 1.15,
@@ -63,7 +65,7 @@
       "softRivals": ["malindi"],
       "allies": [],
       "favours": [
-        { "kind": "deliver", "good": "cotton-cloth", "deadline": "thisSeason" },
+        { "kind": "deliver", "good": "cotton-cloth", "deadline": "roundTrip" },
         { "kind": "deliver", "good": "rice", "deadline": "thisSeason" },
         { "kind": "houseGoods", "good": "ivory", "deadline": "roundTrip" },
         { "kind": "envoy", "to": ["mombasa", "malindi"], "deadline": "thisSeason" },
@@ -105,7 +107,7 @@
       "softRivals": [],
       "allies": [],
       "favours": [
-        { "kind": "deliver", "good": "cotton-cloth", "deadline": "thisSeason" },
+        { "kind": "deliver", "good": "cotton-cloth", "deadline": "roundTrip" },
         { "kind": "deliver", "good": "pepper", "deadline": "roundTrip" },
         { "kind": "houseGoods", "good": "ivory", "deadline": "thisSeason" },
         { "kind": "envoy", "to": ["kilwa"], "deadline": "thisSeason" },
@@ -192,7 +194,7 @@
       "allies": ["cambay"],
       "favours": [
         { "kind": "deliver", "good": "cotton-cloth", "deadline": "beforeClose" },
-        { "kind": "deliver", "good": "horses", "deadline": "thisSeason" },
+        { "kind": "deliver", "good": "horses", "deadline": "roundTrip" },
         { "kind": "deliver", "good": "gold", "deadline": "roundTrip", "maxUnits": 8 },
         { "kind": "houseGoods", "good": "pepper", "deadline": "thisSeason" },
         { "kind": "envoy", "to": ["cambay"], "deadline": "roundTrip" },
@@ -214,7 +216,7 @@
       "allies": ["malindi"],
       "favours": [
         { "kind": "deliver", "good": "cotton-cloth", "deadline": "beforeClose" },
-        { "kind": "deliver", "good": "horses", "deadline": "thisSeason" },
+        { "kind": "deliver", "good": "horses", "deadline": "roundTrip" },
         { "kind": "deliver", "good": "ivory", "deadline": "roundTrip" },
         { "kind": "houseGoods", "good": "pepper", "deadline": "thisSeason" },
         { "kind": "envoy", "to": ["malindi"], "deadline": "roundTrip" },
@@ -237,7 +239,7 @@
       "favours": [
         { "kind": "deliver", "good": "horses", "deadline": "roundTrip" },
         { "kind": "deliver", "good": "cotton-cloth", "deadline": "thisSeason" },
-        { "kind": "deliver", "good": "rice", "deadline": "thisSeason" },
+        { "kind": "deliver", "good": "pepper", "deadline": "thisSeason" },
         { "kind": "houseGoods", "good": "cinnamon", "deadline": "roundTrip" },
         { "kind": "envoy", "to": ["cochin"], "deadline": "thisSeason" }
       ],

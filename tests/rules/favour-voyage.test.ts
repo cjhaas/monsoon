@@ -214,7 +214,7 @@ describe('a coast that closes', () => {
     const favour: Favour = { ...deliver, lastDay: dayNumber(state, world) + days + world.patrons.voyageTightDays };
     const found = way(state, favour);
     expect(found).toMatchObject({ days, waiting: 0, fit: 'inTime', spare: world.patrons.voyageTightDays });
-    expect(voyageWords(world, state, favour, found).late).toBe(false);
+    expect(voyageWords(world, state, favour, found)!.late).toBe(false);
   });
 
   it('is still waited for by a ship at sea that may not set its course there', () => {

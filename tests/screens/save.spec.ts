@@ -51,6 +51,19 @@ async function setCourse(page: Page, id: string): Promise<void> {
   await button(page, 'Sail this course').click();
 }
 
+test('a favor the rules no longer allow is withdrawn from an old save, and told once', async ({ open }) => {
+  const page = await sized(await open(QUERY));
+  // Written by the game as it was before goods had sources.
+  const old = readFileSync(new URL('../rules/fixtures/save-before-goods-sources.json', import.meta.url), 'utf8');
+  await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), old);
+  await button(page, 'Load').click();
+  await button(page, 'Load Slot 1').click();
+  await expect(page.locator('.port-menu')).toBeVisible();
+  await expect(page.locator('#lately li').filter({ hasText: 'withdrawn' }))
+    .toHaveText([/: The favor for the King of Kotte no longer stands and is withdrawn\.$/]);
+  expect((await stateOf(page)).favours.map((favour) => favour.patron)).toEqual(['cochin']);
+});
+
 test('the save and load screens open and close', async ({ open }) => {
   const page = await sized(await open(QUERY));
   await newGame(page);

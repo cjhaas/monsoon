@@ -64,9 +64,11 @@ test('the tavern shows the place, the silver, the crew, the costs, the talk and 
   await expect(page.getByRole('heading', { name: 'The tavern' })).toBeVisible();
   await expect(page.locator('.side-panel #date')).toHaveCount(0);
   await expect(page.locator('#silver')).toHaveText(state.silver.toLocaleString('en-GB'));
-  await expect(page.locator('#crew')).toHaveText(`12 aboardthe ship needs ${type.crewNeeded} and holds ${type.crewMaximum}`);
+  await expect(page.locator('#crew')).toHaveText('12 aboard');
+  // The bar\u2019s own labels say what the ship needs and holds.
+  await expect(page.locator('.tavern .bar-mark-label')).toHaveText(`needs ${type.crewNeeded}`);
+  await expect(page.locator('.tavern .bar-end')).toHaveText(`holds ${type.crewMaximum}`);
   expect(await crewBar(page)).toEqual({ mark: 0.6, filled: 0.6 });
-  await expect(page.locator('.tavern .bar-mark-label')).toHaveText('needs 12');
   await expect(page.locator('#costs .caps-label')).toHaveText(['To hire', 'Wages at sea', 'Wages in port']);
   await expect(figures(page)).toHaveText(wages(state));
   const rumour = tavernRumour(world, state)!;

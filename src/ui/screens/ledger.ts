@@ -1,9 +1,10 @@
 // The prices last seen in every port visited.
 
-import { dayNumber } from '../../sim/index.ts';
+import { dayNumber, sellsGood } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import { element } from '../dom.ts';
 import { ledgerMarks } from '../ledger-marks.ts';
+import { MARKET_WORDS } from '../market-words.ts';
 import { agoWords } from '../port-words.ts';
 import { dateWords, portName } from '../words.ts';
 import { inPort } from './in-port.ts';
@@ -13,7 +14,7 @@ export const ledgerScreen: Screen = (root, app, show) => {
   const state = app.state!;
   const today = dayNumber(state, world);
   const here = state.place.kind === 'port' ? state.place.port : null;
-  const marks = new Map(world.goods.map((good) => [good.id, ledgerMarks(state.ledger, good.id)]));
+  const marks = new Map(world.goods.map((good) => [good.id, ledgerMarks(state.ledger, good.id, (port) => sellsGood(world, port, good.id))]));
   const visited = Object.entries(state.ledger)
     .flatMap(([port, entry]) => (entry ? [{ port, entry }] : []))
     .sort((a, b) => b.entry.day - a.entry.day || Number(b.port === here) - Number(a.port === here));
@@ -29,15 +30,22 @@ export const ledgerScreen: Screen = (root, app, show) => {
       ...world.goods.map((good) => {
         const price = entry.prices[good.id];
         const { cheapest, best } = marks.get(good.id)!;
-        const line = (word: string, value: number | undefined, mark: string | false) =>
-          element('div', {},
-            element('div', { text: value === undefined ? '—' : `${word} ${value.toLocaleString('en-GB')}` }),
-            element('div', { className: 'mark', text: mark || '' }));
+        const figure = (word: string, value: number | undefined) =>
+          element('div', { text: value === undefined ? '—' : `${word} ${value.toLocaleString('en-GB')}` });
+        // No number where the good is not sold: a dash, named for those who do not see it.
+        const notSold = (word: string) => {
+          const dash = element('span', { className: 'not-sold', text: '—' });
+          dash.setAttribute('role', 'img');
+          dash.setAttribute('aria-label', MARKET_WORDS.notSoldThere);
+          return element('div', {}, document.createTextNode(`${word} `), dash);
+        };
+        const line = (said: HTMLElement, mark: string | false) =>
+          element('div', {}, said, element('div', { className: 'mark', text: mark || '' }));
         return element(
           'td',
           { className: `number good-${good.id}` },
-          line('Buy', price?.buy, cheapest.includes(port) && '▼ cheapest'),
-          line('Sell', price?.sell, best.includes(port) && '▲ best'),
+          line(sellsGood(world, port, good.id) ? figure('Buy', price?.buy) : notSold('Buy'), cheapest.includes(port) && '▼ cheapest'),
+          line(figure('Sell', price?.sell), best.includes(port) && '▲ best'),
         );
       }),
     ),

@@ -69,13 +69,15 @@ async function sailTo(page: Page, id: string): Promise<void> {
 test('losses on the voyage are told once, at the port reached', async ({ open }) => {
   const page = await openAt(open, 'market');
   // Spend nearly all the silver, so that wages go unpaid at sea.
-  for (const good of ['pearls', 'cinnamon', 'pepper', 'cotton-cloth', 'rice']) {
+  // All that Calicut sells, the dearest first.
+  for (const good of ['cinnamon', 'pepper', 'rice']) {
     await page.locator(`#good-${good}`).click();
     // Refused at nothing to buy, when Buy is too.
     if (await page.locator('#most').isEnabled()) await page.locator('#most').click();
     if (await page.locator('#buy').isEnabled()) await page.locator('#buy').click();
   }
-  expect((await stateOf(page)).silver).toBeLessThan(40);
+  // Less than five days’ wages for the crew, on a voyage of more.
+  expect((await stateOf(page)).silver).toBeLessThan(60);
   await button(page, 'Back to port').click();
   await button(page, 'Set sail').click();
   await sailTo(page, 'colombo');

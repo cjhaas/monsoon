@@ -8,17 +8,19 @@ export interface GoodMarks {
   best: string[];
 }
 
-export function ledgerMarks(ledger: GameState['ledger'], good: string): GoodMarks {
+/** `sells` says which ports sell the good: only those can be the cheapest to buy it in. */
+export function ledgerMarks(ledger: GameState['ledger'], good: string, sells: (port: string) => boolean = () => true): GoodMarks {
   const seen = Object.entries(ledger).flatMap(([port, entry]) => {
     const price = entry?.prices[good];
     return price ? [{ port, ...price }] : [];
   });
   // With one port there is nothing to compare it with.
   if (seen.length < 2) return { cheapest: [], best: [] };
-  const least = Math.min(...seen.map((entry) => entry.buy));
+  const selling = seen.filter((entry) => sells(entry.port));
+  const least = Math.min(...selling.map((entry) => entry.buy));
   const most = Math.max(...seen.map((entry) => entry.sell));
   return {
-    cheapest: seen.filter((entry) => entry.buy === least).map((entry) => entry.port),
+    cheapest: selling.length < 2 ? [] : selling.filter((entry) => entry.buy === least).map((entry) => entry.port),
     best: seen.filter((entry) => entry.sell === most).map((entry) => entry.port),
   };
 }

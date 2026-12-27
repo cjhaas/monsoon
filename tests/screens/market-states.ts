@@ -16,8 +16,8 @@ function fill(state: GameState, good: string, leave: number): GameState {
   return state;
 }
 
-/** One unit of space free, with frankincense the only good aboard. */
-export const fullHold = () => fill(captain(), 'frankincense', 1);
+/** One unit of space free, with cinnamon the only good aboard. */
+export const fullHold = () => fill(captain(), 'cinnamon', 1);
 
 /** Goods aboard and silver for none of the dear ones. */
 export function littleSilver(): GameState {
@@ -27,23 +27,23 @@ export function littleSilver(): GameState {
   return state;
 }
 
-/** The port visited before, when pepper was cheaper, gold dearer and rice as now. */
+/** The port visited before, when pepper was cheaper, gold dearer and rice as now, to buy and to sell. */
 export function visitedBefore(): GameState {
   const state = captain();
   const before = world.goods.map((good) => [good.id, state.ledger['calicut']!.prices[good.id]!] as const);
-  const shift: Record<string, number> = { pepper: -12, gold: 30 };
+  const shift: Record<string, number> = { pepper: -12, gold: 30, ivory: -7 };
   state.ledger['calicut']!.before = {
     day: state.ledger['calicut']!.day,
-    prices: Object.fromEntries(before.map(([id, price]) => [id, { ...price, buy: price.buy + (shift[id] ?? 0) }])),
+    prices: Object.fromEntries(before.map(([id, price]) => [id, { buy: price.buy + (shift[id] ?? 0), sell: price.sell + (shift[id] ?? 0) }])),
   };
   return state;
 }
 
-/** Rice and pearls aboard: the pearls come first in the table. */
+/** Rice and cinnamon aboard: the cinnamon comes first in the table. */
 export function twoAboard(): GameState {
   const state = captain();
-  Object.assign(state.cargo, { rice: 3, pearls: 2 });
-  state.cargoFrom = { rice: { colombo: 3 }, pearls: { colombo: 2 } };
+  Object.assign(state.cargo, { rice: 3, cinnamon: 2 });
+  state.cargoFrom = { rice: { colombo: 3 }, cinnamon: { colombo: 2 } };
   return state;
 }
 
@@ -87,7 +87,7 @@ export function fullestMarket(): GameState {
   holding(state, 'kilwa', { ...JOBS.envoy, port: 'mombasa' });
   stand(state, 'calicut', 50);
   state.food = state.water = 0;
-  fill(state, 'frankincense', 1);
+  fill(state, 'cinnamon', 1);
   state.silver = 400;
   return boundFor(state, 'aden');
 }

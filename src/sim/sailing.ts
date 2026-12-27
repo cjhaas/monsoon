@@ -1,7 +1,7 @@
 // Courses, ship speed, movement along a route, and what a day at sea does to the hull.
 
 import { DAYS_PER_YEAR, fromDayNumber } from './calendar.ts';
-import type { SimEvent } from './events.ts';
+import type { HullCause, SimEvent } from './events.ts';
 import { tileAt, tileCentre, type Position } from './grid.ts';
 import { windForecast, type ForecastEntry } from './harbour.ts';
 import { findRoute, insidePolygon, legLengths, pointAlong, portRoute, type Route } from './routes.ts';
@@ -42,6 +42,24 @@ export function closedZonesAt(world: World, seed: number, position: Position, da
   return world.wind.closedZones.filter(
     (zone) => isClosed(world, seed, zone.id, day) && inZone(world, zone.polygon, position),
   );
+}
+
+/** What a day at sea here does to a hull, or null if nothing: the one rule, for the day and for the warning. */
+export function dayWear(
+  world: World, seed: number, position: Position, day: number,
+): { points: number; cause: HullCause; coast?: string } | null {
+  const { sailing } = world;
+  const gale = windAt(world, seed, position, day).name === sailing.galeStrengthName ? sailing.galeDamagePerDay : 0;
+  const [zone] = closedZonesAt(world, seed, position, day);
+  const closed = zone === undefined ? 0 : sailing.closedZoneDamagePerDay;
+  if (gale + closed === 0) return null;
+  if (closed === 0) return { points: gale, cause: 'gale' };
+  return { points: gale + closed, cause: gale === 0 ? 'closed' : 'both', coast: zone!.name };
+}
+
+/** Whether the hull is worn enough for the screens to warn of it. */
+export function hullWorn(world: World, ship: ShipState): boolean {
+  return ship.hull < shipType(world, ship).sturdiness * world.sailing.hullWarnBelow;
 }
 
 export function strengthFactor(sailing: SailingData, strength: number): number {
@@ -316,6 +334,51 @@ export function courseDaysLeft(world: World, state: GameState): number | null {
   const { course } = state;
   if (course === null) return null;
   return daysAlong(world, state.seed, state.ship, state.step, course.points, course.sailedKm, course.lengthKm);
+}
+
+/** The days of a voyage on which one thing is expected to wear the hull. */
+export interface Peril {
+  cause: HullCause;
+  /** The closed zone's name, where the coast is a cause. */
+  coast?: string;
+  /** Hull points expected to be lost on those days. */
+  points: number;
+  days: number;
+  /** The day numbers that begin the first and the last of them. */
+  first: number;
+  last: number;
+}
+
+/**
+ * What a voyage along this way, begun now, may be expected to do to the hull, by what a
+ * captain can know: the usual winds and the usual dates of a closed season. `intoPort` says
+ * that it ends in a port, where the day of arrival costs nothing. Changes nothing.
+ */
+export function voyagePerils(
+  world: World, state: GameState, route: Pick<Route, 'points' | 'lengthKm'>, intoPort: boolean,
+): Peril[] {
+  const usual = usualYear(world);
+  const { stepsPerDay } = world.config;
+  // A copy, worn as it goes: a worn hull is slower, and so longer on the way.
+  const ship = { ...state.ship };
+  const perils: Peril[] = [];
+  let km = 0;
+  for (let step = state.step + 1; km < route.lengthKm; step += 1) {
+    km += stepKm(usual, state.seed, ship, route.points, km, (step - 1) / stepsPerDay);
+    if (km >= route.lengthKm && intoPort) break;
+    if (step % stepsPerDay !== 0) continue;
+    const day = step / stepsPerDay - 1;
+    const wear = dayWear(usual, state.seed, pointAlong(route, Math.min(km, route.lengthKm)), day);
+    const points = Math.min(ship.hull, wear?.points ?? 0);
+    if (wear === null || points === 0) continue;
+    ship.hull -= points;
+    let peril = perils.find((each) => each.cause === wear.cause && each.coast === wear.coast);
+    if (peril === undefined) perils.push((peril = { ...wear, points: 0, days: 0, first: day, last: day }));
+    peril.points += points;
+    peril.days += 1;
+    peril.last = day;
+  }
+  return perils;
 }
 
 export type TurnId = 'spring-turn' | 'autumn-turn';

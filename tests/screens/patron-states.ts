@@ -26,7 +26,7 @@ export type Asked = Job & {
 };
 
 export const JOBS = {
-  deliver: { kind: 'deliver', good: 'rice', units: 2, payment: 500 },
+  deliver: { kind: 'deliver', good: 'cotton-cloth', units: 2, payment: 500 },
   houseGoods: { kind: 'houseGoods', good: 'pepper', units: 4, sum: 400 },
   envoy: { kind: 'envoy', port: 'colombo', payment: 400 },
   stayAway: { kind: 'stayAway', port: 'colombo' },
@@ -141,6 +141,9 @@ function sound(state: GameState, patron?: string): GameState {
   return state;
 }
 
+/** A ship with room for a great favour of a house\u2019s goods and the food and water to sell them far off. */
+const LARGE = { type: 'gujarati-merchantman', hull: 160, crew: 24 };
+
 /**
  * The fullest audience the game can show: a title to be given, a great favour of a house\u2019s
  * goods offered that cannot be taken for the three held for other houses, and a gift that is
@@ -150,7 +153,7 @@ function sound(state: GameState, patron?: string): GameState {
  */
 export function fullest(): GameState {
   for (let seed = 1; seed < 2000; seed += 1) {
-    const state = Object.assign(captain('calicut'), { seed, random: newState(world, seed).random });
+    const state = Object.assign(captain('calicut'), { seed, random: newState(world, seed).random, ship: { ...LARGE } });
     for (const patron of ['kilwa', 'aden', 'cochin']) stand(state, patron, 45);
     stand(state, 'calicut', 70);
     const taken = ['kilwa', 'aden', 'cochin'].every((port) => {
@@ -176,8 +179,8 @@ export function fullest(): GameState {
  */
 export function doneThenOffer(): GameState {
   for (let seed = 1; seed < 2000; seed += 1) {
-    const state = Object.assign(captain('calicut'), { seed, random: newState(world, seed).random });
-    carrying(holding(state, 'calicut', JOBS.deliver), 'rice', 2, 'colombo');
+    const state = Object.assign(captain('calicut'), { seed, random: newState(world, seed).random, ship: { ...LARGE } });
+    carrying(holding(state, 'calicut', JOBS.deliver), 'cotton-cloth', 2, 'colombo');
     stand(state, 'calicut', 57);
     stand(state, 'cambay', 39);
     stand(state, 'cochin', 60);
@@ -199,7 +202,7 @@ export function doneThenOffer(): GameState {
 export function mostNews(): GameState {
   for (let seed = 1; seed < 2000; seed += 1) {
     const state = Object.assign(captain('malindi'), { seed, random: newState(world, seed).random });
-    carrying(holding(state, 'malindi', JOBS.deliver), 'rice', 2, 'colombo');
+    carrying(holding(state, 'malindi', JOBS.deliver), 'cotton-cloth', 2, 'colombo');
     stand(state, 'malindi', 57);
     stand(state, 'mombasa', 41);
     stand(state, 'kilwa', 40);

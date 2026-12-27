@@ -7,6 +7,7 @@ const marketSchema = z.strictObject({
   good: z.string().min(1),
   price: z.int().positive().describe('silver for one unit at the resting stock'),
   stock: z.int().positive().describe('resting stock'),
+  sells: z.boolean().describe('whether the port sells the good; every port buys every good'),
 });
 
 export const economySchema = z.strictObject({

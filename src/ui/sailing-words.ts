@@ -1,6 +1,6 @@
 // What the sailing panel says.
 
-import { shownVoyageDays, type AtWorst, type SimEvent, type Wind, type World } from '../sim/index.ts';
+import { fromDayNumber, MONTH_NAMES, shownVoyageDays, type AtWorst, type Peril, type SimEvent, type Wind, type World } from '../sim/index.ts';
 import { betweenWords } from './audience-words.ts';
 import { dateWords, silverWords } from './words.ts';
 
@@ -32,6 +32,55 @@ function shortOf(days: number, foodDays: number, waterDays: number): string | nu
   const short = [...(days > foodDays ? ['food'] : []), ...(days > waterDays ? ['water'] : [])];
   return short.length === 0 ? null : short.join(' or ');
 }
+
+const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+/** "the closed west coast of India", from the zone's name in the wind data. */
+const closedCoast = (name: string | undefined) => `the closed ${lowerFirst(name ?? 'coast')}`;
+
+/** "June", "June and July": the months the days from `first` to `last` fall in. */
+function monthsWords(world: World, first: number, last: number): string {
+  const months: string[] = [];
+  for (let day = first; day <= last; day += 1) {
+    const name = MONTH_NAMES[fromDayNumber(day, world.config.startDate).month - 1]!;
+    if (!months.includes(name)) months.push(name);
+  }
+  return months.length < 3 ? months.join(' and ') : `${months.slice(0, -1).join(', ')} and ${months.at(-1)}`;
+}
+
+/**
+ * The warnings on a proposed course of what may wear the hull on the way; the last says so if
+ * all the hull has left, `hull`, would go. A closed coast is named once: its days with a gale
+ * and without are told in one line.
+ */
+export function perilWarnings(world: World, perils: readonly Peril[], hull: number): string[] {
+  const lost = (points: number) => `expect about ${points} hull ${points === 1 ? 'point' : 'points'} lost.`;
+  const lines: string[] = [];
+  for (const peril of perils) {
+    const when = () => monthsWords(world, peril.first, peril.last);
+    if (peril.cause === 'gale') {
+      lines.push(`⚠ Gales on the way in ${when()}: ${lost(peril.points)}`);
+      continue;
+    }
+    const same = perils.filter((each) => each.cause !== 'gale' && each.coast === peril.coast);
+    if (same[0] !== peril) continue;
+    const sum = (of: 'days' | 'points') => same.reduce((all, each) => all + each[of], 0);
+    const gales = same.find((each) => each.cause === 'both');
+    if (gales !== undefined && same.length === 1) {
+      lines.push(`⚠ Gales on ${closedCoast(peril.coast)} in ${when()}: ${lost(peril.points)}`);
+    } else {
+      const also = gales === undefined ? '' : `, with gales in ${monthsWords(world, gales.first, gales.last)}`;
+      lines.push(`⚠ The course runs ${dayWords(sum('days'))} along ${closedCoast(peril.coast)}${also}: ${lost(sum('points'))}`);
+    }
+  }
+  const total = perils.reduce((sum, peril) => sum + peril.points, 0);
+  if (lines.length > 0 && total >= hull) lines.push(`${lines.pop()} That would leave the hull at nothing.`);
+  return lines;
+}
+
+const pointWords = (points: number) => `${points} ${points === 1 ? 'point' : 'points'}`;
+
+/** Said on the chart and in port while the hull is worn; each adds the warning sign. */
+export const wornHullWords = 'A worn hull sails slower; a shipyard mends it.';
 
 const TURNS = { 'spring-turn': 'spring turn', 'autumn-turn': 'autumn turn' } as const;
 
@@ -89,9 +138,11 @@ function runOf(event: SimEvent): string | null {
     case 'crewDied':
       return `crewDied:${event.cause}`;
     case 'crewLeft':
-    case 'hullDamaged':
     case 'wagesUnpaid':
       return event.type;
+    // Damage of another cause, or on another coast, is another line.
+    case 'hullDamaged':
+      return `hullDamaged:${event.cause}:${event.coast ?? ''}`;
     default:
       return null;
   }
@@ -117,8 +168,12 @@ export function addEvent(log: LogEntry[], day: number, event: SimEvent, since = 
   for (let i = log.length - 1; run !== null && i >= 0; i -= 1) {
     const entry = log[i]!;
     // Once a debt is paid off, what comes after is another run of it.
-    if (entry.event.type === 'stakeGiven' && entry.event.settled > 0 && run !== 'hullDamaged') break;
-    if (runOf(entry.event) !== run) continue;
+    if (entry.event.type === 'stakeGiven' && entry.event.settled > 0 && event.type !== 'hullDamaged') break;
+    if (runOf(entry.event) !== run) {
+      // A change of cause ends the run of damage before it.
+      if (event.type === 'hullDamaged' && entry.event.type === 'hullDamaged') break;
+      continue;
+    }
     if (entry.day < since - 1) break;
     log.splice(i, 1);
     log.push({ day, event: joined(entry.event, event), days: (entry.days ?? 1) + 1 });
@@ -152,8 +207,11 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
           ? `Wages went unpaid for ${dayWords(days)}; ${silverWords(event.owed)} is owed.`
           : `Wages unpaid: ${silverWords(event.owed)} owed`,
       );
-    case 'hullDamaged':
-      return loss(`Hull damaged${over}: −${event.points} points`);
+    case 'hullDamaged': {
+      const gale = event.cause === 'closed' ? '' : ' by a gale';
+      const coast = event.cause === 'gale' ? '' : ` on ${closedCoast(event.coast)}`;
+      return loss(`Hull damaged${gale}${coast}${over}: −${pointWords(event.points)}`);
+    }
     case 'retired':
       return { text: 'You have retired from the sea', loss: false };
     case 'stakeGiven':
@@ -179,6 +237,8 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
       };
     case 'favourAccepted':
       return { text: `You have taken on a favor for ${event.shownAs}`, loss: false };
+    case 'favourWithdrawn':
+      return { text: `The favor for ${event.shownAs} no longer stands and is withdrawn.`, loss: false };
     case 'favourDeclined':
       return { text: `You have declined the favor asked by ${event.shownAs}`, loss: false };
     case 'favourDone':

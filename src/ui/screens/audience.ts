@@ -9,11 +9,11 @@ import {
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import {
-  ACCEPT, asksWords, BAR_MARK, byWords, closesWords, DEBT_HEADING, debtWords, DECLINE, DONE_KICKER, DONE_RAISES, doneHeading,
-  dueLabelWords, FAIL_LOWERS, giftButtonWords, giftTakenWords, giftWords, greatWords, HAND_IN, heldKicker, heldStateWords,
-  HELP_BUTTON, HERE_MARK, howFarWords, inHandWords, lapseWords, MOST_STANDING, nextLevel, nothingWords, offerTerms, offerTiles,
+  ACCEPT, asksWords, BAR_MARK, byWords, closesWords, DEBT_HEADING, debtWords, DECLINE, DONE_RAISES, doneHeading,
+  dueLabelWords, FAIL_LOWERS, giftButtonWords, giftTakenWords, giftWords, GOODS_ABOARD, greatWords, HAND_IN, heldKicker, heldStateWords,
+  HELP_BUTTON, howFarWords, inHandWords, lapseWords, MOST_STANDING, nextLevel, nothingWords, offerTerms, offerTiles,
   paidTile, payWords, PROPERTY_BUTTON, riskShown, shortMonth, spokenWords, standingHereWords, standingListWords, standingTile,
-  taskWords, titleGivenWords, TODAY, unbrokenDates, YOUR_STANDING, type TileWords,
+  taskWords, titleGivenWords, TODAY, unbrokenDates, type TileWords,
 } from '../audience-words.ts';
 import { button, element } from '../dom.ts';
 import { openHelp } from '../help.ts';
@@ -26,6 +26,8 @@ import { inPort } from './in-port.ts';
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 const percent = (fraction: number) => `${fraction * 100}%`;
+/** The news of accepting a favor whose facts the held card gives. */
+const ON_HELD_CARD: readonly SimEvent['type'][] = ['favourAccepted', 'envoyAboard'];
 
 export const audienceScreen: Screen = (root, app, show) => {
   const { world } = app;
@@ -95,13 +97,16 @@ export const audienceScreen: Screen = (root, app, show) => {
     const finished = events.find((event) => event.type === 'favourDone' || event.type === 'replyDelivered');
     if (finished === undefined) {
       const gift = command.type === 'giveGift'
-        ? [element('p', { text: giftTakenWords(world, patron!.shownAs, after - before) })] : [];
-      return [...gift, ...events.map(said)];
+        ? [element('p', { text: giftTakenWords(patron!.shownAs, after - before) })] : [];
+      // What was accepted stands on the held card that has just appeared.
+      const unsaid = command.type === 'acceptFavour'
+        ? events.filter((event) => !ON_HELD_CARD.includes(event.type)) : events;
+      return [...gift, ...unsaid.map((event) => (command.type === 'acceptFavour' && event.type === 'goodsAboard'
+        ? element('p', { text: GOODS_ABOARD }) : said(event)))];
     }
     const reply = finished.type === 'replyDelivered';
     const paid = paidTile(finished.payment, finished.type === 'favourDone' ? finished.paid : undefined, reply);
     return [element('section', { className: 'aud-card done' },
-      caps(DONE_KICKER),
       element('h3', { text: doneHeading(patron!.shownAs, reply) }),
       element('div', { className: 'done-tiles' },
         tileOf(paid, paid.figure.startsWith('+') ? 'gain' : undefined),
@@ -143,13 +148,21 @@ export const audienceScreen: Screen = (root, app, show) => {
       if (now) {
         made.id = 'band';
         made.setAttribute('aria-current', 'true');
-        made.lastElementChild!.append(element('span', { className: 'band-here-mark', text: HERE_MARK }));
+        const has = standingHereWords(
+          standsAt(world, state, port!, tradePrivilegeFromBand),
+          standsAt(world, state, port!, favouredFromBand),
+          entry().title ? patron!.title.name : null,
+        );
+        if (has.length > 0) {
+          made.lastElementChild!.append(element('span', { className: 'band-here-mark', id: 'band-here' },
+            ...has.map((text) => element('span', { text }))));
+        }
         const to = bands[index + 1]?.from ?? MOST_STANDING;
         const through = bar({
           name: howFarWords(each.name),
           whole: to - each.from,
           parts: [{ name: 'won', value: value - each.from, fill: 'gold' }],
-          mark: { value: value - each.from, label: BAR_MARK },
+          mark: { value: value - each.from, label: BAR_MARK, unseen: true },
         });
         through.dataset['at'] = String(value);
         made.append(through);
@@ -160,20 +173,11 @@ export const audienceScreen: Screen = (root, app, show) => {
     list.setAttribute('aria-label', standingListWords(band.name));
     const next = nextLevel(world, band.id);
     standing.replaceChildren(
-      caps(YOUR_STANDING),
       list,
-      element('p', {
-        id: 'band-here',
-        text: standingHereWords(
-          standsAt(world, state, port!, tradePrivilegeFromBand),
-          standsAt(world, state, port!, favouredFromBand),
-          entry().title ? patron!.title.name : null,
-        ),
-      }),
       element('div', { id: 'band-next' },
         caps(next.label),
         ...(next.gets.length === 0 ? [] : [element('ul', {}, ...next.gets.map((text) => element('li', { text })))]),
-        element('p', { className: 'how', text: next.how })),
+        ...(next.how === null ? [] : [element('p', { className: 'how', text: next.how })])),
     );
   }
 
@@ -237,7 +241,7 @@ export const audienceScreen: Screen = (root, app, show) => {
   function debtCard(debt: number): HTMLElement {
     return element('section', { className: 'aud-card', id: 'debt' },
       element('h3', { text: DEBT_HEADING }),
-      element('p', { text: debtWords(patron!.shownAs, debt) }),
+      element('p', { text: debtWords(patron!.shownAs) }),
       action('pay-debt', payWords(debt), payDebtRefusal(world, state, patron!.id),
         () => send({ type: 'payDebt', patron: patron!.id }, 'pay-debt'), 'look-main'));
   }
@@ -275,12 +279,13 @@ export const audienceScreen: Screen = (root, app, show) => {
 
   function heldCard(favour: Favour): HTMLElement {
     const label = HAND_IN[favour.kind];
+    const stands = heldStateWords(world, state, favour, port!);
     return element('section', { className: 'aud-card held', id: `favour-${favour.id}` },
       element('h3', {},
         element('span', { className: 'caps-label', text: heldKicker(favour.great) }),
         element('span', { className: 'task-line', text: taskWords(world, favour) })),
       element('p', { className: 'held-by', text: byWords(world, state, favour) }),
-      element('p', { className: 'held-state', text: heldStateWords(world, state, favour, port!) }),
+      ...(stands === null ? [] : [element('p', { className: 'held-state', text: stands })]),
       ...(label === null ? [] : [action(`hand-in-${favour.id}`, label, completeRefusal(world, state, favour.id),
         () => send({ type: 'completeFavour', favour: favour.id }, `hand-in-${favour.id}`), 'look-main')]));
   }

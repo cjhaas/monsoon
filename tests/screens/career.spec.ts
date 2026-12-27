@@ -478,7 +478,7 @@ test.describe('a retired career’s own save', () => {
 
 test('the chart and the favours list give one course the same days', async ({ open }) => {
   const state = holding(captain('colombo'), 'calicut', JOBS.envoy);
-  state.favours[0] = { ...state.favours[0]!, kind: 'deliver', good: 'rice', units: 2, payment: 1 } as GameState['favours'][number];
+  state.favours[0] = { ...state.favours[0]!, kind: 'deliver', good: 'cotton-cloth', units: 2, payment: 1 } as GameState['favours'][number];
   delete (state.favours[0] as { party?: string }).party;
   delete (state.favours[0] as { port?: string }).port;
   const sailing = dispatch(state, { type: 'setCourse', destination: { kind: 'port', port: 'calicut' } }, world);

@@ -45,7 +45,7 @@ test('a ruler\u2019s port has four in town, and every figure in its place', asyn
   await expect(page.locator('#days-in-port')).toHaveText('Day 1 in port');
   await expect(page.locator('#silver')).toHaveText(state.silver.toLocaleString('en-GB'));
   await expect(page.locator('#age')).toHaveText('20');
-  await expect(page.locator('#crew')).toHaveText(`${state.ship.crew} of ${shipType(world, state.ship).crewNeeded}`);
+  await expect(page.locator('#crew')).toHaveText(String(state.ship.crew));
   await expect(page.locator('#hull')).toHaveText('100%');
   await expect(page.locator('#day-cost')).toHaveText(`costs ${dailyCost(world, state)} silver`);
   await expect(page.locator('#outlook')).toHaveText(outlookWords(windForecast(world, state)[0]!, dayNumber(state, world)));
@@ -60,7 +60,7 @@ test('a ruler\u2019s port has four in town, and every figure in its place', asyn
     ['age', 'Your age', String(captainAge(world, state))],
     ['food', 'Food', dayWords(foodDays(world, state))],
     ['water', 'Water', dayWords(waterDays(world, state))],
-    ['crew', 'Crew', `${state.ship.crew} of ${type.crewNeeded}`],
+    ['crew', 'Crew', String(state.ship.crew)],
     ['hull', 'Hull', '100%'],
   ] as const;
   await expect(page.locator('.port-tiles .tile')).toHaveCount(tiles.length);
@@ -206,10 +206,10 @@ test('after the career, wages owed are told of with no word of how to pay', asyn
   await sound(page, 'owed after the career');
 });
 
-test('with more hands than needed, the crew tile gives the number and, under it, the need', async ({ open }) => {
+test('with more hands than needed, the crew tile gives the number and, under it, the need and the most', async ({ open }) => {
   const page = await at(open, fullCrew());
   await expect(page.locator('#crew')).toHaveText('20');
-  await expect(page.locator('.tile:has(#crew) .tile-note')).toHaveText('12 needed');
+  await expect(page.locator('.tile:has(#crew) .tile-note')).toHaveText('needs 12, holds 20');
   await expect(page.locator('.tile.warns')).toHaveCount(0);
   await expect(page.locator('.port-notices')).toBeHidden();
   await sound(page, 'more hands than needed');
@@ -236,7 +236,7 @@ test('the Wait card names a coast closing or opening when that comes before a tu
 
 test('a short crew is marked on its tile and told of', async ({ open }) => {
   const page = await at(open, shortCrew());
-  await expect(page.locator('#crew')).toHaveText('⚠ 9 of 12');
+  await expect(page.locator('#crew')).toHaveText('⚠ 9');
   await expect(page.locator('.tile.warns')).toHaveCount(1);
   await expect(notices(page)).toHaveText(['⚠ The ship is short of crew: 9 aboard, 12 needed.']);
   await sound(page, 'short crew');

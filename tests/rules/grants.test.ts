@@ -4,7 +4,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyFavourStanding, askingPrice, buildWorld, buyCost, buyPrice, buyPropertyRefusal, buyShipRefusal, captainPrices, checkInvariants,
-  dispatch, fromDayNumber, fromSave, hashState, legalCommands, marketOf, midPrice, mostBuyable, propertyChoices,
+  dispatch, fromDayNumber, fromSave, hashState, legalCommands, marketOf, midPrice, mostBuyable, propertyChoices, sellsGood,
   repairQuote, sellIncome, sellPrice, shipQuote, standingBand, stockOf, tavernRumour, toDayNumber, toSave,
   type Command, type GameState, type PropertyTier, type SimEvent, type World,
 } from '../../src/sim';
@@ -125,7 +125,7 @@ describe('the privilege of trade', () => {
       state.cargo[good] = buying ? 0 : quantity;
       state.cargoFrom[good] = buying ? {} : { unknown: quantity };
       const space = world.goods.find((entry) => entry.id === good)!.holdSpace;
-      fc.pre(quantity * space <= 60 && quantity < stock);
+      fc.pre(quantity * space <= 60 && quantity < stock && sellsGood(world, port, good));
       accepted(state, { type: buying ? 'buy' : 'sell', good, quantity });
       stand(state, port, then);
       accepted(state, { type: buying ? 'sell' : 'buy', good, quantity });

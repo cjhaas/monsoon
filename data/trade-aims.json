@@ -1,0 +1,27 @@
+{
+  "coasts": [
+    { "id": "east-africa", "name": "East Africa", "ports": ["kilwa", "mombasa", "malindi", "mogadishu"] },
+    { "id": "arabia", "name": "Arabia and the Gulf", "ports": ["aden", "muscat", "hormuz"] },
+    { "id": "india", "name": "India and Ceylon", "ports": ["cambay", "goa", "calicut", "cochin", "colombo"] }
+  ],
+  "measure": {
+    "ships": ["sanbuq", "gujarati-merchantman"],
+    "seed": 1,
+    "days": 730,
+    "spareDays": 5,
+    "supplyShares": [0.25, 0.5, 0.75, 1]
+  },
+  "longCrossing": ["east-africa", "india"],
+  "shorterCrossings": [["arabia", "india"], ["east-africa", "arabia"]],
+  "shorterCrossingShare": { "least": 0.35, "most": 0.8 },
+  "oneCoastMost": 0.15,
+  "nearDays": 10,
+  "nearMost": 0.25,
+  "leftOutLeast": 0.45,
+  "onePortMost": 0.9,
+  "splitSales": [
+    { "good": "pepper", "ports": ["mombasa", "malindi", "kilwa"] },
+    { "good": "cotton-cloth", "ports": ["mombasa", "malindi", "kilwa"] },
+    { "good": "ivory", "ports": ["calicut", "cochin", "goa"] }
+  ]
+}

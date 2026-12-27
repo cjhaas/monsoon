@@ -139,14 +139,14 @@ test.describe('the gallery', () => {
     await expect(page.locator('#buy')).toBeDisabled();
     await market('market-buy-refused-no-room-for-thirty');
     // Nearly all the silver is laid out, the dearest goods first, so that wages go unpaid at sea.
-    for (const good of ['gold', 'pepper', 'rice']) {
+    for (const good of ['cinnamon', 'pepper', 'rice']) {
       await page.locator(`#good-${good}`).click();
       // Refused at nothing to buy, when Buy is too.
       if (await page.locator('#most').isEnabled()) await page.locator('#most').click();
       if (await page.locator('#buy').isEnabled()) await page.locator('#buy').click();
     }
     // With the silver gone, the counter says so.
-    await page.locator('#good-gold').click();
+    await page.locator('#good-cinnamon').click();
     await page.locator('#counter input').fill('1');
     await expect(page.locator('#why-buy')).toContainText('not enough silver');
     await market('market-silver-spent');
@@ -176,7 +176,7 @@ test.describe('the gallery', () => {
     const spill = await page.locator('#stage').evaluate((stage) => {
       const texts: Record<string, string> = {
         '.port-nameplate h2': 'Mogadishu', '#date': '30 September 1499', '#days-in-port': 'Day 888 in port',
-        '#silver': '9,999,999', '#age': '60', '#food': '888 days', '#water': '888 days', '#crew': '⚠ 38 of 40', '#hull': '100%',
+        '#silver': '9,999,999', '#age': '60', '#food': '888 days', '#water': '888 days', '#crew': '⚠ 40', '#hull': '100%',
       };
       for (const [selector, text] of Object.entries(texts)) stage.querySelector(selector)!.textContent = text;
       const figures = [...stage.querySelectorAll<HTMLElement>('.port-tiles .tile-figure')];
@@ -495,7 +495,7 @@ test.describe('the gallery', () => {
     const owing = captain('calicut', 100);
     owing.patrons['calicut']!.debt = 920;
     await audience(owing, 'audience-debt');
-    await audience(carrying(holding(offering(captain(), null), 'calicut', JOBS.deliver), 'rice', 2, 'colombo'), 'audience-goods-held-ready');
+    await audience(carrying(holding(offering(captain(), null), 'calicut', JOBS.deliver), 'cotton-cloth', 2, 'colombo'), 'audience-goods-held-ready');
     await button(page, 'Hand over').click();
     await shot('audience-after-handing-over');
     await audience(holding(offering(captain(), null), 'calicut', JOBS.houseGoods), 'audience-sum-held');
@@ -959,6 +959,88 @@ test.describe('the gallery', () => {
     await page.locator('#buy').click();
     await button(page, 'Buy anyway').click();
     await take('market-three-words-broken');
+  });
+
+  // After the states above, so that the pictures already taken keep their numbers.
+  test('danger is told: warnings on a course, the news and a worn hull', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const chart = camera(() => page, 'Chart and sailing');
+    const coast = 'West coast of India';
+    const atAden = (month: number, date: number) => onDay(captain('aden'), dayOn(1481, month, date));
+    const lines = page.locator('.peril-warning');
+    const proposeCalicut = async (state: GameState) => {
+      await page.goto(url('screen=port'));
+      await loadSlot(page, state);
+      await button(page, 'Set sail').click();
+      await propose(page, 'calicut');
+    };
+
+    await proposeCalicut(atAden(5, 29));
+    await expect(lines).toHaveText([/^⚠ Gales on the closed west coast of India in June: expect about \d+ hull points lost\.$/]);
+    await panelFits(page);
+    await chart('course-proposed-through-gales');
+
+    await proposeCalicut(atAden(5, 17));
+    await expect(lines).toHaveText([/^⚠ The course runs \d+ days along the closed west coast of India: expect about \d+ hull points lost\.$/]);
+    await panelFits(page);
+    await chart('course-proposed-along-the-closed-coast');
+
+    await proposeCalicut(atAden(1, 10));
+    await expect(lines).toHaveCount(0);
+
+    await page.evaluate((name) => window.monsoonChart!.tell([
+      { day: 200, event: { type: 'hullDamaged', points: 6, cause: 'gale' }, days: 3 },
+      { day: 202, event: { type: 'hullDamaged', points: 2, cause: 'closed', coast: name } },
+      { day: 203, event: { type: 'hullDamaged', points: 4, cause: 'both', coast: name } },
+    ]), coast);
+    await expect(page.locator('.chart-panel .events li')).toContainText([
+      'Hull damaged by a gale over 3 days: −6 points',
+      'Hull damaged on the closed west coast of India: −2 points',
+      'Hull damaged by a gale on the closed west coast of India: −4 points',
+    ]);
+    await panelFits(page);
+    await chart('news-of-hull-damage-by-cause');
+
+    const worn = atAden(1, 10);
+    worn.ship.hull = 60;
+    await page.goto(url('screen=port'));
+    await loadSlot(page, worn);
+    await expect(page.locator('#hull')).toHaveText('⚠ 60%');
+    await expect(page.locator('#worn-hull')).toHaveText('⚠ A worn hull sails slower; a shipyard mends it.');
+    await fits(page);
+    await camera(() => page, 'Port')('port-hull-worn');
+    await button(page, 'Set sail').click();
+    await expect(page.locator('#hull')).toHaveText('⚠ 60%');
+    await expect(page.locator('#hull')).toHaveClass(/warning/);
+    await expect(page.locator('#worn-hull')).toHaveText('⚠ A worn hull sails slower; a shipyard mends it.');
+    await panelFits(page);
+    await chart('chart-hull-worn');
+
+    // A sound hull is said nothing of.
+    await page.goto(url('screen=port'));
+    await loadSlot(page, atAden(1, 10));
+    await expect(page.locator('#hull')).toHaveText('100%');
+    await expect(page.locator('#worn-hull')).toHaveCount(0);
+
+    // The panel at its fullest with a worn hull: two warnings of the way, short stores, wages owed.
+    const full = atAden(5, 12);
+    Object.assign(full, { food: 12, water: 12, owed: 8004 });
+    full.ship.hull = 30;
+    await proposeCalicut(full);
+    await expect(lines).toHaveText([/closed west coast of India, with gales in June: .*That would leave the hull at nothing\.$/]);
+    // A course being considered leaves no room for it; the figure still warns.
+    await expect(page.locator('#worn-hull')).toBeHidden();
+    await expect(page.locator('#hull')).toHaveText(/^⚠/);
+    await panelFits(page);
+    await chart('course-proposed-worn-hull-every-warning');
+
+    const crowded = fullestPort();
+    crowded.ship.hull = 10;
+    await page.goto(url('screen=port'));
+    await loadSlot(page, crowded);
+    await expect(page.locator('#worn-hull')).toBeVisible();
+    await fits(page);
+    await camera(() => page, 'Port')('port-fullest-and-hull-worn');
   });
 
   test('every picture has its own number, counting up from 1 in each group', () => {

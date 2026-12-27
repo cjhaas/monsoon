@@ -3,7 +3,7 @@ import { dayOfYear, monthSpan, spans, uncertainty, xOfDay } from '../../src/ui/c
 import { ledgerMarks } from '../../src/ui/ledger-marks';
 import {
   aboardWords, agoWords, crewBoundsWords, dismissedWords, hiredWords, isFarOff, noRumourWords, rumourWords,
-  owedHelp, owedNoticeWords, tavernOwedWords, tavernWindFacts, waitCost, waitQuestion, type WindFact,
+  owedHelp, owedNoticeWords, stayWords, tavernOwedWords, tavernWindFacts, waitCost, waitQuestion, type WindFact,
 } from '../../src/ui/port-words';
 import { windwardFigure } from '../../src/ui/shipyard-words';
 import {
@@ -51,10 +51,10 @@ describe('waiting', () => {
   });
 
   it('is asked about in plain words', () => {
-    expect(waitQuestion(entry, 100)).toBe('Wait for the west coast of India to open? You will stay 12 to 26 days.');
-    expect(waitQuestion({ ...entry, name: 'The spring turn of the wind', earliest: 101, latest: 101 }, 100)).toBe(
-      'Wait for the spring turn of the wind? You will stay 1 day.',
-    );
+    expect(waitQuestion(entry)).toBe('Wait for the west coast of India to open?');
+    expect(stayWords(entry, 100)).toBe('12 to 26 days');
+    expect(waitQuestion({ ...entry, name: 'The spring turn of the wind' })).toBe('Wait for the spring turn of the wind?');
+    expect(stayWords({ earliest: 101, latest: 101 }, 100)).toBe('1 day');
   });
 
   it('is charged by the crew, at sea less than in port', () => {
@@ -223,7 +223,7 @@ describe('the talk in the tavern', () => {
 
 describe('the tavern’s words for the crew', () => {
   it('say who is aboard and between what numbers', () => {
-    expect([aboardWords(12), crewBoundsWords(12, 20)]).toEqual(['12 aboard', 'the ship needs 12 and holds 20']);
+    expect([aboardWords(12), crewBoundsWords(12, 20)]).toEqual(['12 aboard', 'needs 12, holds 20']);
   });
 
   it('say how owed wages clear, once, in the warning beside the refusal', () => {

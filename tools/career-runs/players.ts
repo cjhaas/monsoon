@@ -5,7 +5,7 @@
 import {
   anchorageOf, buyCost, buyPrice, buyRefusal, dayNumber, estimateVoyage, favourVoyage, favoursByDeadline, holdFree,
   insidePolygon, marketOf, mouths, nextFraction, nextInt, patronAt, portRoute, purchaseCost, repairQuote, routeTo, shipQuote,
-  seedRandom, shipType, standingOffer, suppliers, suppliesRefusal, supplySpace, tavernRumour, tileCentre, isSea, unitsNotFrom,
+  seedRandom, sellsGood, shipType, standingOffer, suppliers, suppliesRefusal, supplySpace, tavernRumour, tileCentre, isSea, unitsNotFrom,
   toDayNumber, usualDay, usualVoyageDays, windForecast, fromDayNumber, closedSpans, wayRound, zonesOfPort,
   type Command, type Favour, type GameState, type Position, type PropertyTier, type RandomState, type World,
 } from '../../src/sim/index.ts';
@@ -184,7 +184,8 @@ function trader(settings: CareerRunsSettings, style: Style) {
         const price = buyPrice(world, state, here, good.id);
         return { good, price, gain: expected(good.id) - price };
       })
-      .filter((offer) => offer.gain > offer.price * rules.minMarginFraction && !style.court?.banned(state, here)
+      .filter((offer) => sellsGood(world, here, offer.good.id)
+        && offer.gain > offer.price * rules.minMarginFraction && !style.court?.banned(state, here)
         && !style.court?.unwanted({ world, state, listed: [] }, offer.good.id))
       .sort((a, b) => b.gain / b.good.holdSpace - a.gain / a.good.holdSpace);
     const buys: Buy[] = [];

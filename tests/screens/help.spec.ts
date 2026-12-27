@@ -219,6 +219,8 @@ test('the help opens from its buttons, and lists full screen only in the app', a
     await button(page, 'Help (F1)').click();
     await expect(help(page)).toBeVisible();
     await expect(page.locator('#help-fullScreen')).toHaveCount(game.app ? 1 : 0);
+    await expect(help(page).locator('.help-note')
+      .filter({ hasText: 'Each good is sold only in the ports it comes from, and every port buys all of them.' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(help(page)).toHaveCount(0);
     await expect(button(page, 'Help (F1)')).toBeFocused();
@@ -229,6 +231,9 @@ test('the help opens from its buttons, and lists full screen only in the app', a
   await check();
   await button(page, 'Set sail').click();
   await check();
+  await button(page, 'Help (F1)').click();
+  await expect(page.locator('#help-hull'))
+    .toHaveText('Gales at sea and a closed coast in its season damage the hull. A shipyard in port mends it.');
 });
 
 test('the help’s Close button stands as far from the lower edge as from the side', async ({ open }) => {

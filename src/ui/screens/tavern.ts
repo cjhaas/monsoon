@@ -8,7 +8,7 @@ import { button, counter, element } from '../dom.ts';
 import { emblem, lineIcon } from '../emblems.ts';
 import { bar, quotation, reasonLine, resultLine, sidePanel, tile } from '../parts.ts';
 import {
-  aboardWords, crewBoundsWords, dismissedWords, hiredWords, noRumourWords, rumourWords, tavernOwedWords,
+  aboardWords, dismissedWords, hiredWords, noRumourWords, rumourWords, tavernOwedWords,
   tavernWindFacts,
 } from '../port-words.ts';
 import { portName, silverWords } from '../words.ts';
@@ -28,8 +28,7 @@ export const tavernScreen: Screen = (root, app, show) => {
   });
 
   const aboard = element('span', { className: 'tavern-count' });
-  const bounds = element('span', { className: 'tavern-need' });
-  const crew = element('div', { className: 'tavern-aboard', id: 'crew' }, aboard, bounds);
+  const crew = element('div', { className: 'tavern-aboard', id: 'crew' }, aboard);
   const crewBar = element('div');
   const owed = element('p', { id: 'owed', className: 'notice-line' });
   const message = resultLine('');
@@ -70,7 +69,6 @@ export const tavernScreen: Screen = (root, app, show) => {
     panel.querySelector('#silver')!.textContent = state.silver.toLocaleString('en-GB');
     aboard.textContent = `${short ? '⚠ ' : ''}${aboardWords(hands)}`;
     aboard.classList.toggle('warns', short);
-    bounds.textContent = crewBoundsWords(type.crewNeeded, type.crewMaximum);
     crewBar.replaceChildren(bar({
       name: 'Crew',
       whole: type.crewMaximum,

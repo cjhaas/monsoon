@@ -36,7 +36,7 @@ test('the title, a new game at Aden, and back', async ({ open }) => {
   const standard = world.ports.find((port) => port.id === world.config.defaultStartPort)!;
   await expect(page.getByRole('radio', { name: standard.name, exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: standard.name, exact: true })).toBeFocused();
-  // Each port says where it lies, what is cheap there, who holds court and what its shipyard sells.
+  // Each port says where it lies, what it sells, who holds court and what its shipyard sells.
   for (const [i, port] of world.ports.entries()) {
     // A space as typed, where the screen holds one a line cannot break at.
     const plain = (text: string) => text.replaceAll('\u00a0', ' ');
@@ -44,9 +44,9 @@ test('the title, a new game at Aden, and back', async ({ open }) => {
     const card = page.locator('.choice').nth(i);
     await expect(card.locator('.place-name')).toHaveText(port.name);
     await expect(card.locator('.port-lies')).toHaveText(plain(said.lies));
-    await expect(card.locator('.port-rows .caps-label')).toHaveText(['Cheap here', 'Court', 'Shipyard']);
-    await expect(card.locator('.port-cheap, .port-court, .port-yard'))
-      .toHaveText([said.cheap, said.court, said.yard].map(plain));
+    await expect(card.locator('.port-rows .caps-label')).toHaveText(['Sells', 'Court', 'Shipyard']);
+    await expect(card.locator('.port-sells, .port-court, .port-yard'))
+      .toHaveText([said.sells, said.court, said.yard].map(plain));
     await expect(card.getByRole('radio')).toHaveAccessibleName(port.name);
   }
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -54,7 +54,7 @@ test('the title, a new game at Aden, and back', async ({ open }) => {
   await fits(page);
   await unbroken(page, '.choice');
   // The labels line up down each card and across each row of cards, as do their values.
-  for (const part of ['.port-rows .caps-label', '.port-cheap, .port-court, .port-yard']) {
+  for (const part of ['.port-rows .caps-label', '.port-sells, .port-court, .port-yard']) {
     const lefts = await page.locator('.choice').evaluateAll((cards, selector) => cards.map((card) => [
       ...card.querySelectorAll(selector)].map((each) => Math.round(each.getBoundingClientRect().left - card.getBoundingClientRect().left))), part);
     expect(new Set(lefts.flat()).size).toBe(1);

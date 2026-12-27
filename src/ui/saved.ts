@@ -19,7 +19,7 @@ export async function readSlot(world: World, host: MonsoonApi, slot: string): Pr
       if (version === 'latest' || version === loaded.version || text === null) return [];
       const read = fromSave(world, text);
       // Chosen by the player, so nothing was passed over to reach it.
-      return read.ok ? [{ ok: true, state: read.state, version, skipped: [] }] : [];
+      return read.ok ? [{ ok: true, state: read.state, events: read.events, version, skipped: [] }] : [];
     });
     return { kind: 'game', loaded, earlier };
   } catch (error) {

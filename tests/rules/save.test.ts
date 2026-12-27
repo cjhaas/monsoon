@@ -278,9 +278,11 @@ describe('a version 6 save', () => {
       kind: 'deliver', good: 'gold', units: 4, firstDay: null, lastDay: 100, deadline: 'roundTrip',
       change: 'autumn-turn', great: false, payment: 4700,
     } as const;
-    state.favours = [{ ...errand, patron: 'aden', id: 1, acceptedDay: 0 }];
+    // Both still to be had under the rules as they are: a save this old has its favours looked over.
+    state.favours = [{ ...errand, lastDay: 1000, patron: 'aden', id: 1, acceptedDay: 0 }];
     state.nextFavourId = 2;
-    Object.assign(state.patrons['calicut']!, { offer: { ...errand, patron: 'calicut', acceptBy: 20 }, offerUntil: 30 });
+    expect(dispatch(state, { type: 'askAudience' }, world).ok).toBe(true);
+    expect(state.patrons['calicut']!.offer).not.toBeNull();
     const read = loaded(olderSave(6, state));
     expect(checkInvariants(world, read)).toEqual([]);
     expect(read).toEqual(state);
@@ -352,7 +354,7 @@ describe('a version 3 save', () => {
 });
 
 describe('a version 2 save', () => {
-  it('is read, Malindi and Cochin given their resting stocks and the other markets kept', () => {
+  it('is read, Malindi and Cochin given their markets and every market at rest', () => {
     const state = newState(world, 1);
     play(state, { type: 'setCourse', destination: { kind: 'port', port: 'mombasa' } });
     play(state, { type: 'advanceTime', steps: 10 * world.config.stepsPerDay });
@@ -360,11 +362,9 @@ describe('a version 2 save', () => {
     const read = loaded(text);
     expect(checkInvariants(world, read)).toEqual([]);
     expect(Object.keys(read.markets).sort()).toEqual(world.ports.map((port) => port.id).sort());
-    expect(read.markets['malindi']).toEqual(resting('malindi'));
-    expect(read.markets['cochin']).toEqual(resting('cochin'));
-    const { malindi, cochin, ...others } = read.markets;
-    const { malindi: _m, cochin: _c, ...before } = state.markets;
-    expect(others).toEqual(before);
+    // Written before goods had sources, so no stock of the old markets is kept.
+    expect(state.markets['mombasa']).not.toEqual(resting('mombasa'));
+    for (const port of world.ports) expect(read.markets[port.id], port.id).toEqual(resting(port.id));
     expect({ ...read, markets: null, patrons: null }).toEqual({ ...state, markets: null, patrons: null });
     expect(readSummary(text)).toEqual({ ok: true, summary: { port: null, day: 10, silver: state.silver } });
   });

@@ -81,9 +81,10 @@ export function createApp(world: World, host: MonsoonApi, debug: boolean): App {
     saveProblem: null,
     openPaused: false,
 
-    begin(state: GameState, unsaved = false): void {
+    begin(state: GameState, unsaved = false, news: readonly SimEvent[] = []): void {
       app.state = state;
       app.log = [];
+      for (const event of news) addEvent(app.log, dayNumber(state, world), event);
       delete app.chartView;
       app.saveProblem = null;
       // A game taken up again does not set off before the player says.

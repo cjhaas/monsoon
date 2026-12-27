@@ -99,6 +99,12 @@ export const patronsSchema = z.strictObject({
   greatFavourFromBand: id,
   greatStandingFactor: positive,
   stockShare: share.describe('of the second largest resting stock among the suppliers: the most asked for'),
+  minSuppliersInReach: positive.describe(
+    'a delivery is offered only if so many suppliers can each bring it in time; two ports at least must sell the good all the same',
+  ),
+  minBuyersInReach: positive.describe(
+    'a house\u2019s goods are offered only if so many paying ports can each be reached with them in time; two ports at least must pay more all the same',
+  ),
   minUnits: positive,
   deliverPremium: z.number().positive().describe('of the base price at the patron\u2019s port, paid for each unit'),
   deliverStanding: positive,

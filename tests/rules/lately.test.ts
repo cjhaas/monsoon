@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addEvent, eventWords, type LogEntry } from '../../src/ui/sailing-words';
-import type { SimEvent } from '../../src/sim';
+import { addEvent, eventWords, perilWarnings, type LogEntry } from '../../src/ui/sailing-words';
+import { toDayNumber, type SimEvent } from '../../src/sim';
+import { testWorld } from './helpers';
 
 const lines = (log: LogEntry[]) => log.map((entry) => [entry.day, eventWords(entry.event, entry.days).text]);
 const owed = (amount: number): SimEvent => ({ type: 'wagesUnpaid', owed: amount });
@@ -22,13 +23,32 @@ describe('what happened lately', () => {
   it('does the same for a gale’s damage and for deaths of one cause', () => {
     const log: LogEntry[] = [];
     for (const day of [5, 6, 7]) {
-      addEvent(log, day, { type: 'hullDamaged', points: 3 }, day - 1);
+      addEvent(log, day, { type: 'hullDamaged', points: 3, cause: 'gale' }, day - 1);
       addEvent(log, day, { type: 'crewDied', count: 1, cause: day === 7 ? 'thirst' : 'hunger' }, day - 1);
     }
     expect(lines(log)).toEqual([
       [6, '⚠ −2 crew over 2 days, dead of hunger'],
-      [7, '⚠ Hull damaged over 3 days: −9 points'],
+      [7, '⚠ Hull damaged by a gale over 3 days: −9 points'],
       [7, '⚠ −1 crew, dead of thirst'],
+    ]);
+  });
+
+  it('says what did the damage, and starts a new line when that changes', () => {
+    const log: LogEntry[] = [];
+    const coast = 'West coast of India';
+    const wear = (day: number, cause: 'gale' | 'closed' | 'both', points = 2) => addEvent(
+      log, day, { type: 'hullDamaged', points, cause, ...(cause === 'gale' ? {} : { coast }) }, day - 1,
+    );
+    wear(1, 'gale');
+    wear(2, 'closed');
+    wear(3, 'closed');
+    wear(4, 'both', 4);
+    wear(5, 'gale', 1);
+    expect(lines(log)).toEqual([
+      [1, '⚠ Hull damaged by a gale: −2 points'],
+      [3, '⚠ Hull damaged on the closed west coast of India over 2 days: −4 points'],
+      [4, '⚠ Hull damaged by a gale on the closed west coast of India: −4 points'],
+      [5, '⚠ Hull damaged by a gale: −1 point'],
     ]);
   });
 
@@ -72,5 +92,35 @@ describe('the words for standing', () => {
     expect(eventWords({ type: 'favourDone', ...patron, payment: 700 })).toEqual({
       text: 'The favor for the Emir of Aden is done: +700 silver', loss: false,
     });
+  });
+});
+
+describe('the warnings of a course', () => {
+  const world = testWorld();
+  const coast = 'West coast of India';
+  const june = (date: number) => toDayNumber({ year: 1481, month: 6, day: date }, world.config.startDate);
+  const peril = (cause: 'gale' | 'closed' | 'both', points: number, days: number, first: number, last: number) =>
+    ({ cause, points, days, first, last, ...(cause === 'gale' ? {} : { coast }) });
+
+  it('says the place, the cause and the points of each', () => {
+    expect(perilWarnings(world, [
+      peril('gale', 8, 4, june(29), june(29) + 3),
+      peril('closed', 2, 1, june(1), june(1)),
+    ], 100)).toEqual([
+      '⚠ Gales on the way in June and July: expect about 8 hull points lost.',
+      '⚠ The course runs 1 day along the closed west coast of India: expect about 2 hull points lost.',
+    ]);
+    expect(perilWarnings(world, [peril('both', 16, 4, june(10), june(13))], 100))
+      .toEqual(['⚠ Gales on the closed west coast of India in June: expect about 16 hull points lost.']);
+    expect(perilWarnings(world, [peril('closed', 6, 3, june(1), june(3)), peril('both', 8, 2, june(10), june(11))], 100)).toEqual([
+      '⚠ The course runs 5 days along the closed west coast of India, with gales in June: expect about 14 hull points lost.',
+    ]);
+  });
+
+  it('says when that would be all the hull has, and nothing of no peril', () => {
+    expect(perilWarnings(world, [peril('closed', 8, 4, june(1), june(4))], 8)).toEqual([
+      '⚠ The course runs 4 days along the closed west coast of India: expect about 8 hull points lost. That would leave the hull at nothing.',
+    ]);
+    expect(perilWarnings(world, [], 0)).toEqual([]);
   });
 });

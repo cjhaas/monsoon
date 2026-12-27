@@ -158,7 +158,7 @@ it('no screen’s words name a true day while its turn is still to come', () => 
         if (done) Object.assign(at, { cargo: { ...at.cargo, rice: 2 }, cargoFrom: { ...at.cargoFrom, rice: { colombo: 2 } } });
         const held = { ...favour, calledElsewhere: done } as Favour;
         const voyage = favourVoyage(world, at, held);
-        return `${voyageWords(world, at, held, voyage).text} ${whereWords(world, held, voyage) ?? ''}`;
+        return `${voyageWords(world, at, held, voyage)?.text ?? ''} ${whereWords(world, held, voyage) ?? ''}`;
       }));
       const said = [
         byWords(world, state, errand), ...offerWords(world, state, offer), lapseWords(state, offer) ?? '',

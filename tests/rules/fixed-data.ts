@@ -1,10 +1,11 @@
 /**
- * A world for rule tests: the real chart, wind and markets, with these figures in
- * place of the ones the game is tuned by, so that tuning a data file fails no rule
+ * A world for rule tests: the real chart and wind, with these figures in
+ * place of the ones the game is tuned by (the markets' prices and resting stocks among them), so that tuning a data file fails no rule
  * test. History checks and tests of the data itself use testWorld() instead.
  */
 import { buildWorld, type World } from '../../src/sim';
 import { rawData } from './helpers';
+import fixedMarkets from './fixtures/fixed-markets.json' with { type: 'json' };
 
 type Row = Record<string, unknown>;
 
@@ -53,6 +54,19 @@ const FIXED: Record<'config.json' | 'upkeep.json' | 'harbour.json' | 'economy.js
     mtepe: { holdSpace: 30, crewNeeded: 6, crewMaximum: 12, sturdiness: 60, price: 800 },
     'gujarati-merchantman': { holdSpace: 200, crewNeeded: 30, crewMaximum: 50, sturdiness: 160, price: 9000 },
   },
+};
+
+/** Where each good is sold. */
+const SOURCES: Record<string, string> = {
+  pepper: 'goa calicut cochin',
+  cinnamon: 'calicut cochin colombo',
+  gold: 'kilwa mombasa malindi',
+  ivory: 'kilwa mombasa malindi mogadishu',
+  horses: 'aden muscat hormuz',
+  'cotton-cloth': 'cambay goa',
+  pearls: 'aden muscat hormuz',
+  frankincense: 'mogadishu aden muscat',
+  rice: 'cambay goa calicut cochin colombo',
 };
 
 /** The nine patrons' ties as the design has them; every one with the same plain figures. */
@@ -119,6 +133,8 @@ export function fixedPatrons() {
     greatFavourFromBand: 'favoured',
     greatStandingFactor: 2,
     stockShare: 0.6,
+    minSuppliersInReach: 2,
+    minBuyersInReach: 2,
     minUnits: 2,
     deliverPremium: 1.25,
     deliverStanding: 6,
@@ -165,7 +181,7 @@ export function fixedPatrons() {
         [row('cotton-cloth', 'beforeClose'), row('horses', 'thisSeason'), row('ivory', 'roundTrip'),
           house('pepper', 'thisSeason'), envoy('roundTrip', 'malindi'), stay('calicut')]),
       patron('colombo', 'the King of Kotte', [], [], [],
-        [row('horses', 'thisSeason'), row('cotton-cloth', 'thisSeason'), row('rice', 'thisSeason'),
+        [row('horses', 'thisSeason'), row('cotton-cloth', 'thisSeason'), row('pepper', 'thisSeason'),
           house('cinnamon', 'roundTrip'), envoy('thisSeason', 'cochin')]),
     ],
   };
@@ -181,6 +197,21 @@ export function fixedCareer() {
   };
 }
 
+/**
+ * The world with every good sold everywhere, save where a patron asks for it to be delivered:
+ * for tests of holds, silver and time, which the sources of goods would only get in the way
+ * of. The rules of the sources are held in goods-sources.test.ts.
+ *
+ * The patrons named in `supplying` are not asked for deliveries by the tests that name them,
+ * so their ports sell even what their rows ask for, and can supply it to others.
+ */
+export function everywhereSold(world: World, supplying: readonly string[] = []): World {
+  const delivered = new Set(world.patrons.patrons.filter((patron) => !supplying.includes(patron.id)).flatMap((patron) =>
+    patron.favours.flatMap((row) => (row.kind === 'deliver' ? [`${patron.port} ${row.good}`] : []))));
+  const markets = world.economy.markets.map((row) => ({ ...row, sells: !delivered.has(`${row.port} ${row.good}`) }));
+  return { ...world, economy: { ...world.economy, markets } };
+}
+
 /** The world with only these kinds of favour to be asked, for tests of one kind. */
 export function onlyKinds(world: World, ...kinds: string[]): World {
   const patrons = world.patrons.patrons.map((patron) => ({ ...patron, favours: patron.favours.filter((row) => kinds.includes(row.kind)) }));
@@ -191,6 +222,11 @@ export function fixedWorld(): World {
   const files = rawData();
   for (const file of ['config.json', 'upkeep.json', 'harbour.json', 'economy.json'] as const) {
     Object.assign(files[file] as Row, FIXED[file]);
+  }
+  for (const market of (files['economy.json'] as { markets: Row[] }).markets) {
+    market['sells'] = SOURCES[market['good'] as string]!.split(' ').includes(market['port'] as string);
+    const fixed = fixedMarkets.find((row) => row.port === market['port'] && row.good === market['good'])!;
+    [market['price'], market['stock']] = [fixed.price, fixed.stock];
   }
   files['patrons.json'] = fixedPatrons();
   files['career.json'] = fixedCareer();

@@ -1,12 +1,18 @@
 import type { Offer } from './favours.ts';
 import type { PropertyTier } from './patrons-schema.ts';
 
+/** What wears a hull at sea. */
+export type HullCause = 'gale' | 'closed' | 'both';
+
 /** Things that happened, in time passing or by a command, for the screens to report. */
 export type SimEvent =
   | { type: 'arrived'; port: string }
   | { type: 'reachedPoint' }
-  /** Gales or a closed coast wore the hull by `points` in the day that ended. */
-  | { type: 'hullDamaged'; points: number }
+  /**
+   * A gale, a closed coast or both wore the hull by `points` in the day that ended. `coast` is
+   * the closed zone's name, given when the coast was a cause. Never saved.
+   */
+  | { type: 'hullDamaged'; points: number; cause: HullCause; coast?: string }
   | { type: 'crewDied'; count: number; cause: 'hunger' | 'thirst' }
   | { type: 'crewLeft'; count: number }
   | { type: 'wagesUnpaid'; owed: number }
@@ -17,6 +23,8 @@ export type SimEvent =
   | { type: 'audience'; patron: string; shownAs: string; offer: Offer | null; holding: boolean; debt?: number }
   | { type: 'favourAccepted'; patron: string; shownAs: string; favour: number }
   | { type: 'favourDeclined'; patron: string; shownAs: string }
+  /** A favour held in an older save that the rules no longer allow, dropped as the save was opened. */
+  | { type: 'favourWithdrawn'; patron: string; shownAs: string }
   | { type: 'titleGiven'; patron: string; shownAs: string; title: string }
   | { type: 'propertyBought'; patron: string; shownAs: string; tier: PropertyTier; name: string; price: number }
   /** A year's yield from all property held, paid on 1 January. */

@@ -5,7 +5,7 @@ import { comingChanges, giftCeiling, type DeadlineKind, type Favour, type Favour
 import {
   betweenWords, closesWords, daysLeftWords, deadlineKindWords, deadlineWords, dueLabelWords, heldStateWords, listWords, nextLevel,
   lapseWords, MOST_STANDING, nothingWords, offerTerms, offerTiles, paidTile, patronHelp, spokenWords, standingHereWords, standingTile,
-  doneHeading, taskWords, unbrokenDates, voyageWords, whereWords,
+  doneHeading, taskWords, unbrokenDates, voyageWords, whereWords, debtWords, giftTakenWords, listedByWords,
 } from '../../src/ui/audience-words';
 import type { Offer } from '../../src/sim';
 import { addEvent, eventWords, type LogEntry } from '../../src/ui/sailing-words';
@@ -65,9 +65,8 @@ describe('the audience’s words', () => {
   });
 
   it('says what the captain has here', () => {
-    expect(standingHereWords(false, false, null)).toBe('You have no privileges here yet.');
-    expect(standingHereWords(true, true, 'Patrician'))
-      .toBe('Here you have better prices, cheaper repairs and ships and the title Patrician.');
+    expect(standingHereWords(false, false, null)).toEqual([]);
+    expect(standingHereWords(true, true, 'Patrician')).toEqual(['better prices', 'cheaper repairs and ships', 'the title Patrician']);
   });
 
   it('says why nothing is on offer', () => {
@@ -99,7 +98,7 @@ describe('the audience’s words', () => {
   });
 
   it('counts the days spent waiting for the coast among the days', () => {
-    expect(voyageWords(world, state(50), envoy, voyage({ days: 166, waiting: 96 })).text).toBe(
+    expect(voyageWords(world, state(50), envoy, voyage({ days: 166, waiting: 96 }))!.text).toBe(
       'About 166 days from here by the usual winds, 96 of them waiting for the coast to open. '
       + 'If the winds are as usual, some 14 days to spare.');
   });
@@ -110,24 +109,47 @@ describe('the audience’s words', () => {
 
   it('says in words that none of the goods wanted is aboard, and what does not count', () => {
     const at = state(50);
-    expect(heldStateWords(world, at, rice, 'calicut')).toBe('None of the 12 units of rice wanted is aboard yet.');
+    expect(heldStateWords(world, at, rice, 'calicut')).toBe('None is aboard yet.');
     at.cargo['rice'] = 2;
     at.cargoFrom['rice'] = { calicut: 2 };
     expect(heldStateWords(world, at, rice, 'calicut'))
-      .toBe('None of the 12 units of rice wanted is aboard yet. 2 more aboard do not count: bought here.');
+      .toBe('None is aboard yet. 2 more aboard do not count: bought here.');
     at.cargoFrom['rice'] = { colombo: 2 };
-    expect(heldStateWords(world, at, rice, 'calicut')).toBe('2 of the 12 units of rice wanted are aboard.');
+    expect(heldStateWords(world, at, rice, 'calicut')).toBe('2 of the 12 are aboard.');
   });
 
   it('says how many of the goods count, and in the patron’s port where the rest must come from', () => {
     expect(voyageWords(world, state(50), rice, short(3, { here: true, days: 0 })))
-      .toEqual({ text: '3 of the 12 units are aboard. The rest must be bought in another port.', late: false });
-    expect(voyageWords(world, state(50), rice, short(1, { here: true, days: 0 })).text).toContain('1 of the 12 units is aboard.');
+      .toEqual({ text: '3 of the 12 are aboard. The rest must be bought in another port.', late: false });
+    expect(voyageWords(world, state(50), rice, short(1, { here: true, days: 0 }))!.text).toContain('1 of the 12 is aboard.');
   });
 
   it('says that none is aboard yet where none is', () => {
     expect(voyageWords(world, state(50), rice, short(0, { here: true, days: 0 })))
-      .toEqual({ text: 'None of the 12 units is aboard yet. They must be bought in another port.', late: false });
+      .toEqual({ text: 'None is aboard yet. They must be bought in another port.', late: false });
+  });
+
+  it('gives no line under the figures for a stay-away: the tiles and the last day say it all', () => {
+    const away = { ...envoy, kind: 'stayAway', port: 'cochin' } as unknown as Favour;
+    expect(voyageWords(world, state(50), away, null)).toBeNull();
+    expect(whereWords(world, away, null)).toBeNull();
+    expect(heldStateWords(world, state(50), away, 'calicut')).toBe('Kept so far. It ends by itself: there is nothing to hand in.');
+  });
+
+  it('leaves the sum for a house’s goods to the heading', () => {
+    const goods = { ...envoy, kind: 'houseGoods', good: 'pepper', units: 4, sum: 400, calledElsewhere: false, firstDay: null } as unknown as Favour;
+    expect(heldStateWords(world, state(50), goods, 'calicut')).toBeNull();
+    expect(heldStateWords(world, state(50), { ...goods, calledElsewhere: true } as Favour, 'calicut'))
+      .toBe('You have called at another port, so the house will take the sum.');
+    // Before the first day the reason under the button speaks of the day, so the card says this.
+    expect(heldStateWords(world, state(50), { ...goods, firstDay: 100 } as Favour, 'calicut'))
+      .toBe('The house takes nothing until you have called at another port.');
+  });
+
+  it('leaves the figures of a debt and a gift to their buttons', () => {
+    expect(debtWords('the Emir of Aden')).toBe(
+      'You owe the Emir of Aden for goods of the house that were not paid for in time. Nothing else will be heard until it is paid.');
+    expect(giftTakenWords('the Emir of Aden', 2)).toBe('Your gift is taken: your standing with the Emir of Aden has risen by 2.');
   });
 
   it('speaks of goods, not of supplies, where a captain is to stay away', () => {
@@ -139,12 +161,12 @@ describe('the audience’s words', () => {
 
   it('gives the way there from elsewhere for once the goods are aboard', () => {
     const to = 'Once the goods are aboard: about 30 days from here to Calicut by the usual winds';
-    expect(voyageWords(world, state(50), rice, short(0)).text)
-      .toBe(`None of the 12 units is aboard yet. ${to}. If the winds are as usual, some 14 days to spare.`);
+    expect(voyageWords(world, state(50), rice, short(0))!.text)
+      .toBe(`None is aboard yet. ${to}. If the winds are as usual, some 14 days to spare.`);
     expect(voyageWords(world, state(50), rice, short(3, { fit: 'tight' })))
-      .toEqual({ text: `3 of the 12 units are aboard. ⚠ ${to}: it will be a close thing.`, late: true });
+      .toEqual({ text: `3 of the 12 are aboard. ⚠ ${to}: it will be a close thing.`, late: true });
     expect(voyageWords(world, state(50), rice, short(0, { fit: 'tight' })))
-      .toEqual({ text: `None of the 12 units is aboard yet. ⚠ ${to}: it will be a close thing.`, late: true });
+      .toEqual({ text: `None is aboard yet. ⚠ ${to}: it will be a close thing.`, late: true });
     expect(whereWords(world, rice, short(3))).toBeNull();
   });
 
@@ -160,10 +182,11 @@ describe('the audience’s words', () => {
     const here = (before: FavourVoyage['before']) => voyage({ here: true, days: 0, before });
     const goods = { ...envoy, kind: 'houseGoods', good: 'pepper', units: 4, sum: 1400 } as unknown as Favour;
     expect(voyageWords(world, state(50), goods, here({ kind: 'silver', wanted: 1400 })))
-      .toEqual({ text: 'You are in Calicut, but have not the silver for the sum: 1,400 silver wanted.', late: false });
+      .toEqual({ text: 'You are in Calicut, but have not the silver for the sum.', late: false });
     const early = { ...rice, firstDay: 100, lastDay: 125, deadline: 'firstArrivals', change: 'autumn-turn' } as Favour;
-    expect(voyageWords(world, state(50), early, here({ kind: 'tooSoon' })).text)
-      .toMatch(/^You are in Calicut, but the house takes nothing before .+\.$/);
+    // The first day itself is in the line above, with the last.
+    expect(voyageWords(world, state(50), early, here({ kind: 'tooSoon' }))!.text).toBe('You are in Calicut, but it is too soon.');
+    expect(listedByWords(world, state(50), early)).toMatch(/The house takes nothing before .+\.$/);
     expect(whereWords(world, early, here({ kind: 'tooSoon' }))).toBeNull();
   });
 
@@ -179,7 +202,7 @@ describe('the audience’s words', () => {
 
   it('says the ship is there, or else where the favour is finished', () => {
     const there = voyage({ here: true, days: 0 });
-    expect(voyageWords(world, state(50), rice, there).text).toBe('You are in the port where it is finished.');
+    expect(voyageWords(world, state(50), rice, there)!.text).toBe('You are in the port where it is finished.');
     expect(whereWords(world, rice, there)).toBeNull();
     expect(whereWords(world, rice, voyage())).toBe('To be finished at Calicut.');
   });
@@ -260,6 +283,12 @@ describe('the offer as it is set out', () => {
     expect(terms(OFFERS.stayAway)).toContain('One purchase or sale of goods there breaks your word.');
   });
 
+  it('leaves the pay of a stay-away, and that nothing is handed in, to the tile', () => {
+    const said = offerTerms(world, state(0), OFFERS.stayAway);
+    expect(said[0]).toBe('One purchase or sale of goods there breaks your word. Keep it, and the favor ends by itself.');
+    expect(said.join(' ')).not.toMatch(/hand|silver/i);
+  });
+
   it('says under the tiles the first day goods are taken, which neither tiles nor strip give', () => {
     const early = { ...OFFERS.deliver, deadline: 'firstArrivals', change: 'autumn-turn', firstDay: 100 } as Offer;
     expect(offerTerms(world, state(50), early)[0]).toMatch(/^The house takes nothing before .+\.$/);
@@ -288,26 +317,26 @@ describe('the offer as it is set out', () => {
 describe('the standing', () => {
   it('says what the next level brings and how it is reached, for every level', () => {
     expect(nextLevel(world, 'stranger')).toEqual({
-      label: 'At Known you get', gets: ['Envoy errands to carry'], how: 'Standing is won by doing favors and by giving gifts.',
+      label: 'At Known you get', gets: ['Envoy errands to carry'], how: null,
     });
     expect(nextLevel(world, 'known')).toEqual({
       label: 'At Trusted you get',
       gets: ['House goods on trust', 'Better prices here', 'The right to buy a house'],
-      how: 'Favors and gifts raise your standing.',
+      how: null,
     });
     expect(nextLevel(world, 'trusted')).toEqual({
       label: 'At Favored you get',
       gets: ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
-      how: 'Only favors reach it: gifts stop short.',
+      how: null,
     });
     expect(nextLevel(world, 'favoured')).toEqual({
       label: 'Next, Of the house',
       gets: ['You may buy land, once you have done a great favor here'],
-      how: 'Only favors reach it: gifts raise you no further.',
+      how: null,
     });
     expect(nextLevel(world, 'house')).toEqual({
       label: 'The highest standing', gets: [],
-      how: 'This is the highest standing there is. Stay away more than a year and it will begin to slip.',
+      how: 'Stay away more than a year and it will begin to slip.',
     });
   });
 

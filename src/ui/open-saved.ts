@@ -13,11 +13,11 @@ export function openSaved(
   loaded: Loaded,
   passedOver: PassedOver | null = null,
 ): void {
-  const { state, skipped, version } = loaded;
+  const { state, events, skipped, version } = loaded;
   const enter = () => {
     // An earlier version is not what Continue would find, until it has been saved again.
     // A retired career is only read: nothing of it is to be saved over another game.
-    app.begin(state, version !== 'latest' && state.retired === null);
+    app.begin(state, version !== 'latest' && state.retired === null, events);
     // A career that only an ordinary slot holds would be lost to a later game.
     app.keepCareer();
     // A game saved at sea goes on from the chart, where its clock runs.

@@ -17,6 +17,7 @@ export const sailingSchema = z.strictObject({
     )
     .describe('[wind strength, speed factor] points; straight lines between them'),
   hullSlowestFactor: fraction.describe('speed factor with no hull left'),
+  hullWarnBelow: fraction.describe('the screens warn of a hull below this share of a new one'),
   crewSlowestFactor: fraction.describe('speed factor with no crew'),
   minSpeedKmPerDay: z.number().positive().describe('a ship always makes this much'),
   galeStrengthName: z.string().min(1).describe('the wind level that damages a ship at sea'),

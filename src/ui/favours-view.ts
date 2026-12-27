@@ -24,7 +24,7 @@ export function favoursView(world: World, state: GameState): HTMLElement {
     const where = whereWords(world, favour, way);
     return [
       line('by', listedByWords(world, state, favour)),
-      line(voyage.late ? 'voyage warning' : 'voyage', voyage.text),
+      ...(voyage === null ? [] : [line(voyage.late ? 'voyage warning' : 'voyage', voyage.text)]),
       ...(where === null ? [] : [line('where', where)]),
     ];
   }
@@ -33,8 +33,9 @@ export function favoursView(world: World, state: GameState): HTMLElement {
     { className: 'card held-card', id: `listed-${favour.id}` },
     patronSeal(favour.patron, 96),
     element('div', { className: 'held-name' },
-      element('h3', { className: 'caps-label', text: unbrokenNames(world, listedName(patronOf(favour.patron).shownAs, favour.great)) }),
-      line('task', listedTask(world, favour))),
+      element('h3', { text: unbrokenNames(world, listedName(patronOf(favour.patron).shownAs, favour.great)) }),
+      // The tiles say what is asked; with no tiles, a sentence does.
+      ...(careerOver(world, state) ? [line('task', listedTask(world, favour))] : [])),
     element('div', { className: 'held-tiles' },
       ...(careerOver(world, state) ? [] : heldTiles(world, state, favour).map((words) => tile(words)))),
     element('div', { className: 'held-words' }, ...said(favour))));

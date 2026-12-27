@@ -136,7 +136,7 @@ export function offerWords(world: World, state: GameState, offer: Errand): strin
       const until = known(last) ? `${dateWords(world, last.latest)} is past` : untilWords(world, offer, last);
       return [
         `Do not buy or sell goods at ${portName(world, offer.port)} until ${until}.`,
-        'One purchase or sale of goods there breaks your word. Keep it, and the favor ends by itself: there is nothing to hand in, and no silver changes hands.',
+        'One purchase or sale of goods there breaks your word. Keep it, and the favor ends by itself.',
         STANDING_AT_RISK,
       ];
     }
@@ -291,53 +291,51 @@ export function nothingWords(world: World, holding: boolean, offerUntil: number 
 
 // --- Standing ---
 
-/** What the captain has at a port now. */
-export function standingHereWords(trade: boolean, favoured: boolean, title: string | null): string {
-  const has = [
+/** What the captain has at a port now, a line each under the present level\u2019s name. */
+export function standingHereWords(trade: boolean, favoured: boolean, title: string | null): string[] {
+  return [
     ...(trade ? ['better prices'] : []),
     ...(favoured ? ['cheaper repairs and ships'] : []),
     ...(title === null ? [] : [`the title ${title}`]),
   ];
-  return has.length === 0 ? 'You have no privileges here yet.' : `Here you have ${listWords(has)}.`;
 }
 
 export interface NextLevel {
   label: string;
   gets: string[];
-  how: string;
+  /** Said only at the highest level: below it, the gift card says how far gifts lift. */
+  how: string | null;
 }
 
-/** What the next band brings and how it is reached, by the id of the present band. */
+/** What the next band brings, by the id of the present band. */
 export function nextLevel(world: World, bandId: string): NextLevel {
   const { bands } = world.patrons;
   const next = bands[bands.findIndex((band) => band.id === bandId) + 1];
   if (next === undefined) {
-    return { label: 'The highest standing', gets: [], how: 'This is the highest standing there is. Stay away more than a year and it will begin to slip.' };
+    return { label: 'The highest standing', gets: [], how: 'Stay away more than a year and it will begin to slip.' };
   }
   const label = next.id === 'house' ? `Next, ${next.name}` : `At ${next.name} you get`;
   switch (next.id) {
     case 'known':
-      return { label, gets: ['Envoy errands to carry'], how: 'Standing is won by doing favors and by giving gifts.' };
+      return { label, gets: ['Envoy errands to carry'], how: null };
     case 'trusted':
-      return { label, gets: ['House goods on trust', 'Better prices here', 'The right to buy a house'], how: 'Favors and gifts raise your standing.' };
+      return { label, gets: ['House goods on trust', 'Better prices here', 'The right to buy a house'], how: null };
     case 'favoured':
       return {
         label,
         gets: ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
-        how: 'Only favors reach it: gifts stop short.',
+        how: null,
       };
     default:
       return {
         label,
         gets: ['You may buy land, once you have done a great favor here'],
-        how: 'Only favors reach it: gifts raise you no further.',
+        how: null,
       };
   }
 }
 
 // --- A favour done ---
-
-export const DONE_KICKER = '\u25b2 Favor done';
 
 /** The done card\u2019s heading: the silver is in its tile. */
 export const doneHeading = (shownAs: string, reply: boolean) =>
@@ -366,8 +364,9 @@ export function standingTile(world: World, before: number, after: number): TileW
 
 export const titleGivenWords = (shownAs: string, title: string) => `${capital(shownAs)} gives you a title: ${title}.`;
 
-export const debtWords = (shownAs: string, debt: number) =>
-  `You owe ${shownAs} ${silverWords(debt)} for goods of the house that were not paid for in time. Nothing else will be heard until it is paid.`;
+/** The sum is the button\u2019s to say. */
+export const debtWords = (shownAs: string) =>
+  `You owe ${shownAs} for goods of the house that were not paid for in time. Nothing else will be heard until it is paid.`;
 
 export function giftWords(world: World): string {
   const { patrons } = world;
@@ -375,8 +374,8 @@ export function giftWords(world: World): string {
   return `A gift raises your standing by up to ${patrons.giftStanding}. Each house takes ${patrons.giftsPerYear} a year, and gifts lift you no higher than ${ceiling}.`;
 }
 
-export const giftTakenWords = (world: World, shownAs: string, gained: number) =>
-  `Your gift of ${silverWords(world.patrons.giftSilver)} is taken: your standing with ${shownAs} has risen by ${gained}.`;
+export const giftTakenWords = (shownAs: string, gained: number) =>
+  `Your gift is taken: your standing with ${shownAs} has risen by ${gained}.`;
 
 // --- Favours held ---
 
@@ -394,34 +393,36 @@ export function taskWords(world: World, favour: Errand): string {
   }
 }
 
-/** How a held favour stands today. `port` is the patron\u2019s. */
-export function heldStateWords(world: World, state: GameState, favour: Favour, port: string): string {
+/**
+ * How a held favour stands today, or null where the card says it without a line of its own.
+ * `port` is the patron\u2019s.
+ */
+export function heldStateWords(world: World, state: GameState, favour: Favour, port: string): string | null {
   switch (favour.kind) {
     case 'deliver': {
       const good = goodName(world, favour.good);
       const count = unitsNotFrom(state, favour.good, port);
       const bought = (state.cargo[favour.good] ?? 0) - count;
-      const wanted = `of the ${units(favour.units, good)} wanted`;
-      const aboard = count === 0 ? `None ${wanted} is aboard yet.`
-        : `${Math.min(count, favour.units)} ${wanted} ${count === 1 ? 'is' : 'are'} aboard.`;
+      const aboard = count === 0 ? 'None is aboard yet.' : aboardOfWords(count, favour.units);
       return bought > 0 ? `${aboard} ${bought} more aboard ${bought === 1 ? 'does' : 'do'} not count: bought here.` : aboard;
     }
     case 'houseGoods':
-      return favour.calledElsewhere
-        ? `${silverWords(favour.sum)} is owed for the goods. You have called at another port, so the house will take it.`
-        : `${silverWords(favour.sum)} is owed for the goods. The house takes nothing until you have called at another port.`;
+      if (favour.calledElsewhere) return 'You have called at another port, so the house will take the sum.';
+      // The reason under the button says it, but before the first day that reason is another.
+      return favour.firstDay !== null && dayNumber(state, world) < favour.firstDay
+        ? 'The house takes nothing until you have called at another port.'
+        : null;
     case 'envoy':
       return favour.party === 'aboard'
         ? `The envoy\u2019s party is aboard. It must first go ashore at ${portName(world, favour.port)}.`
         : `The envoy\u2019s party has gone ashore at ${portName(world, favour.port)}, and the reply is aboard.`;
-    case 'stayAway': {
-      const { last } = favourDeadline(world, state, favour);
-      return known(last)
-        ? `Kept so far. It ends by itself after ${dateWords(world, last.latest)}.`
-        : `Kept so far. Keep it until ${untilWords(world, favour, last)}, and it then ends by itself.`;
-    }
+    case 'stayAway':
+      return 'Kept so far. It ends by itself: there is nothing to hand in.';
   }
 }
+
+/** Said on accepting a house\u2019s goods: the held card has the rest, but not this. */
+export const GOODS_ABOARD = 'The goods are aboard.';
 
 export const HAND_IN: Readonly<Record<Favour['kind'], string | null>> = {
   deliver: 'Hand over',
@@ -433,20 +434,17 @@ export const HAND_IN: Readonly<Record<Favour['kind'], string | null>> = {
 const finishedAt = (world: World, patron: string) =>
   portName(world, world.patrons.patrons.find((entry) => entry.id === patron)!.port);
 
+const aboardOfWords = (count: number, wanted: number) =>
+  `${Math.min(count, wanted)} of the ${wanted} ${count === 1 ? 'is' : 'are'} aboard.`;
+
 /**
- * The way still to go and what else must be done, for the favours list. `voyage` is null for
- * a favour to stay away or with no way by sea.
+ * The way still to go and what else must be done, for the favours list; null for a favour to
+ * stay away, whose card says it all. `voyage` is null for such a favour or with no way by sea.
  */
 export function voyageWords(
   world: World, state: GameState, favour: Favour, voyage: FavourVoyage | null,
-): { text: string; late: boolean } {
-  if (favour.kind === 'stayAway') {
-    const { last } = favourDeadline(world, state, favour);
-    const text = known(last)
-      ? `No voyage: it ends by itself after ${dateWords(world, last.latest)}.`
-      : `No voyage: keep away until ${untilWords(world, favour, last)}.`;
-    return { text, late: false };
-  }
+): { text: string; late: boolean } | null {
+  if (favour.kind === 'stayAway') return null;
   if (voyage === null) return { text: '\u26a0 There is no way there by sea from here.', late: true };
   const home = finishedAt(world, favour.patron);
   const { before } = voyage;
@@ -456,18 +454,14 @@ export function voyageWords(
     const way = `About ${dayWords(voyage.days)} by way of the nearest other port and back, by the usual winds`;
     return { text: `${first} \u26a0 ${way}: it can no longer be done in time.`, late: true };
   }
-  if (before?.kind === 'tooSoon') {
-    // The first-day words, carried on from where the ship is.
-    const first = firstDayWords(world, state, favour)!;
-    return { text: `You are in ${home}, but ${first.charAt(0).toLowerCase()}${first.slice(1)}`, late: false };
-  }
+  // The day is in the line above, with the last day.
+  if (before?.kind === 'tooSoon') return { text: `You are in ${home}, but it is too soon.`, late: false };
   if (before?.kind === 'silver') {
-    return { text: `You are in ${home}, but have not the silver for the sum: ${silverWords(before.wanted)} wanted.`, late: false };
+    return { text: `You are in ${home}, but have not the silver for the sum.`, late: false };
   }
   const short = before?.kind === 'goods' ? before : null;
   const count = short === null ? ''
-    : short.aboard === 0 ? `None of the ${short.wanted} units is aboard yet. `
-      : `${short.aboard} of the ${short.wanted} units ${short.aboard === 1 ? 'is' : 'are'} aboard. `;
+    : short.aboard === 0 ? 'None is aboard yet. ' : `${aboardOfWords(short.aboard, short.wanted)} `;
   if (short !== null && voyage.here) {
     const rest = short.aboard === 0 ? 'They' : 'The rest';
     const text = `${count}${rest} must be bought in another port.`;
@@ -495,7 +489,7 @@ export function voyageWords(
 
 /** Where a favour is finished; null when there is nothing to add to the voyage\u2019s line. */
 export function whereWords(world: World, favour: Favour, voyage: FavourVoyage | null): string | null {
-  if (favour.kind === 'stayAway') return 'Nothing to hand in.';
+  if (favour.kind === 'stayAway') return null;
   // The voyage\u2019s line has said it, with what must be done first or that the ship is there.
   if (voyage !== null && (voyage.before !== null || voyage.here)) return null;
   return `To be finished at ${finishedAt(world, favour.patron)}.`;
@@ -565,7 +559,6 @@ export const MOST_STANDING = 100;
 
 export const YOUR_STANDING = 'Your standing';
 export const standingListWords = (band: string) => `${YOUR_STANDING}: ${band}`;
-export const HERE_MARK = 'you are here';
 export const BAR_MARK = 'You';
 export const howFarWords = (band: string) => `How far through ${band}`;
 export const asksWords = (shownAs: string) => `${capital(shownAs)} asks a favor`;

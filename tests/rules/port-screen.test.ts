@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contrast, LEAST_CONTRAST, TEXT_PAIRS } from '../../src/ui/contrast';
-import { outlookWords, owedNoticeWords, sinceWords } from '../../src/ui/port-words';
+import { fetchesWords, outlookWords, owedNoticeWords, sinceWords } from '../../src/ui/port-words';
 import { buyRefusal, holdFree, holdParts, holdUsed, mostBuyable } from '../../src/sim';
 import { newState, testWorld } from './helpers';
 
@@ -13,6 +13,11 @@ describe('since your last visit', () => {
     expect(sinceWords(93, 100)).toEqual({ text: '▼ −7, cheaper', way: 'cheaper' });
     expect(sinceWords(100, 100)).toEqual({ text: '＝ 0, the same', way: null });
     expect(sinceWords(100, undefined)).toEqual({ text: 'First visit', way: null });
+    // For a good not sold here it is what it fetches, and a rise is the captain's gain.
+    expect(fetchesWords(120, 100)).toEqual({ text: '▲ +20, fetches more', way: 'more' });
+    expect(fetchesWords(93, 100)).toEqual({ text: '▼ −7, fetches less', way: 'less' });
+    expect(fetchesWords(100, 100)).toEqual(sinceWords(100, 100));
+    expect(fetchesWords(100, undefined)).toEqual(sinceWords(100, undefined));
   });
 });
 

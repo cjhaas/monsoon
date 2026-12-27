@@ -77,7 +77,8 @@ test('waiting for the coast to open ends on the day it opens, at the cost stated
   await screenshot(page, 'wait');
   const before = await stateOf(page);
   await button(page, 'The west coast of India opens').click();
-  await expect(page.locator('#question')).toContainText('Wait for the west coast of India to open? You will stay');
+  await expect(page.locator('#question')).toHaveText('Wait for the west coast of India to open?');
+  await expect(page.locator('.wait-tiles')).toContainText('You will stay');
   await button(page, 'Wait').click();
   await expect(page.locator('#happened')).toContainText('The west coast of India opens');
   await screenshot(page, 'wait-result');
@@ -172,6 +173,8 @@ for (const [name, month, date] of [['october', 10, 1], ['july', 7, 15]] as const
     expect(x).toBeGreaterThanOrEqual(span.x);
     expect(x).toBeLessThan(span.x + span.width);
     await expect(page.locator('#calendar-note')).toContainText('up to 14 days early or late');
+    // The note alone says that the turns vary.
+    await expect(page.getByText('may come early or late')).toHaveCount(0);
     await expect(page.locator('.calendar .here')).toContainText('you are here');
     if (month === 7) {
       const bar = page.locator('.calendar .closed');
@@ -207,5 +210,11 @@ test('the ledger lists the ports visited, the latest first', async ({ open }) =>
   await expect(rows.nth(1)).toContainText(/\d+ days ago/);
   await expect(page.locator('.ledger')).toContainText('▼ cheapest');
   await expect(page.locator('.ledger')).toContainText('▲ best');
+  // Colombo sells cinnamon and not ivory: a named dash stands where ivory’s buying price would.
+  const unsold = page.locator('#ledger-colombo .good-ivory');
+  await expect(unsold.getByRole('img', { name: 'not sold' })).toBeVisible();
+  await expect(unsold).not.toContainText(/Buy [\d,]/);
+  await expect(unsold).toContainText(/Sell [\d,]+/);
+  await expect(page.locator('#ledger-colombo .good-cinnamon')).toContainText(/Buy [\d,]+/);
   await screenshot(page, 'ledger-two-ports');
 });

@@ -9,10 +9,11 @@ import {
 } from '../../src/sim';
 import { holdBarParts } from '../../src/ui/market-words';
 import { eventWords } from '../../src/ui/sailing-words';
+import { outsideOfferFault } from '../../tools/career-runs/checks';
 import { newState, rawData, testWorld, travelled } from './helpers';
-import { fixedPatrons, fixedWorld, onlyKinds } from './fixed-data';
+import { fixedPatrons, fixedWorld, onlyKinds, everywhereSold } from './fixed-data';
 
-const world = fixedWorld();
+const world = everywhereSold(fixedWorld(), ['kilwa', 'malindi']);
 const { stepsPerDay } = world.config;
 const houses = onlyKinds(world, 'houseGoods');
 const envoys = onlyKinds(world, 'envoy');
@@ -178,6 +179,45 @@ describe('the house’s goods, on offer', () => {
     expect(fault({}, retuned({ houseFloorFactor: 3.1 }, sized))).toMatch(/pay more/);
     state.patrons.calicut!.standing = 39;
     expect(fault({})).toMatch(/not trusted/);
+  }, 30_000);
+});
+
+describe('how many paying ports must be in reach', () => {
+  const sized = roomy(houses);
+  const one = retuned({ minBuyersInReach: 1 }, sized);
+  /** Pepper from Calicut on day 130: of the ports that pay more, only Goa is in reach. */
+  const there = () => game('calicut', 40, 130);
+  const drawn = () => {
+    const state = there();
+    return { state, offer: asked(state, 'houseGoods', one)! };
+  };
+
+  it('is what the data says: with one, goods that one port alone can be reached with are offered', () => {
+    expect(asked(there(), 'houseGoods', sized)).toBeNull();
+    const { state, offer } = drawn();
+    expect(offer).toMatchObject({ good: 'pepper', units: 18 });
+    expect(offer.acceptBy).toBeGreaterThanOrEqual(130);
+    expect(fairBuyers(one, state, offer)).toEqual(['goa']);
+    expect(offerFault(one, state, offer)).toBeNull();
+    expect(outsideOfferFault(one, state, offer)).toBeNull();
+    expect(offerFault(sized, state, offer)).toMatch(/too few paying ports can be reached and back in time/);
+    // The check from outside asks nothing of the hold, so it is put to it with a nearer last day.
+    let lastDay = offer.lastDay;
+    while (outsideOfferFault(sized, state, { ...offer, lastDay: lastDay - 1 }) === null) lastDay -= 1;
+    const nearer = { ...offer, lastDay: lastDay - 1 };
+    expect(outsideOfferFault(sized, state, nearer)).toMatch(/^too few ports serve the errand in time \(1 of \d+, 2 wanted\)/);
+    expect(outsideOfferFault(one, state, nearer)).toBeNull();
+  }, 60_000);
+
+  it('leaves two ports the least that must pay more', () => {
+    const { state, offer } = drawn();
+    // Only Aden pays more than this.
+    const lone = retuned({ houseFloorFactor: 3.1 }, one);
+    const sum = Math.round(3.1 * 80 * offer.units);
+    expect(payingPorts(lone, { port: 'calicut' }, 'pepper')).toEqual(['aden']);
+    expect(offerFault(lone, state, { ...offer, sum })).toBe('fewer than two ports pay more for the good');
+    expect(outsideOfferFault(lone, state, offer)).toBe('fewer than two ports serve the errand (1)');
+    expect(asked(there(), 'houseGoods', lone)).toBeNull();
   }, 30_000);
 });
 
@@ -862,10 +902,13 @@ describe('the new state', () => {
 
 describe('broken data for the new kinds is refused', () => {
   type Raw = ReturnType<typeof fixedPatrons> & Record<string, unknown>;
-  const problems = (spoil: (data: Raw) => void) => {
+  const problems = (spoil: (data: Raw) => void, price?: { port: string; good: string; price: number }) => {
     const data = fixedPatrons() as Raw;
     spoil(data);
-    const result = buildWorld({ ...rawData(), 'patrons.json': data });
+    const files = rawData();
+    const { markets } = files['economy.json'] as { markets: { port: string; good: string; price: number }[] };
+    if (price) markets.find((row) => row.port === price.port && row.good === price.good)!.price = price.price;
+    const result = buildWorld({ ...files, 'patrons.json': data });
     return result.ok ? [] : result.problems;
   };
   const row = (d: Raw, patron: number, kind: string) => d.patrons[patron]!.favours.find((entry) => entry.kind === kind)!;
@@ -882,11 +925,14 @@ describe('broken data for the new kinds is refused', () => {
       `${where(0, 'kilwa', 'stayAway', 'port')}must not be the patron’s own port`],
     ['house’s goods that are none', (d) => (row(d, 0, 'houseGoods').good = 'silk'),
       `${where(0, 'kilwa', 'houseGoods', 'good')}unknown good id "silk"`],
-    ['goods no one pays more for', (d) => (row(d, 6, 'houseGoods').good = 'gold'),
-      `${where(6, 'calicut', 'houseGoods', 'good')}fewer than two ports pay more for "gold" of port "calicut" than the house asks`],
     ['a field of another kind', (d) => (row(d, 0, 'envoy').good = 'rice'), `${where(0, 'kilwa', 'envoy', 'good')}unknown field`],
   ])('with %s', (_name, spoil, message) => {
     expect(problems(spoil)).toEqual([message]);
+  });
+
+  it('with goods no one pays more for', () => {
+    expect(problems(() => {}, { port: 'calicut', good: 'pepper', price: 10_000 })).toEqual(
+      [`${where(6, 'calicut', 'houseGoods', 'good')}fewer than two ports pay more for "pepper" of port "calicut" than the house asks`]);
   });
 
   it('with a field missing, or a band that is none', () => {

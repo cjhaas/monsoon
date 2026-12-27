@@ -6,12 +6,14 @@
 import { z } from 'zod';
 import { calendarYear } from './career.ts';
 import { UNKNOWN_ORIGIN } from './cargo.ts';
+import type { SimEvent } from './events.ts';
+import { canStillDeliver, offerFault } from './favours.ts';
 import { canonicalJson, hashState } from './hash.ts';
 import { checkInvariants } from './invariants.ts';
 import { newStandings, raiseHighestBands } from './patrons.ts';
 import { gameStateSchema, summarySchema, type SaveSummary } from './save-schema.ts';
 import { dayNumber, type GameState } from './state.ts';
-import { restingMarkets } from './trade.ts';
+import { restingMarkets, sellsGood } from './trade.ts';
 import type { World } from './world.ts';
 
 export const SAVE_FORMAT = 'monsoon-save';
@@ -131,6 +133,8 @@ const envelopeSchema = z.strictObject({
   version: z.int().positive(),
   summary: z.unknown(),
   state: z.unknown(),
+  /** Written by a game in which goods have sources. A save without it has its favours looked over. */
+  goodsSources: z.literal(true).optional(),
   checksum: z.string(),
 });
 
@@ -143,7 +147,8 @@ export function toSave(world: World, state: GameState): string {
   };
   const body = { version: SAVE_VERSION, summary, state };
   // Not canonicalJson for the file itself: it would reorder the keys of the loaded game.
-  return JSON.stringify({ format: SAVE_FORMAT, ...body, checksum: hashState(body) });
+  // The mark is no part of what the checksum covers: it says which rules wrote the game.
+  return JSON.stringify({ format: SAVE_FORMAT, ...body, goodsSources: true, checksum: hashState(body) });
 }
 
 /** The checks that need no world: the text, the format, the version and the checksum. */
@@ -152,7 +157,7 @@ function openSave(
   text: string,
   migrations: Migrations,
   currentVersion: number,
-): { ok: true; body: SaveBody } | Refusal {
+): { ok: true; body: SaveBody; goodsSources: boolean } | Refusal {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -168,7 +173,7 @@ function openSave(
   }
   const envelope = envelopeSchema.safeParse(raw);
   if (!envelope.success) return refuse('This save is damaged: its parts are not those of a save.');
-  const { version, summary, state, checksum } = envelope.data;
+  const { version, summary, state, checksum, goodsSources = false } = envelope.data;
   // canonicalJson throws on a number too large to hold, which JSON.parse lets through.
   if (hashState({ version, summary, state }) !== checksum) {
     return refuse('This save is damaged: its contents do not match its checksum.');
@@ -179,7 +184,7 @@ function openSave(
     if (step === undefined) return refuse(`This game can no longer read a save of version ${version}.`);
     body = step(body, world);
   }
-  return { ok: true, body };
+  return { ok: true, body, goodsSources };
 }
 
 /** Runs `read`, turning anything it throws into a refusal. */
@@ -213,13 +218,41 @@ export function readSummary(
   });
 }
 
+/**
+ * For a game saved before goods had sources. Drops the deliveries held that the rules would not
+ * now give, or that can no longer be done in time: nothing is lost or owed by it. Withdraws the
+ * offers standing that the rules would not now make, so that the next audience draws afresh. A
+ * house\u2019s goods already aboard stay owed. A retired career is only read, and left as it was.
+ * One event for each favour held that was dropped.
+ */
+function withdrawLapsed(world: World, state: GameState): SimEvent[] {
+  if (state.retired !== null) return [];
+  const patronOf = (id: string) => world.patrons.patrons.find((patron) => patron.id === id)!;
+  const events: SimEvent[] = [];
+  state.favours = state.favours.filter((favour) => {
+    if (favour.kind !== 'deliver') return true;
+    const { id, port, shownAs } = patronOf(favour.patron);
+    const soldSomewhere = world.ports.some((each) => sellsGood(world, each.id, favour.good));
+    if (soldSomewhere && !sellsGood(world, port, favour.good) && canStillDeliver(world, state, favour)) return true;
+    events.push({ type: 'favourWithdrawn', patron: id, shownAs });
+    return false;
+  });
+  for (const [id, entry] of Object.entries(state.patrons)) {
+    if (entry.offer === null) continue;
+    // An offer is taken up in its patron\u2019s port, so it is judged from there.
+    const there: GameState = { ...state, place: { kind: 'port', port: patronOf(id).port }, course: null };
+    if (offerFault(world, there, entry.offer) !== null) Object.assign(entry, { offer: null, offerUntil: null });
+  }
+  return events;
+}
+
 /** Never throws. */
 export function fromSave(
   world: World,
   text: string,
   migrations: Migrations = MIGRATIONS,
   currentVersion: number = SAVE_VERSION,
-): { ok: true; state: GameState } | Refusal {
+): { ok: true; state: GameState; events: SimEvent[] } | Refusal {
   return guarded(() => {
     const opened = openSave(world, text, migrations, currentVersion);
     if (!opened.ok) return opened;
@@ -231,6 +264,10 @@ export function fromSave(
     raiseHighestBands(world, state);
     const problems = checkInvariants(world, state);
     if (problems.length > 0) return refuse(`This save holds a game that breaks the rules. ${problems[0]}`);
-    return { ok: true as const, state };
+    if (opened.goodsSources) return { ok: true as const, state, events: [] };
+    // A game saved before goods had sources holds stocks of markets tuned otherwise, which
+    // today\u2019s prices would read as a shortage or a glut: every market starts again at rest.
+    state.markets = restingMarkets(world);
+    return { ok: true as const, state, events: withdrawLapsed(world, state) };
   });
 }

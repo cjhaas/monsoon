@@ -1,7 +1,7 @@
 // The port: its picture, what can be done here, and what a captain would want to know.
 
 import {
-  anchorageOf, captainAge, careerOver, closedZonesAt, dailyCost, dayNumber, foodDays, lastCareerYear, patronAt, shipType,
+  anchorageOf, captainAge, careerOver, closedZonesAt, dailyCost, dayNumber, foodDays, hullWorn, lastCareerYear, patronAt, shipType,
   sleepRefusal, waterDays, windForecast,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
@@ -11,9 +11,9 @@ import type { EmblemName } from '../emblems.ts';
 import { GAME_KEYS, openHelp } from '../help.ts';
 import { noticeLine, placeCard, reasonLine, tile } from '../parts.ts';
 import {
-  closedCoastWords, crewNeededWords, dayCostWords, outlookWords, owedNoticeWords, shortCrewWords,
+  closedCoastWords, crewBoundsWords, dayCostWords, outlookWords, owedNoticeWords, shortCrewWords,
 } from '../port-words.ts';
-import { dayWords, eventWords } from '../sailing-words.ts';
+import { dayWords, eventWords, wornHullWords } from '../sailing-words.ts';
 import { dateWords, portName, silverWords, namesOf } from '../words.ts';
 
 const PICTURES = import.meta.glob<string>('../assets/ports/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -166,18 +166,20 @@ export const portScreen: Screen = (root, app, show) => {
     const type = shipType(world, state!.ship);
     const short = state!.ship.crew < type.crewNeeded;
     const fact = (label: string, id: string, figure: string) => tile({ label, id, figure });
-    // Up to the number needed the figure is set against it; past that, it stands alone.
-    const { crew } = state!.ship;
-    const crewTile = crew > type.crewNeeded
-      ? tile({ label: 'Crew', id: 'crew', figure: String(crew), note: crewNeededWords(type.crewNeeded) })
-      : tile({ label: 'Crew', id: 'crew', figure: `${crew} of ${type.crewNeeded}`, warning: short });
+    const crewTile = tile({
+      label: 'Crew', id: 'crew', figure: String(state!.ship.crew),
+      note: crewBoundsWords(type.crewNeeded, type.crewMaximum), warning: short,
+    });
     tiles.replaceChildren(
       fact('Silver in hand', 'silver', state!.silver.toLocaleString('en-GB')),
       fact('Your age', 'age', String(captainAge(world, state!))),
       fact('Food', 'food', dayWords(foodDays(world, state!))),
       fact('Water', 'water', dayWords(waterDays(world, state!))),
       crewTile,
-      fact('Hull', 'hull', `${Math.round((100 * state!.ship.hull) / type.sturdiness)}%`),
+      tile({
+        label: 'Hull', id: 'hull', figure: `${Math.round((100 * state!.ship.hull) / type.sturdiness)}%`,
+        warning: hullWorn(world, state!.ship),
+      }),
     );
 
     const lines: HTMLElement[] = [];
@@ -195,6 +197,7 @@ export const portScreen: Screen = (root, app, show) => {
     }
     if (state!.owed > 0) notice('owed', noticeLine(owedNoticeWords(state!.owed, state!.silver, !careerOver(world, state!), dailyCost(world, state!))));
     if (short) notice('short-crew', noticeLine(shortCrewWords(state!.ship.crew, type.crewNeeded)));
+    if (!careerOver(world, state!) && hullWorn(world, state!.ship)) notice('worn-hull', noticeLine(wornHullWords));
     if (app.saveProblem !== null) {
       notice('save-problem', noticeLine(app.saveProblem));
       // A long reason is cut after two lines: the whole of it is in the title.

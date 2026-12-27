@@ -501,3 +501,33 @@ describe('food and water', () => {
     expect(far.food).toBe(wanted(far.days, supplyMarginFraction, supplyExtraDays, far.fed));
   });
 });
+
+describe('the scripted trader\u2019s cargo', () => {
+  /** What she loads at Calicut, when elsewhere pepper pays well and gold, not sold there, pays this. */
+  function loaded(goldSells: number): Command[] {
+    const state = game('calicut', 3000);
+    for (const { id } of world.ports) {
+      const prices = Object.fromEntries(Object.entries(state.ledger['calicut']!.prices).map(([good, price]) => [
+        good, good === 'gold' ? { ...price, sell: goldSells } : good === 'pepper' ? { ...price, sell: price.sell * 3 } : price,
+      ]));
+      if (id !== 'calicut') state.ledger[id] = { ...state.ledger['calicut']!, prices, before: null };
+    }
+    const player = makePlayer('ledger-trader', 1, 'calicut', settings);
+    const bought: Command[] = [];
+    for (let sent = 0; sent < 50; sent += 1) {
+      const command = player(view(state));
+      if (command.type === 'buy') bought.push(command);
+      const result = dispatch(state, command, world);
+      expect(result.ok ? '' : result.reason).toBe('');
+      if (command.type === 'setCourse') break;
+    }
+    return bought;
+  }
+
+  it('is planned only from what the port sells, however well another good would pay', LIMIT, () => {
+    const without = loaded(0);
+    expect(without).toContainEqual(expect.objectContaining({ good: 'pepper' }));
+    // Gold at a fortune would take the silver and the room in her plan, were it weighed at all.
+    expect(loaded(100_000)).toEqual(without);
+  });
+});

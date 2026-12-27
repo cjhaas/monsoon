@@ -3,12 +3,12 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  buyRefusal, checkInvariants, dispatch, fromSave, legalCommands, nextInt, seedRandom, toSave,
+  buyRefusal, checkInvariants, dispatch, fromSave, legalCommands, nextInt, seedRandom, sellsGood, toSave,
   type Command, type Favour, type GameState, type RandomState,
 } from '../../src/sim';
 import { choose, freshGame, pick, world } from './random-play';
 
-const GAMES = 150;
+const GAMES = 450;
 const COMMANDS = 120;
 
 const courseTo = (listed: Command[], port: string) =>
@@ -30,7 +30,8 @@ function errandCommand(random: RandomState, state: GameState, listed: Command[])
     if (quantity > 0 && buyRefusal(world, state, favour.good, quantity) === null) {
       return { type: 'buy', good: favour.good, quantity };
     }
-    if (quantity > 0) port = pick(random, world.ports).id;
+    // Only some ports sell it.
+    if (quantity > 0) port = pick(random, world.ports.filter((each) => sellsGood(world, each.id, favour.good))).id;
   }
   return courseTo(listed, port);
 }

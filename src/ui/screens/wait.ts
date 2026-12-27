@@ -75,7 +75,7 @@ export const waitScreen: Screen = (root, app, show) => {
     const today = dayNumber(state!, world);
     const yes = button('Wait', () => wait(entry), 'look-main');
     step(
-      element('p', { id: 'question', text: waitQuestion(entry, today) }),
+      element('p', { id: 'question', text: waitQuestion(entry) }),
       [yes, button('Not now', list, 'look-quiet')],
       tiles(
         tile({ label: 'You will stay', figure: stayWords(entry, today) }),

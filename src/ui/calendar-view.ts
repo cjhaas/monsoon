@@ -12,7 +12,7 @@ import { dateWords } from './words.ts';
 const ROW = 56;
 /** With a row for the favours due, every row is closer set, or the screen would not hold it all. */
 const CLOSE_ROW = 46;
-const HEAD = 104;
+const HEAD = 74;
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, ...children: (Node | string)[]) {
   const made = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -149,7 +149,7 @@ export function calendarView(world: World, state: GameState): HTMLElement {
       picture.append(svg('rect', { id: `turn-${id}`, x: span.x, y: HEAD, width: span.width, height: regions.length * rowHeight, class: 'turn', fill: 'url(#hatch)' }));
     }
     const x = xOfDay(STRIP, dayOfYear(date));
-    picture.append(label(x, 16, name, 'strong', 'middle'), label(x, 46, 'may come early or late', '', 'middle'));
+    picture.append(label(x, 16, name, 'strong', 'middle'));
   }
 
   const x = xOfDay(STRIP, today);

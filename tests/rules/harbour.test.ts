@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildWorld, closedSeason, comingChanges, dispatch, fromDayNumber, hashState, isClosed, legalCommands, repairQuote, sellIncome, sellPrice, shipQuote, shipType, buyPrice, tavernRumour, toDayNumber, turnDays, usualDay, windForecast, type Command, type DispatchResult, type GameState, type World, rumourOrder, seedRandom, nextInt,
+  buildWorld, closedSeason, comingChanges, dispatch, fromDayNumber, hashState, isClosed, legalCommands, repairQuote, sellIncome, sellPrice, shipQuote, shipType, buyPrice, sellsGood, tavernRumour, toDayNumber, turnDays, usualDay, windForecast, type Command, type DispatchResult, type GameState, type World, rumourOrder, seedRandom, nextInt,
 } from '../../src/sim';
 import { newState, rawData } from './helpers';
 import { fixedWorld } from './fixed-data';
 
 const world = fixedWorld();
+const soldIn = (port: string) => world.goods.filter((good) => sellsGood(world, port, good.id));
 const { stepsPerDay } = world.config;
 const harbour = world.harbour;
 const changeIds = ['autumn-turn', 'closes:west-india', 'opens:west-india', 'spring-turn'];
@@ -357,7 +358,7 @@ describe('the tavern rumour', () => {
   /** The other ports where something bought here would sell for more. */
   const paying = (state: GameState, here: string) =>
     world.ports
-      .filter((port) => port.id !== here && world.goods.some((good) => ratio(state, here, port.id, good.id) > 1))
+      .filter((port) => port.id !== here && soldIn(here).some((good) => ratio(state, here, port.id, good.id) > 1))
       .map((port) => port.id);
 
   it('tells truly what would sell best at another port, whenever any port would pay', () => {
@@ -377,7 +378,9 @@ describe('the tavern rumour', () => {
         expect(open).toContain(port);
         // What one unit would fetch, as the market there would show it.
         expect(sell).toBe(sellIncome(world, state, port, good, 1));
-        expect(ratio(state, here, port, good)).toBe(Math.max(...world.goods.map((entry) => ratio(state, here, port, entry.id))));
+        // The best of what can be bought here.
+        expect(sellsGood(world, here, good)).toBe(true);
+        expect(ratio(state, here, port, good)).toBe(Math.max(...soldIn(here).map((entry) => ratio(state, here, port, entry.id))));
       }
     }
     expect(faults.slice(0, 5)).toEqual([]);
@@ -406,7 +409,7 @@ describe('the tavern rumour', () => {
 
   /** A port pays when one unit sold there would fetch more than one unit costs here. */
   const pays = (state: GameState, here: string, there: string) =>
-    world.goods.some((good) => sellIncome(world, state, there, good.id, 1) > buyPrice(world, state, here, good.id));
+    soldIn(here).some((good) => sellIncome(world, state, there, good.id, 1) > buyPrice(world, state, here, good.id));
 
   it('tells of the first port in the period’s order that pays, and of no price at or under the cost here', () => {
     const faults: string[] = [];

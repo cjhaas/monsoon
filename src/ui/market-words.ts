@@ -26,6 +26,8 @@ export const MARKET_WORDS = {
   food: 'Food',
   water: 'Water',
   atSea: 'a point at sea',
+  notSold: 'not sold here',
+  notSoldThere: 'not sold',
 } as const;
 
 export const marketTitle = (port: string) => `The market at ${port}`;

@@ -5,7 +5,7 @@ import {
   formatDate, favourVoyage, lifeSummary, patronAt, repairQuote, shipType, unitsNotFrom, type Command, type Favour, type GameState, type SimEvent,
   type World,
 } from '../../src/sim/index.ts';
-import { checkSave, dayChecks, offerFaults, retirementFaults, send, stateFaults, wealthFault } from './checks.ts';
+import { checkSave, dayChecks, offerFaults, purchaseFault, retirementFaults, send, stateFaults, wealthFault } from './checks.ts';
 import { makePlayer, windingUp, worthOf, type PlayerName } from './players.ts';
 import type { CareerRunsSettings } from './settings.ts';
 
@@ -106,7 +106,7 @@ interface Lot {
 const FAILURES_KEPT = 50;
 
 /** The checks a test stands in for, to see that each is made and what it says recorded. */
-const CHECKS = { offerFaults, stateFaults, wealthFault };
+const CHECKS = { offerFaults, purchaseFault, stateFaults, wealthFault };
 
 export function playCareer(world: World, settings: CareerRunsSettings, spec: CareerSpec, checks = CHECKS): CareerResult {
   const { stepsPerDay, startDate } = world.config;
@@ -328,6 +328,7 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
           voyage = !atSea && to !== null ? { from: lastPort, to, step, lostCrew: false } : null;
         } else if (command.type === 'buy') {
           const { good, quantity } = command;
+          for (const problem of checks.purchaseFault(world, lastPort, good)) fail(problem);
           result.bought[good] = (result.bought[good] ?? 0) + quantity;
           (lots[good] ??= []).push({ port: lastPort, units: quantity, unitCost: (silver - state.silver) / quantity });
         } else if (command.type === 'sell') {

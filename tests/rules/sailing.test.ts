@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  closedSeason, closedZonesAt, courseDaysLeft, headingAlong, pointAlong, turnShifts, windAt, dispatch, estimateVoyage, nextStepKm, hashState, isSea, shipPosition, speedKmPerDay, tileAt, tileCentre, toDayNumber,
+  closedSeason, closedZonesAt, hullWorn, voyagePerils, courseDaysLeft, headingAlong, pointAlong, turnShifts, windAt, dispatch, estimateVoyage, nextStepKm, hashState, isSea, shipPosition, speedKmPerDay, tileAt, tileCentre, toDayNumber,
   type Command, type GameState, type Place, type Position, type ShipState, type World,
 } from '../../src/sim';
 import { newState, testWorld } from './helpers';
@@ -440,6 +440,80 @@ describe('a new game', () => {
   });
 });
 
+describe('why the hull was hurt', () => {
+  const coast = 'West coast of India';
+  const worn = (changes: Partial<typeof sailing>) => {
+    const w: World = { ...usual, sailing: { ...sailing, ...changes } };
+    const state = inPort(w, 'aden', day(7, 15));
+    state.place = toSea(70, 15);
+    return send(w, state, { type: 'advanceTime', steps: stepsPerDay }).events.filter((event) => event.type === 'hullDamaged');
+  };
+
+  it.each([
+    ['a gale', { closedZoneDamagePerDay: 0 }, { points: 2, cause: 'gale' }],
+    ['a closed coast', { galeDamagePerDay: 0 }, { points: 2, cause: 'closed', coast }],
+    ['both on one day', {}, { points: 4, cause: 'both', coast }],
+  ])('names %s', (_name, changes, told) => {
+    expect(worn(changes)).toEqual([{ type: 'hullDamaged', ...told }]);
+  });
+});
+
+describe('what a course may do to the hull', () => {
+  const total = (w: World, state: GameState, port: string) => {
+    const estimate = estimateVoyage(w, state, toPort(port));
+    if (!estimate.ok) throw new Error(estimate.reason);
+    return voyagePerils(w, state, estimate.route, true);
+  };
+  const sum = (perils: readonly { points: number }[]) => perils.reduce((all, peril) => all + peril.points, 0);
+
+  it.each([[5, 17], [5, 23], [5, 31]])('expects just what is then lost in a usual year, leaving on %i/%i', (month, date) => {
+    const state = inPort(usual, 'aden', day(month, date));
+    const before = hashState(state);
+    const perils = total(usual, state, 'calicut');
+    expect(hashState(state)).toBe(before);
+    send(usual, state, sail(toPort('calicut')));
+    voyage(usual, state);
+    expect(sum(perils)).toBeGreaterThan(0);
+    expect(sum(perils)).toBe(world.ships[0]!.sturdiness - state.ship.hull);
+  });
+
+  it('parts the days by cause, and counts the points of each', () => {
+    const perils = total(usual, inPort(usual, 'aden', day(5, 20)), 'calicut');
+    expect(perils.map(({ cause, coast }) => [cause, coast])).toEqual([
+      ['closed', 'West coast of India'], ['both', 'West coast of India'],
+    ]);
+    expect(perils.map(({ points, days }) => points / days)).toEqual([2, 4]);
+  });
+
+  it('expects nothing in the fair season', () => {
+    expect(total(world, inPort(world, 'aden', day(1, 10)), 'calicut')).toEqual([]);
+  });
+
+  it('goes by the usual dates and winds, not by this year’s', () => {
+    const state = inPort(world, 'aden', day(5, 10));
+    const perils = total(world, state, 'calicut');
+    for (const seed of [2, 3, 4]) expect(total(world, { ...state, seed }, 'calicut')).toEqual(perils);
+  });
+
+  it('expects no more than the hull has left, and nothing of a hull at nothing', () => {
+    const state = inPort(usual, 'aden', day(5, 25));
+    state.ship.hull = 3;
+    expect(sum(total(usual, state, 'calicut'))).toBe(3);
+    state.ship.hull = 0;
+    expect(total(usual, state, 'calicut')).toEqual([]);
+  });
+});
+
+describe('a worn hull', () => {
+  it('is one below the share in the data of a new one', () => {
+    const state = inPort(world, 'calicut', day(1, 10));
+    const whole = world.ships[0]!.sturdiness;
+    const at = (hull: number) => hullWorn(world, { ...state.ship, hull });
+    expect([at(whole), at(whole * sailing.hullWarnBelow), at(whole * sailing.hullWarnBelow - 1), at(0)])
+      .toEqual([false, false, true, true]);
+  });
+});
+
 describe('what the sailing screen asks', () => {
   const underWay = () => {
     const state = inPort(world, 'mombasa', day(4, 20), 5);
@@ -481,8 +555,9 @@ describe('what the sailing screen asks', () => {
     state.place = toSea(70, 15);
     state.ship.hull = 7;
     const passDay = () => send(rough, state, { type: 'advanceTime', steps: stepsPerDay }).events.filter((event) => event.type === 'hullDamaged');
-    expect(passDay()).toEqual([{ type: 'hullDamaged', points: 5 }]);
-    expect(passDay()).toEqual([{ type: 'hullDamaged', points: 2 }]);
+    const closed = { type: 'hullDamaged', cause: 'closed', coast: 'West coast of India' };
+    expect(passDay()).toEqual([{ ...closed, points: 5 }]);
+    expect(passDay()).toEqual([{ ...closed, points: 2 }]);
     expect(passDay()).toEqual([]);
   });
 });

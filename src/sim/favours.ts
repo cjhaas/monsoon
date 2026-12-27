@@ -18,7 +18,7 @@ import {
   anchorageOf, courseDaysLeft, estimateVoyage, shipPosition, shownVoyageDays, usuallyClosed, usualVoyageDays, wayRound, zonesOfPort,
 } from './sailing.ts';
 import { dayNumber, type GameState } from './state.ts';
-import { marketOf } from './trade.ts';
+import { marketOf, sellsGood } from './trade.ts';
 import { envoyParties, envoySpace, holdFree, shipType, supplySpace } from './upkeep.ts';
 import { usualDay } from './wind.ts';
 import type { World } from './world.ts';
@@ -86,13 +86,13 @@ export function changeIds(world: World): string[] {
 
 // --- The web rule ---
 
-/** The ports that supply a good for a patron: elsewhere, cheaper than at the patron's port, and reachable. */
+/** The ports that supply a good for a patron: elsewhere, selling it, cheaper than at the patron's port, and reachable. */
 export function suppliers(world: World, patron: Pick<Patron, 'port'>, good: string): string[] {
   const { price } = marketOf(world, patron.port, good);
   const home = world.grid.anchorages[patron.port]!;
   return world.ports
     .map((port) => port.id)
-    .filter((id) => id !== patron.port && marketOf(world, id, good).price < price)
+    .filter((id) => id !== patron.port && sellsGood(world, id, good) && marketOf(world, id, good).price < price)
     .filter((id) => canReach(world, [], world.grid.anchorages[id]!, home));
 }
 
@@ -308,25 +308,27 @@ export function fairSuppliers(
 }
 
 /**
- * The largest number of units, up to `wanted`, that two suppliers can each bring by `limit`
- * and that the silver reaches to at the price of the second cheapest of those that can; 0
- * if there is none.
+ * The largest number of units, up to `wanted`, that as many suppliers as must be in reach can
+ * each bring by `limit`, and that the silver reaches to at the price of the last of those,
+ * cheapest first; 0 if there is none.
  */
 function fairUnits(
   world: World, state: GameState, sail: Sail, patron: Patron, good: string, limit: number, wanted: number,
 ): number {
   const starts = startsBefore(world, state, limit);
-  // The two largest loads among the suppliers so far, the cheapest looked at first.
-  let [most, second, best] = [0, 0, 0];
+  const need = world.patrons.minSuppliersInReach;
+  // The loads of the suppliers so far, the cheapest looked at first, the largest first.
+  const loads: number[] = [];
+  let best = 0;
   for (const supplier of cheapestFirst(world, patron, good)) {
     const reach = affordable(world, state, supplier, good);
     // Dearer ports follow, so the silver reaches no further from here on.
     if (reach <= best) break;
-    const units = bringable(world, state, sail, supplier, good, starts, limit, wanted);
-    if (units > most) [most, second] = [units, most];
-    else second = Math.max(second, units);
-    best = Math.max(best, Math.min(second, reach));
-    if (second >= wanted) break;
+    loads.push(bringable(world, state, sail, supplier, good, starts, limit, wanted));
+    loads.sort((a, b) => b - a);
+    const load = loads[need - 1] ?? 0;
+    best = Math.max(best, Math.min(load, reach));
+    if (load >= wanted) break;
   }
   return best;
 }
@@ -346,19 +348,23 @@ export function fairBuyers(
   return found;
 }
 
-/** The largest number of a house's goods, up to `wanted`, that two paying ports can each be reached with; 0 if none. */
+/**
+ * The largest number of a house's goods, up to `wanted`, that as many paying ports as must be
+ * in reach can each be reached with; 0 if none.
+ */
 function houseUnits(
   world: World, state: GameState, sail: Sail, patron: Patron, good: string, limit: number, wanted: number,
 ): number {
   const starts = startsBefore(world, state, limit);
-  let [most, second] = [0, 0];
+  const need = world.patrons.minBuyersInReach;
+  // The loads of the ports so far, the largest first.
+  const loads: number[] = [];
   for (const port of payingPorts(world, patron, good)) {
-    if (second >= wanted) break;
-    const units = bringable(world, state, sail, port, good, starts, limit, wanted, 'out');
-    if (units > most) [most, second] = [units, most];
-    else second = Math.max(second, units);
+    if ((loads[need - 1] ?? 0) >= wanted) break;
+    loads.push(bringable(world, state, sail, port, good, starts, limit, wanted, 'out'));
+    loads.sort((a, b) => b - a);
   }
-  return second;
+  return loads[need - 1] ?? 0;
 }
 
 /**
@@ -424,7 +430,8 @@ function lastAcceptDay(
   const serves = (port: string, start: number) =>
     bringable(world, state, sail, port, good, [start], limit, units, aboard) >= units;
   const ports = errand.kind === 'houseGoods' ? payingPorts(world, patron, good) : suppliers(world, patron, good);
-  return lastGoodDay(world, state, shortest(ports), 2, serves, limit, latest);
+  const need = errand.kind === 'houseGoods' ? world.patrons.minBuyersInReach : world.patrons.minSuppliersInReach;
+  return lastGoodDay(world, state, shortest(ports), need, serves, limit, latest);
 }
 
 /** The most units any of the patron's rows like this offer may ask. */
@@ -443,19 +450,22 @@ function kindFault(world: World, state: GameState, patron: Patron, offer: Errand
   const { standing } = state.patrons[patron.id]!;
   switch (offer.kind) {
     case 'deliver': {
+      if (sellsGood(world, patron.port, offer.good)) return 'the patron\u2019s own port sells the good';
       if (suppliers(world, patron, offer.good).length < 2) return 'fewer than two ports supply the good';
       if (offer.units < rules.minUnits) return 'too few units are asked for';
       if (offer.units > supplyCap(world, patron, offer.good)) return 'more is asked for than the suppliers hold';
       if (offer.units > rowMost(patron, offer)) return 'more is asked for than the row allows';
-      const fair = fairSuppliers(world, state, offer, 2, sail);
-      if (fair.length < 2) return 'fewer than two suppliers can be reached and back in time with room for the supplies';
-      if (offer.units > affordable(world, state, fair[1]!, offer.good)) {
-        return 'the silver does not reach to it at the second cheapest fair supplier';
+      const need = rules.minSuppliersInReach;
+      const fair = fairSuppliers(world, state, offer, need, sail);
+      if (fair.length < need) return 'too few suppliers can be reached and back in time with room for the supplies';
+      if (offer.units > affordable(world, state, fair[need - 1]!, offer.good)) {
+        return 'the silver does not reach to it at the dearest of the fair suppliers that must be in reach';
       }
       return null;
     }
     case 'houseGoods': {
       if (standing < bandFrom(world, rules.houseGoodsFromBand)) return 'the captain is not trusted with the house\u2019s goods';
+      if (!sellsGood(world, patron.port, offer.good)) return 'the patron\u2019s port does not sell the good';
       if (payingPorts(world, patron, offer.good).length < 2) return 'fewer than two ports pay more for the good';
       const least = Math.max(rules.minUnits, unitsIn(world, state, offer.good, rules.minHoldShare));
       if (offer.units < least) return 'too few units are put aboard';
@@ -464,8 +474,8 @@ function kindFault(world: World, state: GameState, patron: Patron, offer: Errand
       }
       if (offer.units > rowMost(patron, offer)) return 'more is asked for than the row allows';
       if (offer.sum !== houseSum(world, patron, offer.good, offer.units)) return 'the sum is not the price named for each unit';
-      if (fairBuyers(world, state, offer, 2, sail).length < 2) {
-        return 'fewer than two paying ports can be reached and back in time with room for the supplies';
+      if (fairBuyers(world, state, offer, rules.minBuyersInReach, sail).length < rules.minBuyersInReach) {
+        return 'too few paying ports can be reached and back in time with room for the supplies';
       }
       return null;
     }
@@ -1063,6 +1073,22 @@ export function favourVoyage(world: World, state: GameState, favour: Favour): Fa
   return { ports, here, before, days, waiting: Math.floor(voyage.waited), fit, spare };
 }
 
+/**
+ * Whether a delivery held can still be handed over by its last day: from where the ship lies,
+ * by way of a port that sells the good unless enough of it is aboard already. Silver and room
+ * in the hold are not asked about. It is the true last day that is looked at.
+ */
+export function canStillDeliver(world: World, state: GameState, favour: Extract<Favour, { kind: 'deliver' }>): boolean {
+  const home = findPatron(world, favour.patron).port;
+  const inTime = (ports: string[]) => {
+    const way = sailBy(world, state, ports);
+    const now = state.step / world.config.stepsPerDay;
+    return way !== null && dayNumber(state, world) + shownVoyageDays(way.time - now) <= favour.lastDay;
+  };
+  if (unitsNotFrom(state, favour.good, home) >= favour.units) return inTime([home]);
+  return world.ports.some(({ id }) => id !== home && sellsGood(world, id, favour.good) && inTime([id, home]));
+}
+
 // --- The data ---
 
 export interface FavourRowProblem {
@@ -1096,7 +1122,11 @@ export function favourRowProblems(world: World): FavourRowProblem[] {
       if (row.kind === 'envoy') row.to.forEach((id, index) => port(`to[${index}]`, id));
       else if (row.kind === 'stayAway') port('port', row.port);
       else if (!world.goods.some((good) => good.id === row.good)) fault('good', `unknown good id "${row.good}"`);
-      else if (row.kind === 'deliver' && suppliers(world, patron, row.good).length < 2) {
+      else if (row.kind === 'deliver' && sellsGood(world, patron.port, row.good)) {
+        fault('good', `port "${patron.port}" sells "${row.good}" itself`);
+      } else if (row.kind === 'houseGoods' && !sellsGood(world, patron.port, row.good)) {
+        fault('good', `port "${patron.port}" does not sell "${row.good}"`);
+      } else if (row.kind === 'deliver' && suppliers(world, patron, row.good).length < 2) {
         fault('good', `fewer than two ports supply "${row.good}" for port "${patron.port}"`);
       } else if (row.kind === 'houseGoods' && payingPorts(world, patron, row.good).length < 2) {
         fault('good', `fewer than two ports pay more for "${row.good}" of port "${patron.port}" than the house asks`);

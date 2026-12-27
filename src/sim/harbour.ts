@@ -5,7 +5,7 @@ import { fromDayNumber } from './calendar.ts';
 import { hashState } from './hash.ts';
 import { standsAt } from './patrons.ts';
 import { nextFraction, nextInt, seedRandom, type RandomState } from './random.ts';
-import { buyPrice, sellIncome } from './trade.ts';
+import { buyPrice, sellIncome, sellsGood } from './trade.ts';
 import { dayNumber, type GameState } from './state.ts';
 import { envoyParties, envoySpace, holdUsed, shipType } from './upkeep.ts';
 import { closedSeason, isClosed, turnDays, usualDay } from './wind.ts';
@@ -253,6 +253,8 @@ function bestAt(world: World, state: GameState, here: string, there: string): Ru
   let best: Rumour | null = null;
   let bestRatio = 1;
   for (const good of world.goods) {
+    // Nothing is told of that cannot be bought here.
+    if (!sellsGood(world, here, good.id)) continue;
     const sell = sellIncome(world, state, there, good.id, 1);
     const ratio = sell / buyPrice(world, state, here, good.id);
     if (ratio > bestRatio) {

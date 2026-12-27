@@ -6,10 +6,12 @@ import {
   suppliers, tileAt, toSave, turnDays, type Command, type Favour, type GameState, type Offer as AnyOffer, type SimEvent, type World,
 } from '../../src/sim';
 import { newState, rawData, testWorld, travelled } from './helpers';
-import { fixedPatrons, fixedWorld, onlyKinds } from './fixed-data';
+import { everywhereSold, fixedPatrons, fixedWorld, onlyKinds } from './fixed-data';
 
 // This file is about deliveries: the other kinds are in favour-kinds.test.ts.
-const world = onlyKinds(fixedWorld(), 'deliver');
+const world = onlyKinds(everywhereSold(fixedWorld(), ['mombasa', 'malindi']), 'deliver');
+/** The same with each good sold only where it comes from. */
+const sourced = onlyKinds(fixedWorld(), 'deliver');
 type Offer = Extract<AnyOffer, { kind: 'deliver' }>;
 const { stepsPerDay, startDate } = world.config;
 
@@ -261,7 +263,7 @@ function outsideFair(w: World, state: GameState, offer: Offer, limit: number): n
   const patron = w.patrons.patrons.find((entry) => entry.id === offer.patron)!;
   const rows = w.economy.markets.filter((row) => row.good === offer.good);
   const home = rows.find((row) => row.port === patron.port)!.price;
-  const supplying = rows.filter((row) => row.port !== patron.port && row.price < home);
+  const supplying = rows.filter((row) => row.sells && row.port !== patron.port && row.price < home);
 
   // The chart's own estimate, with no coast closed to the routes; the usual season by its dates.
   const open: World = { ...w, wind: { ...w.wind, closedZones: [], maxShiftDays: 0 } };
@@ -309,7 +311,8 @@ function outsideFaults(w: World, state: GameState, offer: Offer): string[] {
   const patron = w.patrons.patrons.find((entry) => entry.id === offer.patron)!;
   const rows = w.economy.markets.filter((row) => row.good === offer.good);
   const home = rows.find((row) => row.port === patron.port)!.price;
-  const supplying = rows.filter((row) => row.port !== patron.port && row.price < home);
+  const supplying = rows.filter((row) => row.sells && row.port !== patron.port && row.price < home);
+  if (rows.find((row) => row.port === patron.port)!.sells) faults.push('web: sold at the patron’s own port');
   if (supplying.length < 2) faults.push('web: under two suppliers');
   const second = supplying.map((row) => row.stock).sort((a, b) => b - a)[1] ?? 0;
   if (offer.units > Math.floor(second * 0.6) || offer.units < 2) faults.push(`units: ${offer.units}`);
@@ -331,7 +334,7 @@ function outsideFaults(w: World, state: GameState, offer: Offer): string[] {
 }
 
 describe('every offer', () => {
-  const ports = world.patrons.patrons.map((patron) => patron.port);
+  const ports = sourced.patrons.patrons.map((patron) => patron.port);
 
   it('keeps the web rule and the fairness rule, over seeds, ports, days and ships', () => {
     const faults: string[] = [];
@@ -344,10 +347,10 @@ describe('every offer', () => {
         Object.assign(state.patrons[port]!, seed % 2 ? { standing: 0 } : { standing: 70, highestBand: 'favoured' });
         // Every third captain is short of silver.
         if (seed % 3 === 0) state.silver = 2000;
-        const offer = asked(state, retuned({ greatFavourChance: 0.5 }));
+        const offer = asked(state, { ...sourced, patrons: { ...sourced.patrons, greatFavourChance: 0.5 } });
         if (offer === null) continue;
         offers += 1;
-        const found = [...outsideFaults(world, state, offer), ...[offerFault(world, state, offer) ?? []].flat()];
+        const found = [...outsideFaults(sourced, state, offer), ...[offerFault(sourced, state, offer) ?? []].flat()];
         if (found.length > 0) faults.push(`${port}, seed ${seed}, day ${day}: ${found.join('; ')}`);
       }
     }
@@ -362,8 +365,15 @@ describe('every offer', () => {
     expect(offerFault(world, state, { ...good, lastDay: 19 })).toMatch(/too few days/);
     expect(offerFault(world, state, { ...good, units: 1 })).toMatch(/too few units/);
     expect(offerFault(world, state, { ...good, units: supplyCap(world, { port: 'calicut' }, good.good) + 1 })).toMatch(/more is asked/);
-    // Only Goa sells rice more cheaply than Calicut.
-    expect(offerFault(world, state, { ...good, good: 'rice' })).toMatch(/fewer than two ports supply/);
+    // With cotton cloth cheaper at Calicut than at Goa, only Cambay is cheaper still.
+    const dear: World = {
+      ...world,
+      economy: {
+        ...world.economy,
+        markets: world.economy.markets.map((row) => (row.port === 'calicut' && row.good === 'cotton-cloth' ? { ...row, price: 70 } : row)),
+      },
+    };
+    expect(offerFault(dear, state, { ...good, good: 'cotton-cloth' })).toMatch(/fewer than two ports supply/);
     expect(offerFault(world, state, { ...good, good: 'gold', lastDay: 21 })).toMatch(/reached and back/);
   });
 
@@ -445,8 +455,8 @@ describe('the size asked', () => {
 
   it('is from a quarter to three fifths of the hold, by the size of the good', () => {
     expect(range(units(offers('kilwa', 'sanbuq'), 'cotton-cloth'))).toEqual([7, 17]);
-    // Colombo's rice comes from the next coast over.
-    expect(range(units(offers('colombo', 'sanbuq'), 'rice'))).toEqual([5, 11]);
+    // Colombo's pepper comes from along the same coast.
+    expect(range(units(offers('colombo', 'sanbuq'), 'pepper'))).toEqual([7, 17]);
   }, 30_000);
 
   it('is never more than the suppliers hold', () => {
@@ -687,7 +697,8 @@ describe('cargo remembers where it was bought', () => {
   it('refuses what was bought at the patron’s port, however far it has since been carried', () => {
     const state = game('kilwa');
     held(state, 'kilwa');
-    accepted(state, buy('rice', 5));
+    // No patron asks for what its port sells, so such cargo is only from an older save.
+    stow(state, 'rice', 5, 'kilwa');
     expect(state.cargoFrom.rice).toEqual({ kilwa: 5 });
     expect(refused(state, complete())).toBe(none);
     expect(legalCommands(state, world)).not.toContainEqual(complete());
@@ -894,7 +905,7 @@ describe('the captain’s silver limits what is asked', () => {
     const offer = { ...drawn, good: 'cotton-cloth', units: 9, lastDay: 160 };
     expect(offerFault(world, state, offer)).toBeNull();
     state.silver = 2185;
-    expect(offerFault(world, state, offer)).toBe('the silver does not reach to it at the second cheapest fair supplier');
+    expect(offerFault(world, state, offer)).toBe('the silver does not reach to it at the dearest of the fair suppliers that must be in reach');
   });
 
   it('and a row never asks more than its most', () => {
@@ -976,9 +987,9 @@ describe('the fairness rule, further', () => {
     // Pepper here is sized by an earlier day than the last day to accept is looked for by, so
     // the same voyage is asked about under two limits.
     const state = game('mombasa', 42);
-    const offer = asked(state)!;
+    const offer = asked(state, sourced)!;
     expect(offer).toMatchObject({ good: 'pepper', units: 10, acceptBy: 43 });
-    expect(outsideFaults(world, state, offer)).toEqual([]);
+    expect(outsideFaults(sourced, state, offer)).toEqual([]);
   });
 
   it('counts no supplier that cannot be reached by sea', () => {
@@ -997,9 +1008,12 @@ describe('the last day to accept is one on which two suppliers can still bring t
     board(state, 'mtepe');
     Object.assign(state, { silver: 3000, food: 0, water: 0 });
     state.ship.crew = world.ships.find((ship) => ship.id === 'mtepe')!.crewNeeded;
-    const offer = asked(state)!;
+    // Every port but Aden sells what it is asked for, so that Aden has many suppliers.
+    const others = world.patrons.patrons.flatMap((patron) => (patron.id === 'aden' ? [] : [patron.id]));
+    const many = onlyKinds(everywhereSold(fixedWorld(), others), 'deliver');
+    const offer = asked(state, many)!;
     expect(offer).toMatchObject({ good: 'pepper', units: 4, acceptBy: 292 });
-    expect(outsideFaults(world, state, offer)).toEqual([]);
+    expect(outsideFaults(many, state, offer)).toEqual([]);
   }, 30_000);
 });
 
@@ -1007,10 +1021,13 @@ describe('the last day to accept is one on which two suppliers can still bring t
 
 describe('broken favour data is refused', () => {
   type Raw = ReturnType<typeof fixedPatrons> & Record<string, unknown>;
-  const problems = (spoil: (data: Raw) => void) => {
+  const problems = (spoil: (data: Raw) => void, price?: { port: string; good: string; price: number }) => {
     const data = fixedPatrons() as Raw;
     spoil(data);
-    const result = buildWorld({ ...rawData(), 'patrons.json': data });
+    const files = rawData();
+    const { markets } = files['economy.json'] as { markets: { port: string; good: string; price: number }[] };
+    if (price) markets.find((row) => row.port === price.port && row.good === price.good)!.price = price.price;
+    const result = buildWorld({ ...files, 'patrons.json': data });
     return result.ok ? [] : result.problems;
   };
   const row = (d: Raw, patron: number, favour: number) => d.patrons[patron]!.favours[favour]!;
@@ -1026,8 +1043,6 @@ describe('broken favour data is refused', () => {
       'patrons.json, row 2 (id "malindi"), field favours[1].follows: unknown wind change id "closes:west-india"'],
     ['a change on another kind', (d) => (row(d, 0, 0).follows = 'autumn-turn'),
       'patrons.json, row 1 (id "kilwa"), field favours[0].follows: only first arrivals follow a wind change'],
-    ['a good only one port supplies', (d) => (row(d, 6, 0).good = 'rice'),
-      'patrons.json, row 7 (id "calicut"), field favours[0].good: fewer than two ports supply "rice" for port "calicut"'],
     ['an unknown great band', (d) => (d.greatFavourFromBand = 'loved'),
       'patrons.json, field greatFavourFromBand: unknown band id "loved"'],
     ['a largest share under the smallest', (d) => (d.maxHoldShare = 0.1),
@@ -1035,6 +1050,12 @@ describe('broken favour data is refused', () => {
     ['an unknown kind', (d) => (row(d, 0, 0).kind = 'passage'), /^patrons\.json, row 1 \(id "kilwa"\), field favours\[0\]\.kind: /],
   ])('with %s', (_name, spoil, message) => {
     expect(problems(spoil)).toEqual([typeof message === 'string' ? message : expect.stringMatching(message)]);
+  });
+
+  it('with a good only one port supplies', () => {
+    // Cotton cloth is sold at Cambay and Goa: at this price Goa’s is no cheaper than Calicut’s.
+    expect(problems(() => {}, { port: 'calicut', good: 'cotton-cloth', price: 61 })).toEqual(
+      ['patrons.json, row 7 (id "calicut"), field favours[0].good: fewer than two ports supply "cotton-cloth" for port "calicut"']);
   });
 });
 
@@ -1047,6 +1068,8 @@ describe('the real favour data loads and is sane', () => {
       'mombasa deliver pepper', 'aden houseGoods frankincense', 'cambay houseGoods cotton-cloth', 'malindi deliver cotton-cloth',
       'colombo deliver horses',
     ];
+    // And rows given one when sources made them all but vanish.
+    lengthened.push('kilwa deliver cotton-cloth', 'mombasa deliver cotton-cloth', 'calicut deliver horses', 'cochin deliver horses');
     expect(real.patrons.map((patron) => [patron.id, patron.favours])).toEqual(
       fixedPatrons().patrons.map((patron) => [patron.id, patron.favours.map((row) => {
         if (!('good' in row) || !lengthened.includes(`${patron.id} ${row.kind} ${row.good}`)) return row;

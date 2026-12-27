@@ -168,6 +168,8 @@ summary { cursor: pointer; }
 .help-groups section { width: 380px; }
 /* The chart has twice the controls of the others: two columns keep the box off the edges. */
 .help-groups section:first-child { width: 720px; }
+/* In port, with its line on where goods are sold: wide enough that the column is not the tallest. */
+.help-groups section:nth-child(2):has(.help-note) { width: 480px; }
 .help-groups section:first-child dl { columns: 2; }
 .help dt { break-after: avoid; }
 .help dd { break-inside: avoid; }
@@ -463,13 +465,16 @@ h3.caps-label { font-family: var(--font-body); }
 [data-screen='market'] .goods tbody tr:focus-visible { outline: var(--focus-line) solid var(--colour-vermilion); outline-offset: -4px; }
 [data-screen='market'] .goods .since { padding-left: var(--space-large); }
 .chosen-mark { width: 24px; color: var(--colour-lapis); font-size: var(--type-large); }
-.since[data-way='dearer'] { color: var(--colour-loss); }
-.since[data-way='cheaper'] { color: var(--colour-profit); }
+.since[data-way='dearer'], .since[data-way='less'] { color: var(--colour-loss); }
+.since[data-way='cheaper'], .since[data-way='more'] { color: var(--colour-profit); }
 
 .market-counter { grid-area: counter; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px var(--space-medium); }
 .market-counter h3 { font-size: 52px; line-height: 1.05; }
 .counter-prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-small); }
 .counter-prices .tile { padding: 8px 22px; background: var(--colour-background); }
+.counter-prices .tile[hidden] { display: none; }
+/* In the table's buying column, for a good the port does not sell. */
+[data-screen='market'] .goods td.price.not-sold { font-size: var(--type-note); white-space: nowrap; color: var(--colour-secondary); }
 .counter-facts { display: flex; flex-wrap: wrap; gap: 0 26px; font-size: var(--type-small); }
 .counter-facts > p { white-space: nowrap; }
 .fact-figure { font-weight: 600; }
@@ -574,7 +579,7 @@ h3.caps-label { font-family: var(--font-body); }
 .ship-compared[data-way='worse'] { color: var(--colour-loss); }
 .ship-compared[data-way='better'] { color: var(--colour-profit); }
 .ship-foot { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--colour-edge); }
-#hull { display: flex; align-items: baseline; gap: 6px 14px; }
+p#hull { display: flex; align-items: baseline; gap: 6px 14px; }
 .hull-figure { font: 600 40px / 1.1 var(--font-heading); white-space: nowrap; }
 .hull-unit { font-size: var(--type-note); color: var(--colour-secondary); }
 #sound { display: flex; align-items: center; gap: 10px; min-height: 64px; font-size: var(--type-small); font-weight: 600; color: var(--colour-profit); }
@@ -720,14 +725,15 @@ h3.caps-label { font-family: var(--font-body); }
 .pip { justify-self: center; width: 18px; height: 18px; box-sizing: border-box; border: 2px solid var(--colour-pale-blue); border-radius: 50%; }
 .band.passed .pip { background: var(--colour-pale-blue); }
 .band.now { color: var(--colour-panel); }
-.band.now .pip { width: 24px; height: 24px; border: 3px solid var(--colour-panel); background: var(--colour-bright-gold); }
+/* Beside the name, however long the note under it. */
+.band.now .pip { align-self: start; width: 24px; height: 24px; margin-top: 9px; border: 3px solid var(--colour-panel); background: var(--colour-bright-gold); }
 .band.now .band-name { font: 600 38px / 1.1 var(--font-heading); }
 .band-here-mark { display: block; font-size: var(--type-label); font-weight: 600; color: var(--colour-bright-gold); }
 .band .bar { grid-column: 2; }
 .band .bar-strip { height: 22px; }
 .band .bar-mark { background: var(--colour-ink); }
-.band .bar-mark-label { color: var(--colour-panel); }
-#band-here { font-size: var(--type-small); line-height: 1.3; text-wrap: balance; }
+#band-here { font-size: var(--type-small); font-weight: 400; line-height: 1.3; text-wrap: balance; }
+#band-here > span { display: block; }
 #band-next { display: flex; flex-direction: column; align-self: stretch; gap: 2px; padding-top: 8px; border-top: 1px solid var(--colour-gold); font-size: var(--type-small); line-height: 1.3; }
 #band-next ul { margin: 0; padding: 0; list-style: none; }
 #band-next .how { margin-top: 10px; font: italic 500 var(--type-small) / 1.3 var(--font-heading); color: var(--colour-pale-blue); text-wrap: balance; }
@@ -806,7 +812,7 @@ h3.caps-label { font-family: var(--font-body); }
 .crowded .aud-card { padding-block: 6px; gap: 4px; }
 .crowded .done { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; column-gap: var(--space-medium); }
 .crowded .done > .done-tiles, .crowded .done > .done-lines { grid-column: 1 / -1; }
-.crowded .done h3 { font-size: var(--type-body); }
+.crowded .done h3 { grid-column: 1 / -1; font-size: var(--type-body); }
 .crowded .done-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
 .crowded .done-tiles .caps-label, .crowded .done-tiles .tile-figure { white-space: nowrap; }
 .crowded .done-tiles .tile { flex-direction: row; align-items: baseline; gap: var(--space-small); padding-block: 6px; }
@@ -850,7 +856,11 @@ h3.caps-label { font-family: var(--font-body); }
   padding: 12px var(--space-medium);
 }
 .held-card > .medallion { grid-row: 1 / span 2; align-self: start; }
-.held-name .task { font: 600 var(--type-large) / 1.25 var(--font-heading); text-wrap: balance; }
+/* Centered on the seal, whatever the height of the figures beside it. */
+.held-name { display: flex; flex-direction: column; justify-content: center; align-self: start; min-height: 96px; }
+.held-name h3 { font: 600 var(--type-large) / 1.25 var(--font-heading); text-wrap: balance; }
+/* Only after the career, when there are no figures. */
+.held-name .task { font-size: var(--type-small); line-height: 1.3; text-wrap: balance; }
 .held-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-small); align-self: stretch; }
 .held-tiles .tile { padding: 6px 16px; gap: 0; background: var(--colour-background); }
 .held-tiles .tile-figure { font-size: var(--type-large); }
