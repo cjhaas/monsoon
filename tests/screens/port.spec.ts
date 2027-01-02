@@ -3,6 +3,7 @@ import { MAP_WIDTH } from '../../src/chart/view';
 import { fromDayNumber, type GameState } from '../../src/sim';
 import { testWorld } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
+import { openPlanningChart } from './to-chart';
 
 const world = testWorld();
 
@@ -33,7 +34,7 @@ test('the port shows the closed coast in July and not in January', async ({ open
   await page.evaluate((day) => window.monsoonGame!.setDay(day), dayOf(7, 15));
   await expect(page.locator('#closed-notice')).toContainText('⚠ The coast is closed by the monsoon. No ship may leave.');
   await screenshot(page, 'port-calicut-closed');
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await expect(page.locator('.chart-map canvas')).toHaveCount(3);
 });
 
@@ -79,7 +80,7 @@ test('losses on the voyage are told once, at the port reached', async ({ open })
   // Less than five days’ wages for the crew, on a voyage of more.
   expect((await stateOf(page)).silver).toBeLessThan(60);
   await button(page, 'Back to port').click();
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await sailTo(page, 'colombo');
   await expect(page.locator('#lately h3')).toHaveText('Lately');
   await expect(page.locator('#lately li').first()).toContainText(/⚠ Wages (unpaid|went unpaid)/);
@@ -89,7 +90,7 @@ test('losses on the voyage are told once, at the port reached', async ({ open })
   await button(page, 'Back to port').click();
   await expect(page.locator('#lately')).toBeVisible();
   // Sailing on puts it by.
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await button(page, 'Back to port').click();
   await expect(page.locator('#lately')).toBeVisible();
 });

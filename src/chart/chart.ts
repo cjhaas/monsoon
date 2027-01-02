@@ -5,12 +5,13 @@
 import type { World } from '../sim/index.ts';
 import { loadCoasts, type Coasts } from './coast.ts';
 import { MAP_KEYS } from './keys.ts';
+import { paintFog, type Fog } from './fog.ts';
 import { drawMap, type Picture } from './layers.ts';
 import { makeMarks, marksShown, type Mark } from './marks.ts';
 import { drawOverlay } from './overlay.ts';
 import { CHART_COLOURS } from './palette.ts';
 import { CHART_FONTS } from './scene.ts';
-import { CACHE_MARGIN, SETTLE_MS } from './style.ts';
+import { CACHE_MARGIN, SAILING_CACHE_MARGIN, SETTLE_MS } from './style.ts';
 import { clampView, MAP_HEIGHT, MAP_WIDTH, panBy, wholeView, zoomAt, type Pixel, type View } from './view.ts';
 
 const KEY_PAN = 120;
@@ -47,6 +48,17 @@ export interface ChartOptions {
   onFrame?: (elapsed: number) => void;
   /** Draws what moves, over the map: the canvas is clear and scaled to map pixels. */
   paint?: (context: CanvasRenderingContext2D, view: View, coast: Coasts['detailed']) => void;
+  /** The stage pixels the map takes; the planning chart's if not said. */
+  size?: { width: number; height: number };
+  /**
+   * A map that only goes where it is told, at any zoom and past the chart's bounds: no drag,
+   * wheel or keys, and no ruled frame.
+   */
+  fixed?: boolean;
+  /** What has been seen and where the ship is, for the three looks of the sea. */
+  fog?: () => Fog;
+  /** Where the pointer is over the map, in map pixels, or null once it has left. */
+  onHover?: (at: Pixel | null) => void;
   /** A pointer let go where it went down, in map pixels. */
   onClick?: (at: Pixel) => void;
   /** The pointer began to drag the map. */
@@ -63,6 +75,9 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
     marksOf.set(world, marks);
   }
   const allMarks = marks;
+  const size = options.size ?? { width: MAP_WIDTH, height: MAP_HEIGHT };
+  const fixed = options.fixed ?? false;
+  const margins = fixed ? SAILING_CACHE_MARGIN : CACHE_MARGIN;
 
   const layer = (name: string) => {
     const canvas = document.createElement('canvas');
@@ -79,14 +94,16 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
   const movingContext = moving.getContext('2d')!;
   const picture = () => {
     const canvas = document.createElement('canvas');
-    return { canvas, context: canvas.getContext('2d', { alpha: false })! };
+    const cut = document.createElement('canvas');
+    return { canvas, context: canvas.getContext('2d', { alpha: false })!, cut, cutContext: cut.getContext('2d')! };
   };
   // The map as drawn, and another on which the next is drawn while this one is shown.
   let shown = picture();
   let spare = picture();
   let next: { picture: Picture; parts: Generator<void> } | null = null;
 
-  let view = clampView(data, options.view ?? wholeView(data));
+  const held = (to: View) => (fixed ? to : clampView(data, to));
+  let view = held(options.view ?? wholeView(data));
   let cached: Picture | undefined;
   let scale = 0;
   let settle: ReturnType<typeof setTimeout> | undefined;
@@ -101,8 +118,8 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
 
   /** Canvas pixels to a stage pixel, from the size the map has on screen. */
   function backingScale(): number {
-    const onScreen = (host.getBoundingClientRect().width / MAP_WIDTH) * window.devicePixelRatio;
-    return Math.min(onScreen || 1, data.maxBackingWidth / MAP_WIDTH);
+    const onScreen = (host.getBoundingClientRect().width / size.width) * window.devicePixelRatio;
+    return Math.min(onScreen || 1, data.maxBackingWidth / size.width);
   }
 
   /** Draws the cached picture where the view now is. */
@@ -113,32 +130,42 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
     const x = (cached.view.lon0 - view.lon0) * view.ppd;
     const y = (view.latTop - cached.view.latTop) * view.ppd;
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    context.fillStyle = CHART_COLOURS.deepSea;
-    context.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
-    context.drawImage(shown.canvas, x, y, cached.width * ratio, cached.height * ratio);
+    const covers = x <= 0 && y <= 0 && x + cached.width * ratio >= size.width && y + cached.height * ratio >= size.height;
+    if (!covers) {
+      context.fillStyle = CHART_COLOURS.deepSea;
+      context.fillRect(0, 0, size.width, size.height);
+    }
+    // A map that only follows is copied dot for dot, which costs far less than smoothing it.
+    if (fixed && covers && ratio === 1) {
+      context.imageSmoothingEnabled = false;
+      context.drawImage(
+        shown.canvas, Math.round(-x * cached.scale), Math.round(-y * cached.scale), size.width * cached.scale,
+        size.height * cached.scale, 0, 0, size.width, size.height,
+      );
+    } else context.drawImage(shown.canvas, x, y, cached.width * ratio, cached.height * ratio);
   }
 
   /** The picture to draw for the view: it, and a margin round it for moving into. */
   function plan(): Picture {
-    const margin = CACHE_MARGIN / view.ppd;
-    const { bounds } = data;
+    const margin = margins / view.ppd;
+    const bounds = fixed ? { west: -Infinity, east: Infinity, north: Infinity, south: -Infinity } : data.bounds;
     const west = Math.max(bounds.west, view.lon0 - margin);
     const north = Math.min(bounds.north, view.latTop + margin);
-    const east = Math.min(bounds.east, view.lon0 + MAP_WIDTH / view.ppd + margin);
-    const south = Math.max(bounds.south, view.latTop - MAP_HEIGHT / view.ppd - margin);
+    const east = Math.min(bounds.east, view.lon0 + size.width / view.ppd + margin);
+    const south = Math.max(bounds.south, view.latTop - size.height / view.ppd - margin);
     return {
       view: { lon0: west, latTop: north, ppd: view.ppd },
-      width: Math.max(MAP_WIDTH, (east - west) * view.ppd),
-      height: Math.max(MAP_HEIGHT, (north - south) * view.ppd),
+      width: Math.max(size.width, (east - west) * view.ppd),
+      height: Math.max(size.height, (north - south) * view.ppd),
       scale,
     };
   }
 
   function start(target: Picture, on: ReturnType<typeof picture>): Generator<void> {
-    on.canvas.width = Math.round(target.width * target.scale);
-    on.canvas.height = Math.round(target.height * target.scale);
+    on.canvas.width = on.cut.width = Math.round(target.width * target.scale);
+    on.canvas.height = on.cut.height = Math.round(target.height * target.scale);
     const detail = target.view.ppd >= data.detailedCoastFrom ? coast.detailed : coast.coarse;
-    return drawMap(on.context, target, detail, marksShown(data, allMarks, target.view.ppd), data.bounds);
+    return drawMap(on.context, target, detail, marksShown(data, allMarks, target.view.ppd), data.bounds, on.cutContext);
   }
 
   /** Draws the map layers afresh for the view, all at once. */
@@ -159,9 +186,9 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
   /** Stage pixels of drawn map left beyond the view on the nearest side that has more to draw. */
   function slack(): number {
     if (cached === undefined) return -1;
-    const { bounds } = data;
-    const east = view.lon0 + MAP_WIDTH / view.ppd;
-    const south = view.latTop - MAP_HEIGHT / view.ppd;
+    const bounds = fixed ? { west: -Infinity, east: Infinity, north: Infinity, south: -Infinity } : data.bounds;
+    const east = view.lon0 + size.width / view.ppd;
+    const south = view.latTop - size.height / view.ppd;
     const cachedEast = cached.view.lon0 + cached.width / cached.view.ppd;
     const cachedSouth = cached.view.latTop - cached.height / cached.view.ppd;
     const sides = [
@@ -184,15 +211,15 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
   }
 
   function followTo(to: View): void {
-    const held = clampView(data, to);
-    if (held.lon0 === view.lon0 && held.latTop === view.latTop && held.ppd === view.ppd) return;
-    view = held;
+    const next_ = held(to);
+    if (next_.lon0 === view.lon0 && next_.latTop === view.latTop && next_.ppd === view.ppd) return;
+    view = next_;
     options.onView?.(view);
     dirty = true;
     // A change of zoom is waiting to be drawn sharp, and will draw this too.
     if (settle !== undefined) return;
     if (slack() < 0 && cached?.view.ppd === view.ppd) build();
-    else if (next === null && slack() < CACHE_MARGIN * 0.7) {
+    else if (next === null && slack() < margins * 0.7) {
       const target = plan();
       next = { picture: target, parts: start(target, spare) };
     }
@@ -211,6 +238,21 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
     movingContext.setTransform(1, 0, 0, 1, 0, 0);
     movingContext.clearRect(0, 0, moving.width, moving.height);
     movingContext.setTransform(scale, 0, 0, scale, 0, 0);
+    if (options.fog && cached) {
+      const drawn = cached;
+      const ratio = view.ppd / drawn.view.ppd;
+      paintFog(movingContext, world, view, size, options.fog(), (on) => {
+        // Only the part of the land's picture that is on the map is asked for.
+        const x = (view.lon0 - drawn.view.lon0) * view.ppd;
+        const y = (drawn.view.latTop - view.latTop) * view.ppd;
+        const backing = drawn.scale / ratio;
+        on.imageSmoothingEnabled = ratio !== 1;
+        on.drawImage(
+          shown.cut, Math.round(x * backing), Math.round(y * backing), size.width * backing, size.height * backing,
+          0, 0, size.width, size.height,
+        );
+      });
+    }
     options.paint?.(movingContext, view, coast.detailed);
     finish(context);
     finish(movingContext);
@@ -223,10 +265,10 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
     if (next === scale) return;
     scale = next;
     for (const canvas of [map, moving, top]) {
-      canvas.width = Math.round(MAP_WIDTH * scale);
-      canvas.height = Math.round(MAP_HEIGHT * scale);
+      canvas.width = Math.round(size.width * scale);
+      canvas.height = Math.round(size.height * scale);
     }
-    drawOverlay(top.getContext('2d')!, scale);
+    drawOverlay(top.getContext('2d')!, scale, size, !fixed);
     build();
   }
 
@@ -242,7 +284,7 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
   /** A pointer position in map pixels, whatever the stage is scaled by. */
   function at(event: MouseEvent): Pixel {
     const box = host.getBoundingClientRect();
-    return { x: ((event.clientX - box.left) * MAP_WIDTH) / box.width, y: ((event.clientY - box.top) * MAP_HEIGHT) / box.height };
+    return { x: ((event.clientX - box.left) * size.width) / box.width, y: ((event.clientY - box.top) * size.height) / box.height };
   }
 
   const listening = new AbortController();
@@ -254,7 +296,9 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
     drag = { from: at(event), at: at(event), moved: false };
     host.setPointerCapture(event.pointerId);
   }, { signal });
+  host.addEventListener('pointerleave', () => options.onHover?.(null), { signal });
   host.addEventListener('pointermove', (event) => {
+    options.onHover?.(at(event));
     if (drag === null) return;
     const now = at(event);
     if (!drag.moved) {
@@ -262,6 +306,7 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
       drag.moved = true;
       options.onDrag?.();
     }
+    if (fixed) return;
     moveTo(panBy(data, view, now.x - drag.at.x, now.y - drag.at.y));
     drag.at = now;
   }, { signal });
@@ -275,11 +320,11 @@ export function createChart(host: HTMLElement, world: World, options: ChartOptio
   };
   host.addEventListener('pointerup', release, { signal });
   host.addEventListener('pointercancel', release, { signal });
-  host.addEventListener('wheel', (event) => {
+  if (!fixed) host.addEventListener('wheel', (event) => {
     event.preventDefault();
     moveTo(zoomAt(data, view, at(event), Math.exp(-event.deltaY * WHEEL_ZOOM)));
   }, { signal, passive: false });
-  window.addEventListener('keydown', (event) => {
+  if (!fixed) window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const middle = { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 };
     const moves: Record<keyof typeof MAP_KEYS, () => View> = {

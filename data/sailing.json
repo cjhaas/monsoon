@@ -7,5 +7,7 @@
   "minSpeedKmPerDay": 15,
   "galeStrengthName": "gale",
   "galeDamagePerDay": 2,
-  "closedZoneDamagePerDay": 2
+  "closedZoneDamagePerDay": 2,
+  "sightKm": 150,
+  "lowStoresDays": 5
 }

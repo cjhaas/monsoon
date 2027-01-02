@@ -1,7 +1,11 @@
 import type { Favour } from './favours.ts';
 import type { Position } from './grid.ts';
+import { freshMeetings, type MeetingsState } from './meetings.ts';
 import { newStandings, type PatronState } from './patrons.ts';
 import { seedRandom, type RandomState } from './random.ts';
+import { shipPosition } from './sailing.ts';
+import { freshSettlements } from './settlements.ts';
+import { see, unseenSea } from './sight.ts';
 import { recordArrival, restingMarkets } from './trade.ts';
 import type { World } from './world.ts';
 
@@ -13,14 +17,20 @@ export interface ShipState {
   crew: number;
 }
 
-export type Place = { kind: 'port'; port: string } | { kind: 'sea'; position: Position };
+export type Place =
+  | { kind: 'port'; port: string }
+  /** Lying at a small place on the coast: at sea as far as wages, stores and the hull go. */
+  | { kind: 'settlement'; settlement: string }
+  | { kind: 'sea'; position: Position };
 
 export interface Course {
   points: Position[];
   lengthKm: number;
   sailedKm: number;
-  /** The port being made for, or null when bound for a point at sea. */
+  /** The port being made for, or null when bound for a point at sea or a settlement. */
   destinationPort: string | null;
+  /** The settlement being made for; absent otherwise. */
+  destinationSettlement?: string | undefined;
 }
 
 /** By good id: the price to buy one unit and the price paid for one. */
@@ -39,6 +49,13 @@ export interface LedgerEntry extends PricesSeen {
 }
 
 /** Everything that changes during a game. Plain JSON data only. */
+export interface Heading {
+  /** Degrees from north, clockwise, from 0 up to 360. */
+  degrees: number;
+  /** Where the ship lay, north or south, when it was told: fixes how the line runs on the chart. */
+  latitude: number;
+}
+
 export interface GameState {
   seed: number;
   random: RandomState;
@@ -79,6 +96,25 @@ export interface GameState {
   ship: ShipState;
   place: Place;
   course: Course | null;
+  /** The heading held, or null. Never set with a course. */
+  heading: Heading | null;
+  /** The port last left and the day it was left, while the ship is at sea; null in port. */
+  departed: { port: string; day: number } | null;
+  /** At sea in a game from before departures were recorded: there is no record until the next port. */
+  departureUnknown: boolean;
+  /** The sea that has ever been within sight: see sight.ts. */
+  seen: string[];
+  /** Sails, squalls and being caught: see meetings.ts. */
+  meetings: MeetingsState;
+  /** By settlement id: see settlements.ts. */
+  settlements: Record<string, {
+    stock: number;
+    wants: Record<string, number>;
+    /** The day the next unit of stock comes back; null while it has all it can. */
+    restockOn: number | null;
+    /** By good, the day one more unit is wanted; absent while it wants all it can. */
+    wantsOn: Record<string, number>;
+  }>;
 }
 
 export type NewGame = { ok: true; state: GameState } | { ok: false; reason: string };
@@ -115,11 +151,24 @@ export function newGame(world: World, seed: number, startPort = world.config.def
     ship: { type: type.id, hull: type.sturdiness, crew: startingCrew },
     place: { kind: 'port', port: startPort },
     course: null,
+    heading: null,
+    departed: null,
+    departureUnknown: false,
+    seen: unseenSea(world.grid),
+    settlements: freshSettlements(world),
+    meetings: freshMeetings(),
   };
+  see(world, state.seen, shipPosition(world, state));
   recordArrival(world, state);
   return { ok: true, state };
 }
 
 export function dayNumber(state: GameState, world: World): number {
   return Math.floor(state.step / world.config.stepsPerDay);
+}
+
+/** "Day N out of PORT": the day of leaving is day 1. Null in port, or where no departure is recorded. */
+export function daysOut(state: GameState, world: World): { day: number; port: string } | null {
+  const { departed } = state;
+  return departed === null ? null : { day: dayNumber(state, world) - departed.day + 1, port: departed.port };
 }

@@ -2,12 +2,26 @@ import type { Offer } from './favours.ts';
 import type { PropertyTier } from './patrons-schema.ts';
 
 /** What wears a hull at sea. */
-export type HullCause = 'gale' | 'closed' | 'both';
+export type HullCause = 'gale' | 'closed' | 'both' | 'squall';
 
 /** Things that happened, in time passing or by a command, for the screens to report. */
 export type SimEvent =
   | { type: 'arrived'; port: string }
   | { type: 'reachedPoint' }
+  /** A settlement has come within sight for the first time. */
+  | { type: 'settlementSighted'; settlement: string }
+  /** The course made for a settlement is run: the ship lies at it. */
+  | { type: 'calledAt'; settlement: string }
+  /** The ship, holding a heading, has stopped short of land, the chart's edge or a closed zone, whose name `zone` is. */
+  | { type: 'hoveTo'; why: 'land' | 'edge' | 'closed'; zone?: string }
+  /** The ship, holding a heading, ran onto a reef and heaved to at its edge, losing `points`; none if it lay there already. */
+  | { type: 'hoveTo'; why: 'reef'; points: number }
+  /** A sail or a squall has come into sight for the first time, on this bearing from the ship. */
+  | { type: 'sighted'; what: 'sail' | 'squall'; bearing: number }
+  | { type: 'sighted'; what: 'reef'; bearing: number }
+  | { type: 'traderKnown' | 'piratesKnown' | 'bearAway' | 'piratesGaveUp' | 'inSquall' | 'caught' }
+  /** What the pirates took, and the days lost by it. */
+  | { type: 'taken'; silver: number; cargo: Record<string, number>; days: number }
   /**
    * A gale, a closed coast or both wore the hull by `points` in the day that ended. `coast` is
    * the closed zone's name, given when the coast was a cause. Never saved.

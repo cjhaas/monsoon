@@ -1,0 +1,12 @@
+[
+  { "id": "suakin", "longitude": 38.3, "latitude": 19.3, "radiusKm": 15 },
+  { "id": "farasan", "longitude": 40.9, "latitude": 17.2, "radiusKm": 15 },
+  { "id": "gulf-south-shore", "longitude": 53.2, "latitude": 24.9, "radiusKm": 15 },
+  { "id": "laccadive-north", "longitude": 72.5, "latitude": 11.6, "radiusKm": 15 },
+  { "id": "laccadive-south", "longitude": 73.2, "latitude": 10.1, "radiusKm": 15 },
+  { "id": "mannar", "longitude": 79.1, "latitude": 8.6, "radiusKm": 12 },
+  { "id": "maldive", "longitude": 73.2, "latitude": 6.2, "radiusKm": 18 },
+  { "id": "pemba", "longitude": 39.9, "latitude": -5.5, "radiusKm": 10 },
+  { "id": "mafia", "longitude": 40.2, "latitude": -7.9, "radiusKm": 12 },
+  { "id": "kilwa-channel", "longitude": 40.1, "latitude": -9.6, "radiusKm": 10 }
+]

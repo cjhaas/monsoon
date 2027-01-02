@@ -278,3 +278,7 @@ The western half of the ocean only: about 10 ports from the East African coast t
 Included: the wind calendar, free movement with pause and speed control, 2 or 3 ship types, about 8 goods, supplies, crew wages, time in port, and saves. Not yet: combat, rivals, patrons, retirement, or the Portuguese.
 
 Purpose: find out whether the pacing and the monsoon planning are fun, and tune the starting values, before building anything else.
+
+## Changed by the owner on 2026-12-29
+
+Two lines above no longer hold (`docs/plan-voyage.md`, section 7, answer 7): a hostile ship is a chase that can be run from, not an encounter "resolved quickly with a few choices"; and the sailing view and the whole-ocean planning chart are two views, not "one map at any zoom". Whether the setting stays the monsoon is undecided.

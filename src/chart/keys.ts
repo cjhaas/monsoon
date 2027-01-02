@@ -7,5 +7,6 @@ export const MAP_KEYS = {
   right: ['ArrowRight'],
   up: ['ArrowUp'],
   down: ['ArrowDown'],
-  whole: ['Home'],
+  // Not Home, which is for following the ship.
+  whole: ['0'],
 } as const satisfies Record<string, readonly string[]>;

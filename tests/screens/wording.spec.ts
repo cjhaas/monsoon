@@ -1,18 +1,22 @@
 // A fact is said once: the states where one screen gave it twice.
 
 import type { Page } from '@playwright/test';
-import { shipType } from '../../src/sim';
+import { seaRations, shipType } from '../../src/sim';
 import { loadSlot } from './career-states';
 import { expect, test, type Game } from './fixtures';
+import { visitedBefore } from './market-states';
+import { chartValuesOnOneLine } from './one-line';
 import { button, captain, holding, JOBS, load, offering, sized, world } from './patron-states';
 import { afterCareer, fullCrew, shortCrew } from './port-states';
+import { soundHull } from './shipyard-states';
+import { openPlanningChart } from './to-chart';
 
 const QUERY = 'debug=1&seed=1';
 
 async function audienceWith(open: (query: string) => Promise<Game>, state: ReturnType<typeof captain>): Promise<Page> {
   const page = await sized(await open(QUERY));
   await load(page, state);
-  await button(page, 'Audience (A)').click();
+  await button(page, 'Audience').click();
   return page;
 }
 
@@ -82,17 +86,117 @@ test('after the career the card has no figures, so the sentence says what was as
   await expect(cards.locator('.task')).toHaveCount(await cards.count());
 });
 
-for (const [name, state, words] of [
-  ['equal to', () => captain(), '12: needs 12, holds 20'],
-  ['over', fullCrew, '20: needs 12, holds 20'],
-  ['under', shortCrew, '\u26a0 9: needs 12, holds 20'],
+for (const [name, state, number] of [
+  ['equal to', () => captain(), '12'],
+  ['over', fullCrew, '20'],
+  ['under', shortCrew, '9'],
 ] as const) {
   test(`the chart gives the crew aboard, ${name} what the ship needs, as the port does`, async ({ open }) => {
     const page = await sized(await open(QUERY));
     await loadSlot(page, state());
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     const crew = page.locator('.chart-panel #crew');
-    await expect(crew).toHaveText(words);
-    await expect(page.locator('.chart-panel #crew.warning')).toHaveCount(name === 'under' ? 1 : 0);
+    // Short of crew, the line under the speed gives the number aboard and the number needed.
+    const short = name === 'under';
+    if (short) await expect(crew).toBeHidden();
+    else await expect(crew).toHaveText(number);
+    // What the ship needs and holds is a note of its own, under the number.
+    const note = page.locator('.chart-panel #crew-bounds');
+    await expect(note).toHaveText(short ? 'holds 20' : 'needs 12, holds 20');
+    if (!short) {
+      expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual((await crew.boundingBox())!.y + (await crew.boundingBox())!.height);
+    }
+    // The want is said once, under the speed: the row for the crew carries no mark of it.
+    await expect(page.locator('.chart-panel #crew.warning')).toHaveCount(0);
+    await expect(page.locator('.chart-panel #crew-short')).toBeVisible({ visible: name === 'under' });
   });
 }
+
+test('each value in the chart\u2019s list takes one line, at its longest too', async ({ open }) => {
+  const page = await sized(await open(QUERY));
+  await loadSlot(page, shortCrew());
+  await openPlanningChart(page);
+  await expect(page.locator('.chart-panel #silver')).toBeVisible();
+  await chartValuesOnOneLine(page, 'short of crew');
+  await page.locator('.chart-panel').evaluate((panel) => {
+    const longest = { '#speed': '888 km a day', '#food': '888 days', '#hull': '\u26a0 100%', '#silver': '9,999,999 silver' };
+    for (const [id, text] of Object.entries(longest)) panel.querySelector(id)!.textContent = text;
+  });
+  await chartValuesOnOneLine(page, 'the longest figures');
+});
+
+/** Every word on the page, with what is said only to a screen reader or on hover. */
+const everyWord = (page: Page) => page.evaluate(() => [
+  document.body.textContent,
+  ...[...document.querySelectorAll('[aria-label], [title], [alt]')]
+    .flatMap((each) => ['aria-label', 'title', 'alt'].map((name) => each.getAttribute(name))),
+].join('\n'));
+
+test('no price change is put as dearer, cheaper, fetching more or fetching less', async ({ open }) => {
+  const page = await sized(await open(QUERY));
+  await loadSlot(page, visitedBefore());
+  const clean = async () => expect(await everyWord(page)).not.toMatch(/dearer|cheaper|fetches (more|less)/i);
+  const helped = async (dialog: string) => {
+    await page.keyboard.press('F1');
+    await expect(page.getByRole('dialog', { name: dialog })).toBeVisible();
+    await clean();
+    await page.keyboard.press('Escape');
+  };
+  await helped('Controls');
+  for (const screen of ['Market', 'Ledger', 'Tavern']) {
+    await button(page, screen).click();
+    await clean();
+    await button(page, 'Back to port').click();
+  }
+  await button(page, 'Audience').click();
+  await clean();
+  await helped('Patrons and favors');
+});
+
+test('a price mark is an arrow and a number alone, or "same", and is named in words', async ({ open }) => {
+  const page = await sized(await open(QUERY));
+  await loadSlot(page, visitedBefore());
+  await button(page, 'Market').click();
+  const marks = page.locator('.goods .since');
+  await expect(marks).toHaveText(world.goods.map(() => /^(▲ \d+|▼ \d+|same)$/));
+  for (const mark of await marks.all()) {
+    const text = (await mark.textContent())!;
+    const [arrow, size] = text.split(' ');
+    const name = text === 'same' ? 'no change since your last visit'
+      : `${arrow === '▲' ? 'up' : 'down'} ${size} since your last visit`;
+    await expect(mark.getByRole('img', { name, exact: true })).toHaveText(text);
+  }
+});
+
+for (const [scarce, foodDaysAboard, waterDaysAboard] of [['water', 12, 3], ['food', 2, 9]] as const) {
+  test(`the port, the chart and the market give one figure for stores, ${scarce} being short`, async ({ open }) => {
+    const state = captain();
+    const aDay = seaRations(world, state);
+    Object.assign(state, { food: foodDaysAboard * aDay.food, water: waterDaysAboard * aDay.water });
+    const figure = `${Math.min(foodDaysAboard, waterDaysAboard)} days`;
+    const page = await sized(await open(QUERY));
+    await loadSlot(page, state);
+    const one = async (label: string) => {
+      await expect(page.locator(label).filter({ hasText: /food|water/i })).toHaveText(['Food and water']);
+      await expect(page.locator('#food')).toHaveText(figure);
+      await expect(page.locator('#water')).toHaveCount(0);
+    };
+    await one('.port-tiles .caps-label');
+    await button(page, 'Market').click();
+    await one('.supplies .caps-label');
+    await button(page, 'Back to port').click();
+    await openPlanningChart(page);
+    await one('.chart-panel dt');
+  });
+}
+
+test('the shipyard calls the hull by one name', async ({ open }) => {
+  const page = await sized(await open(QUERY));
+  await loadSlot(page, soundHull());
+  await button(page, 'Shipyard').click();
+  await expect(page.locator('#sale-mtepe [data-fact="sturdiness"] dt')).toHaveText('Hull');
+  // Your own card says it once, with its points.
+  await expect(page.locator('#own-sanbuq .caps-label').filter({ hasText: 'Hull' })).toHaveCount(1);
+  await expect(page.locator('#hull')).toHaveText('Hull 100 of 100 points');
+  expect(await everyWord(page)).not.toMatch(/sturd/i);
+});

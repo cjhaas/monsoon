@@ -11,6 +11,7 @@ import { portScreen } from './screens/port.ts';
 import { propertyScreen } from './screens/property.ts';
 import { retireScreen } from './screens/retire.ts';
 import { saveScreen } from './screens/save.ts';
+import { seaScreen } from './screens/sea.ts';
 import { shipyardScreen } from './screens/shipyard.ts';
 import { summaryScreen } from './screens/summary.ts';
 import { tavernScreen } from './screens/tavern.ts';
@@ -29,6 +30,7 @@ const SCREENS: Record<ScreenName, Screen> = {
   calendar: calendarScreen,
   ledger: ledgerScreen,
   chart: chartScreen,
+  sea: seaScreen,
   save: saveScreen,
   audience: audienceScreen,
   favours: favoursScreen,

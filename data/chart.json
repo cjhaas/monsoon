@@ -1,5 +1,5 @@
 {
-  "bounds": { "west": 30, "east": 88, "north": 31, "south": -13 },
+  "settlementEdgeDegrees": 1.25,
   "maxPixelsPerDegree": 200,
   "closeView": { "longitude": 70.6, "latitude": 13, "pixelsPerDegree": 150 },
   "detailedCoastFrom": 60,
@@ -49,15 +49,17 @@
     { "west": 43, "south": -2.5, "east": 48, "north": 4 }
   ],
   "clickPixels": 5,
+  "seaWashShare": 0.55,
+  "sailingView": { "sightRadiusPixels": 390, "slowArcShare": 0.5, "steerStepDegrees": 15, "pointerLineFadeMs": 2000, "pointerLineFadeTakesMs": 300, "headingLineShare": 0.667, "headingLineFadeFrom": 0.2, "sailSideMarginDegrees": 15 },
   "compass": { "longitude": 46.5, "latitude": -6 },
   "windRankFrom": [20, 45, 95],
   "seaNames": [
-    { "text": "Arabian Sea", "longitude": 54.5, "latitude": 16.2, "fromPixelsPerDegree": 0 },
+    { "text": "Arabian Sea", "longitude": 61, "latitude": 15.5, "fromPixelsPerDegree": 0 },
     { "text": "Bay of\nBengal", "longitude": 82.2, "latitude": 15.2, "fromPixelsPerDegree": 0 },
     { "text": "Indian Ocean", "longitude": 69.5, "latitude": -8.3, "fromPixelsPerDegree": 0 },
     { "text": "Laccadive Sea", "longitude": 70.95, "latitude": 9.05, "fromPixelsPerDegree": 60 }
   ],
-  "closedPlates": { "west-india": {"whole": [66.6, 15], "close": [72.75, 12.4]} },
+  "closedPlates": { "west-india": {"whole": [66, 12], "close": [72.75, 12.4]} },
   "windMarks": [
     { "longitude": 52, "latitude": 6.5, "rank": 0 },
     { "longitude": 59, "latitude": 9, "rank": 0 },

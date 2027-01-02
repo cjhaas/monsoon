@@ -1,4 +1,5 @@
 import { screenFor, type Screen } from '../app.ts';
+import { keyed } from '../button-keys.ts';
 import { CONTINUE_RETIRED } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
 import { openHelp } from '../help.ts';
@@ -16,8 +17,8 @@ export const titleScreen: Screen = (root, app, show) => {
   resume.disabled = true;
   const reason = element('p', { className: 'reason', id: 'continue-reason', text: 'Looking for saved games…' });
   resume.setAttribute('aria-describedby', reason.id);
-  const load = button('Load', () => show('load'));
-  const buttons = [newGame, resume, reason, load, button('Help (F1)', () => openHelp(root, app), 'quiet')];
+  const load = keyed(button('Load', () => show('load')), 'load');
+  const buttons = [newGame, resume, reason, load, keyed(button('Help', () => openHelp(root, app), 'quiet'), 'help')];
   const { host } = app;
   if (host.quit) buttons.push(button('Quit', () => void app.quit(), 'quiet'));
 

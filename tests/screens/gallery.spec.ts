@@ -5,7 +5,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { mkdirSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAP_WIDTH } from '../../src/chart/view';
-import { dayNumber, dispatch, fromDayNumber, toDayNumber, toSave, turnShifts, type GameState } from '../../src/sim';
+import { dayNumber, dispatch, fromDayNumber, toDayNumber, toSave, turnShifts, windAt, type GameState } from '../../src/sim';
 import { newState, testWorld } from '../rules/helpers';
 import { beforeRetiringFullest, burdened, dayOn, loadSlot, middling, onDay, owning, poor, rich, richest } from './career-states';
 import { expect, test, type Game } from './fixtures';
@@ -13,6 +13,8 @@ import {
   freshStart, fullestMarket, fullHold, littleSilver, noSilverForSupplies, oneEnvoy, stayAway,
   threeWords, twoAboard, visitedBefore,
 } from './market-states';
+import { onePort, threePorts, twelvePorts } from './ledger-states';
+import { away, byReef, caught, pirates, reefAstern, squall, trader, with_ } from './meetings-states';
 import {
   captain, carrying, doneThenOffer, fits, fullest, holding, JOBS, known, load, mostNews, offering, stand,
   threeAndADebt, threeAndSixDebts,
@@ -25,8 +27,13 @@ import {
   boundWithDamage, crowdedYard, damagedHull, favoredHere, fullestYard, largerForSale, ownMerchantman, soundHull,
   tooLittleSilver, tooManyCrew, tooMuchCargo, tooMuchWithEnvoy,
 } from './shipyard-states';
+import { aboutToSight, allSighted, cleanedOut, closedIn, fullAt, lyingAt } from './settlement-states';
 import { nextWindFarOff, noRumour } from './tavern-states';
+import { chartValuesOnOneLine } from './one-line';
+import { moored, SEA_LOOKS, stoppedAtLine, TYPES, underWay } from './ship-states';
 import { holdTextFloor } from './text-floor';
+import { loadGame, manned, nearEastEdge, nearLand, nearSouthEdge, ready, sailedWest, shortOfStores, underHeading, worn } from './sea-states';
+import { chartFromSea, openPlanningChart, sailAndReturn } from './to-chart';
 
 const world = testWorld();
 const FOLDER = 'reports/screens/gallery';
@@ -34,7 +41,7 @@ const QUERY = 'debug=1&seed=1';
 const GROUPS = [
   'Title and new game', 'Port', 'Market and tavern', 'Shipyard', 'Waiting', 'Wind calendar', 'Chart and sailing',
   'Ledger', 'Saving and loading', 'When things go wrong', 'Help', 'A short career', 'Audiences and favors',
-  'Property and retirement', 'Shared parts',
+  'Property and retirement', 'Shared parts', 'Sailing view', 'Settlements', 'Things at sea', 'The ship from above',
 ];
 
 /** How many pictures each group has so far, whichever test took them. */
@@ -56,6 +63,7 @@ function camera(page: () => Page, group: string) {
     await page().screenshot({ path: join(FOLDER, `${file}.png`) });
     // Every state pictured is held to the smallest size of text.
     await holdTextFloor(page(), file);
+    await chartValuesOnOneLine(page(), file);
   };
 }
 
@@ -68,6 +76,36 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 const stateOf = async (page: Page): Promise<GameState> => (await page.evaluate(() => window.monsoonGame!.state()))!;
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
 const url = (query: string) => `app://monsoon/index.html?${query}&${QUERY}`;
+
+/** The ledger's group: the grid each way with one, three and twelve ports, a good's page, and at sea. */
+async function ledgerPictures(page: Page): Promise<void> {
+  const ledger = camera(() => page, 'Ledger');
+  await page.goto(url('screen=port'));
+  for (const [name, state] of [['one-port', onePort()], ['three-ports', threePorts()], ['twelve-ports', twelvePorts()]] as const) {
+    await loadSlot(page, state);
+    await button(page, 'Ledger').click();
+    for (const [way, label] of [['selling', 'I\u2019m selling'], ['buying', 'I\u2019m buying']] as const) {
+      await button(page, label).click();
+      await fits(page);
+      await ledger(`ledger-${way}-${name}`);
+    }
+    await button(page, 'Back to port').click();
+  }
+  await loadSlot(page, threePorts());
+  await button(page, 'Ledger').click();
+  await button(page, 'Pepper').click();
+  for (const [name, good] of [['with-a-run', 'pepper'], ['with-no-gain', 'cinnamon'], ['nobody-sells', 'gold']] as const) {
+    await page.locator(`#ledger-choice-${good}`).click();
+    await fits(page);
+    await ledger(`ledger-good-${name}`);
+  }
+  await button(page, 'Back to port').click();
+  await loadGame(page, underHeading(68, 11, 250));
+  await ready(page);
+  await button(page, 'Ledger').click();
+  await fits(page);
+  await ledger('ledger-from-the-sailing-view');
+}
 
 function dayOf(month: number, date: number): number {
   for (let day = 0; ; day += 1) {
@@ -96,7 +134,7 @@ async function propose(page: Page, id: string): Promise<void> {
 }
 
 async function sail(page: Page, id: string): Promise<void> {
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await propose(page, id);
   await button(page, '8×').click();
   await button(page, 'Sail this course').click();
@@ -120,6 +158,127 @@ test.describe('the gallery', () => {
     if (testInfo.project.name === 'electron') writeIndex();
   });
 
+  test('things at sea', async ({ open }, testInfo) => {
+    test.skip(testInfo.project.name !== 'electron', 'pictured once, in the app');
+    const page = await sized(await open(QUERY));
+    const picture = camera(() => page, 'Things at sea');
+    const set = async (state: GameState) => {
+      await page.goto(url('seed=1'));
+      await loadGame(page, state);
+      await ready(page);
+    };
+    const untilTold = async (text: string) => {
+      await page.keyboard.press(' ');
+      await expect(page.locator('#notice')).toContainText(text, { timeout: 60_000 });
+      await page.keyboard.press(' ');
+    };
+    const said = async (name: string) => {
+      await expect(page.locator('.sea-thing').first()).toBeVisible();
+      await picture(name);
+    };
+    await set(with_(pirates(away(-110, 40), { chasedFrom: 0 })));
+    await said('a-sail-first-sighted-on-watch');
+    await set(with_(trader(away(-70, 30), true)));
+    await said('traders-known');
+    await set(with_(pirates(away(75, 30), { known: true, chasedFrom: 0 })));
+    await said('pirates-giving-chase');
+    await set(with_(pirates(away(85, 0), { men: 8, chasedFrom: 0 })));
+    await untilTold('bear away');
+    await said('pirates-bearing-away');
+    await set(with_(squall(away(-75, -27))));
+    await said('a-squall-in-sight');
+    await untilTold('Into a squall');
+    await said('the-ship-inside-a-squall');
+    await set(byReef(130));
+    await untilTold('A reef');
+    await said('a-reef-sighted');
+    await set(byReef(40));
+    await untilTold('struck a reef');
+    await said('a-reef-struck');
+    await set(reefAstern());
+    await chartFromSea(page);
+    await picture('a-reef-on-the-planning-chart');
+    await set(caught(1648, { rice: 6 }));
+    await said('caught-pay-or-give-cargo');
+    await page.keyboard.press('p');
+    await expect(page.locator('#caught-card')).toHaveCount(0);
+    await picture('after-paying');
+    await set(caught(1648));
+    await said('caught-silver-only');
+    await set(caught(10));
+    await said('caught-nothing-to-give');
+    await set(with_(pirates(away(75, 30), { known: true, chasedFrom: 0 })));
+    await chartFromSea(page);
+    await expect(page.locator('#watch')).toBeVisible();
+    await picture('the-planning-chart-on-watch');
+    await set(caught(1648, { rice: 6 }));
+    await page.keyboard.press('F1');
+    await expect(page.locator('.help')).toBeVisible();
+    await picture('help-over-the-caught-card');
+  });
+
+  test('the ship from above', async ({ open }, testInfo) => {
+    test.skip(testInfo.project.name !== 'electron', 'pictured once, in the app');
+    const page = await sized(await open(QUERY));
+    const picture = camera(() => page, 'The ship from above');
+    const set = async (state: GameState) => {
+      await loadGame(page, state);
+      if (state.place.kind === 'port') await button(page, 'Set sail').click();
+      await ready(page);
+      await page.mouse.move(5, 500);
+    };
+    for (const type of TYPES) {
+      for (const [which, off] of SEA_LOOKS) {
+        await set(underWay(type, off));
+        await picture(`${type}-${which}`);
+      }
+      await set(moored(type));
+      await picture(`${type}-furled-in-port`);
+    }
+    await set(stoppedAtLine());
+    await picture('stopped-at-the-closed-line');
+  });
+
+  test('the settlements', async ({ open }, testInfo) => {
+    test.skip(testInfo.project.name !== 'electron', 'pictured once, in the app');
+    const page = await sized(await open(QUERY));
+    const picture = camera(() => page, 'Settlements');
+    await loadGame(page, aboutToSight());
+    await ready(page);
+    await page.keyboard.press(' ');
+    await expect(page.locator('#place-news')).toHaveText('A settlement');
+    await page.keyboard.press(' ');
+    await picture('first-sighted');
+    await chartFromSea(page);
+    await picture('mark-on-the-planning-chart');
+    await page.goto(url('screen=port'));
+    await loadGame(page, allSighted());
+    await ready(page);
+    await chartFromSea(page);
+    await picture('all-on-the-planning-chart');
+    await page.goto(url('screen=port'));
+    await loadGame(page, { ...allSighted(), place: { kind: 'settlement', settlement: 'barawa' } });
+    await button(page, 'Set sail').click();
+    await ready(page);
+    await chartFromSea(page);
+    await page.keyboard.press('0');
+    await ready(page);
+    await picture('lying-at-one-on-the-chart');
+    for (const [name, state] of [
+      ['with-stock', lyingAt('kismayo')], ['with-none-left', cleanedOut()], ['with-a-full-hold', fullAt()],
+      ['on-a-closed-coast', closedIn()],
+    ] as const) {
+      await page.goto(url('screen=port'));
+      await loadGame(page, state);
+      await expect(page.locator('#lies')).toBeVisible();
+      await fits(page);
+      await picture(name);
+      await button(page, 'Market').click();
+      await fits(page);
+      await picture(`market-${name}`);
+    }
+  });
+
   test('title, new game, port, market and tavern', async ({ open }) => {
     const page = await sized(await open(QUERY));
     const title = camera(() => page, 'Title and new game');
@@ -134,10 +293,10 @@ test.describe('the gallery', () => {
     const market = camera(() => page, 'Market and tavern');
     await button(page, 'Market').click();
     await market('market-new-game-nothing-aboard');
-    await expect(page.locator('#why-sell')).toHaveText('There is none aboard to sell.');
+    await expect(page.locator('#none-aboard')).toHaveText('None aboard to sell.');
     await page.locator('#counter input').fill('30');
-    await expect(page.locator('#buy')).toBeDisabled();
-    await market('market-buy-refused-no-room-for-thirty');
+    await expect(page.locator('#counter input')).not.toHaveValue('30');
+    await market('market-buy-stops-at-the-most');
     // Nearly all the silver is laid out, the dearest goods first, so that wages go unpaid at sea.
     for (const good of ['cinnamon', 'pepper', 'rice']) {
       await page.locator(`#good-${good}`).click();
@@ -151,7 +310,7 @@ test.describe('the gallery', () => {
     await expect(page.locator('#why-buy')).toContainText('not enough silver');
     await market('market-silver-spent');
     // A button for each length of supplies in the data, each on one line.
-    const supplies = page.locator('.supplies .offer button');
+    const supplies = page.locator('.supplies .offer:not(.ashore) button');
     await expect(supplies).toHaveText(world.upkeep.supplyDaysOffered.map((days) => new RegExp(`^${days} days? more: `)));
     const tallest = await supplies.evaluateAll((all) =>
       Math.max(...all.map((each) => {
@@ -176,7 +335,7 @@ test.describe('the gallery', () => {
     const spill = await page.locator('#stage').evaluate((stage) => {
       const texts: Record<string, string> = {
         '.port-nameplate h2': 'Mogadishu', '#date': '30 September 1499', '#days-in-port': 'Day 888 in port',
-        '#silver': '9,999,999', '#age': '60', '#food': '888 days', '#water': '888 days', '#crew': '⚠ 40', '#hull': '100%',
+        '#silver': '9,999,999', '#age': '60', '#food': '888 days', '#crew': '⚠ 40', '#hull': '100%',
       };
       for (const [selector, text] of Object.entries(texts)) stage.querySelector(selector)!.textContent = text;
       const figures = [...stage.querySelectorAll<HTMLElement>('.port-tiles .tile-figure')];
@@ -204,7 +363,7 @@ test.describe('the gallery', () => {
       };
     });
     expect(spill).toEqual({ plate: { onPicture: true, onNews: false, onButtons: false, broken: [] }, tiles: [], buttons: 0 });
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await expect(page.locator('#owed')).toBeVisible();
     await port('chart-wages-owed');
     await button(page, 'Back to port').click();
@@ -251,7 +410,7 @@ test.describe('the gallery', () => {
     }
   });
 
-  test('the chart, sailing and the ledger', async ({ open }) => {
+  test('the chart and sailing, and the ledger', async ({ open }) => {
     const page = await sized(await open(`screen=chart&view=whole&${QUERY}`));
     const chart = camera(() => page, 'Chart and sailing');
     for (const [name, month] of [['january', 1], ['july-coast-closed', 7]] as const) {
@@ -266,7 +425,7 @@ test.describe('the gallery', () => {
     await propose(page, 'kilwa');
     await expect(page.locator('#supply-warning')).toBeVisible();
     await chart('course-proposed-with-supply-warning');
-    await button(page, 'Sail this course').click();
+    await sailAndReturn(page);
     await expect.poll(async () => (await page.evaluate(() => window.monsoonChart!.state())).place.kind).toBe('sea');
     for (const [i, speed] of world.config.speedSettings.entries()) {
       await page.keyboard.press(String(i + 1));
@@ -275,15 +434,7 @@ test.describe('the gallery', () => {
     await page.keyboard.press(' ');
     await chart('sailing-paused');
 
-    await page.goto(url('screen=ledger'));
-    const ledger = camera(() => page, 'Ledger');
-    await ledger('ledger-one-port');
-    await button(page, 'Back to port').click();
-    await sail(page, 'colombo');
-    await sail(page, 'goa');
-    await button(page, 'Ledger').click();
-    await expect(page.locator('.ledger tbody tr')).toHaveCount(3);
-    await ledger('ledger-three-ports');
+    await ledgerPictures(page);
   });
 
   test('saving, loading, the things that go wrong, and help', async ({ open, userData }) => {
@@ -326,7 +477,7 @@ test.describe('the gallery', () => {
     await expect(page.locator('#help-owed')).toBeVisible();
     await help('help-over-the-port');
     await page.keyboard.press('Escape');
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await page.keyboard.press('F1');
     await help('help-over-the-chart');
     await page.keyboard.press('Escape');
@@ -348,7 +499,7 @@ test.describe('the gallery', () => {
     for (let day = 0; day < world.config.autosaveEveryDays; day += 1) await button(page, 'Sleep one day').click();
     await expect(page.locator('#save-problem')).toBeVisible();
     await wrong('save-problem-in-port');
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await wrong('save-problem-on-the-chart');
     await button(page, 'Back to port').click();
     await page.evaluate(() => window.monsoonGame!.failSaves(null));
@@ -375,7 +526,8 @@ test.describe('the gallery', () => {
   });
 
   test('a short career: pepper from Calicut to Aden', async ({ open }) => {
-    let game = await open(QUERY);
+    // Nothing new at sea: the career is followed to the day.
+    let game = await open(`${QUERY}&calm=1`);
     let page = await sized(game);
     const career = camera(() => page, 'A short career');
     const silver = async () => (await stateOf(page)).silver;
@@ -409,7 +561,7 @@ test.describe('the gallery', () => {
         await button(page, 'Back to port').click();
         for (let day = 0; day < 7; day += 1) await button(page, 'Sleep one day').click();
       }
-      await button(page, 'Set sail').click();
+      await openPlanningChart(page);
       await propose(page, 'aden');
       const said = (await page.locator('#proposal').textContent())!;
       days = Number(/about (\d+) days? by the usual winds/.exec(said)![1]);
@@ -420,7 +572,7 @@ test.describe('the gallery', () => {
     await button(page, 'Back to port').click();
     await button(page, 'Market').click();
     // Food and water for the voyage and a few days over, ten days at a time.
-    const aboard = async () => Number(/, (\d+) days?$/.exec((await page.locator('#food').textContent())!)![1]);
+    const aboard = async () => Number(/^(\d+) days?$/.exec((await page.locator('#food').textContent())!)![1]);
     // Ten days over what the chart foresees, for a wind that may not hold.
     while ((await aboard()) < days + 10) await button(page, /^10 days more/).click();
     const supplied = await aboard();
@@ -478,7 +630,7 @@ test.describe('the gallery', () => {
     const audience = async (state: GameState, name: string) => {
       if (await page.locator('#standing').count()) await home();
       await load(page, state);
-      await button(page, 'Audience (A)').click();
+      await button(page, 'Audience').click();
       await shot(name);
     };
 
@@ -506,13 +658,13 @@ test.describe('the gallery', () => {
     await page.keyboard.press('Escape');
     await home();
     await shot('audience-port-menu');
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-list-full');
     await home();
     await button(page, 'Wind calendar').click();
     await shot('favours-calendar-marks');
     await home();
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await button(page, 'Favors').click();
     await shot('favours-over-the-chart');
     await button(page, 'Back to the chart').click();
@@ -522,13 +674,13 @@ test.describe('the gallery', () => {
     const debts = holding(holding(captain('kilwa'), 'aden', { ...JOBS.deliver, deadline: 'thisSeason' }), 'malindi', JOBS.houseGoods);
     debts.patrons['calicut']!.debt = 920;
     await load(page, debts);
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-late-and-debt');
     await home();
 
     const near = known();
     await load(page, holding(holding(near.state, 'calicut', near.job), 'aden', { ...JOBS.envoy, port: 'cambay' }));
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-list-known-day');
     await home();
     await button(page, 'Wind calendar').click();
@@ -541,7 +693,7 @@ test.describe('the gallery', () => {
     holding(summer, 'cochin', JOBS.deliver);
     holding(summer, 'aden', { ...JOBS.envoy, port: 'calicut' });
     await load(page, summer);
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-list-still-to-do');
     await home();
 
@@ -549,18 +701,18 @@ test.describe('the gallery', () => {
     close.favours[0]!.firstDay = 0;
     Object.assign(close.favours[0]!, { deadline: 'firstArrivals', change: 'autumn-turn', lastDay: 8 });
     await load(page, close);
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-list-close-thing');
     await home();
 
     await load(page, threeAndADebt());
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-list-three-and-a-debt');
     await fits(page);
     await home();
 
     await load(page, threeAndSixDebts());
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-list-many-debts');
     await fits(page);
     await home();
@@ -624,7 +776,7 @@ test.describe('the gallery', () => {
     };
     const property = async (state: GameState, name: string) => {
       await take(state);
-      await button(page, 'Audience (A)').click();
+      await button(page, 'Audience').click();
       await button(page, 'Property and title').click();
       await shot(name);
     };
@@ -643,10 +795,10 @@ test.describe('the gallery', () => {
     await take(captain());
     await shot('age-in-port');
     await take(burdened());
-    await button(page, 'Retire (R)').click();
+    await button(page, 'Retire').click();
     await shot('retire-confirmation');
     await take(beforeRetiringFullest());
-    await button(page, 'Retire (R)').click();
+    await button(page, 'Retire').click();
     await shot('retire-confirmation-fullest');
     for (const [name, make] of [['poor', poor], ['middling', middling], ['rich', rich], ['fullest', richest]] as const) {
       await take(make());
@@ -669,16 +821,18 @@ test.describe('the gallery', () => {
     after.favours.forEach((favour) => (favour.lastDay = dayOn(1521, 6, 1)));
     await take(arrived(after));
     await shot('port-after-1520');
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await shot('favours-after-1520');
     await take(arrived(onDay(captain(), dayOn(1520, 3, 1))));
     await shot('port-last-year');
     const atSea = onDay(captain(), dayOn(1521, 2, 1));
     atSea.place = { kind: 'sea', position: { longitude: 70, latitude: 6 } };
+    atSea.departed = { port: 'calicut', day: 0 };
     await button(page, 'Title').click();
     await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, atSea));
     await button(page, 'Load').click();
     await button(page, 'Load Slot 1').click();
+    await chartFromSea(page);
     await expect(page.locator('#career-over')).toBeVisible();
     await shot('sailing-after-1520');
   });
@@ -744,7 +898,7 @@ test.describe('the gallery', () => {
     state.step = toDayNumber({ year: 1481, month: 2, day: 24 }, world.config.startDate) * world.config.stepsPerDay;
     const page = await sized(await open(QUERY));
     await loadSlot(page, state);
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await propose(page, 'aden');
     await expect(page.locator('#proposal')).toContainText(/by the usual winds\. The spring turn is expected .*, as many as \d+ days\./);
     await camera(() => page, 'Chart and sailing')('course-proposed-with-change-of-wind');
@@ -760,7 +914,7 @@ test.describe('the gallery', () => {
     await camera(() => page, 'Market and tavern')('market-with-course-set');
     await button(page, 'Back to port').click();
 
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await expect(page.locator('#where')).toContainText('The spring turn is expected');
     await panelFits(page);
     await camera(() => page, 'Chart and sailing')('course-set-with-change-of-wind');
@@ -770,13 +924,13 @@ test.describe('the gallery', () => {
     stocked.food = stocked.water = 40 * stocked.ship.crew;
     await page.goto(url('screen=port'));
     await loadSlot(page, stocked);
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await propose(page, 'aden');
     const warned = /^⚠ Stores enough for the usual \d+ days, but not enough food or water for \d+ days$/;
     await expect(page.locator('#supply-warning')).toHaveText(warned);
     await panelFits(page);
     await camera(() => page, 'Chart and sailing')('course-proposed-stores-short-of-the-longer-figure');
-    await button(page, 'Sail this course').click();
+    await sailAndReturn(page);
     await button(page, 'Pause').click();
     await expect(page.locator('#course-warning')).toHaveText(warned);
     await panelFits(page);
@@ -917,7 +1071,7 @@ test.describe('the gallery', () => {
     await enter(captain());
     await pick('rice');
     await count(100_000);
-    await take('market-refused-more-than-the-market-holds');
+    await take('market-count-brought-down');
     await enter(twoAboard());
     await count(5);
     await take('market-refused-only-so-many-aboard');
@@ -971,17 +1125,21 @@ test.describe('the gallery', () => {
     const proposeCalicut = async (state: GameState) => {
       await page.goto(url('screen=port'));
       await loadSlot(page, state);
-      await button(page, 'Set sail').click();
+      await openPlanningChart(page);
       await propose(page, 'calicut');
     };
 
     await proposeCalicut(atAden(5, 29));
-    await expect(lines).toHaveText([/^⚠ Gales on the closed west coast of India in June: expect about \d+ hull points lost\.$/]);
+    // The closed water ends at the red line: gales outside it are told apart from those inside.
+    await expect(lines).toHaveText([
+      /^⚠ Gales on the way in June: expect about \d+ hull points lost\.$/,
+      /^⚠ Gales on the closed west coast of India in June: expect about \d+ hull points lost\.$/,
+    ]);
     await panelFits(page);
     await chart('course-proposed-through-gales');
 
     await proposeCalicut(atAden(5, 17));
-    await expect(lines).toHaveText([/^⚠ The course runs \d+ days along the closed west coast of India: expect about \d+ hull points lost\.$/]);
+    await expect(lines).toHaveText([/^⚠ The course runs \d+ days? along the closed west coast of India: expect about \d+ hull points lost\.$/]);
     await panelFits(page);
     await chart('course-proposed-along-the-closed-coast');
 
@@ -1009,7 +1167,7 @@ test.describe('the gallery', () => {
     await expect(page.locator('#worn-hull')).toHaveText('⚠ A worn hull sails slower; a shipyard mends it.');
     await fits(page);
     await camera(() => page, 'Port')('port-hull-worn');
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await expect(page.locator('#hull')).toHaveText('⚠ 60%');
     await expect(page.locator('#hull')).toHaveClass(/warning/);
     await expect(page.locator('#worn-hull')).toHaveText('⚠ A worn hull sails slower; a shipyard mends it.');
@@ -1025,9 +1183,12 @@ test.describe('the gallery', () => {
     // The panel at its fullest with a worn hull: two warnings of the way, short stores, wages owed.
     const full = atAden(5, 12);
     Object.assign(full, { food: 12, water: 12, owed: 8004 });
-    full.ship.hull = 30;
+    full.ship.hull = 18;
     await proposeCalicut(full);
-    await expect(lines).toHaveText([/closed west coast of India, with gales in June: .*That would leave the hull at nothing\.$/]);
+    await expect(lines).toHaveText([
+      /^⚠ Gales on the way in June: /,
+      /closed west coast of India in June: .*That would leave the hull at nothing\.$/,
+    ]);
     // A course being considered leaves no room for it; the figure still warns.
     await expect(page.locator('#worn-hull')).toBeHidden();
     await expect(page.locator('#hull')).toHaveText(/^⚠/);
@@ -1043,6 +1204,94 @@ test.describe('the gallery', () => {
     await camera(() => page, 'Port')('port-fullest-and-hull-worn');
   });
 
+  test('the sailing view', async ({ open }) => {
+    const page = await sized(await open(QUERY));
+    const sea = camera(() => page, 'Sailing view');
+    const load = async (state: GameState) => {
+      await page.goto(url('screen=port'));
+      await loadGame(page, state);
+      await ready(page);
+    };
+
+    await button(page, 'New game').click();
+    await button(page, 'Begin').click();
+    await button(page, 'Set sail').click();
+    await ready(page);
+    await sea('in-port-before-leaving-a-career-s-first-minute');
+
+    await load(underHeading(64, 9, 250, dayOf(12, 1)));
+    await button(page, '8×').click();
+    await button(page, 'Paused').click();
+    await expect.poll(async () => (await page.evaluate(() => window.monsoonChart!.state())).step).toBeGreaterThan(dayOf(12, 1) * 4 + 12);
+    await sea('under-way-on-a-heading-at-8x-nothing-but-sea');
+
+    await load(underHeading(73.4, 15.1, 200));
+    await button(page, 'Make for Goa').hover();
+    await sea('near-a-coast-the-pointer-on-a-city');
+
+    const worded = underHeading(73.9, 9.6, 90, dayOf(6, 1));
+    Object.assign(worded, { food: 12, water: 12 });
+    worded.ship.hull = 4;
+    await load(worded);
+    await button(page, 'Make for Cochin').click();
+    await expect(page.locator('#supply-warning')).toBeVisible();
+    await expect(page.locator('.peril-warning')).toContainText('closed west coast of India');
+    await sea('a-course-proposed-with-its-warnings');
+    await button(page, 'Sail this course').click();
+    await button(page, '1×').click();
+    await sea('under-way-on-a-plotted-course');
+
+    await load(nearSouthEdge());
+    await sea('near-the-south-edge-of-the-chart');
+    await load(nearSouthEdge());
+    await button(page, '8×').click();
+    await button(page, 'Paused').click();
+    await expect(page.locator('#ship-news')).toHaveText('Hove to: the edge of the chart.', { timeout: 20_000 });
+    await sea('hove-to-at-the-south-edge');
+    await load(nearEastEdge());
+    await button(page, '8×').click();
+    await button(page, 'Paused').click();
+    await expect(page.locator('#ship-news')).toHaveText('Hove to: the edge of the chart.', { timeout: 20_000 });
+    await sea('hove-to-at-the-east-edge');
+
+    await load(nearLand());
+    await button(page, '8×').click();
+    await button(page, 'Paused').click();
+    await expect(page.locator('#ship-news')).toHaveText('Hove to: land ahead.', { timeout: 20_000 });
+    await sea('hove-to-at-land');
+
+    const headWind = strongestHeadWind();
+    await load(headWind);
+    await sea('a-strong-head-wind-the-widest-red-arc');
+
+    await load(calm());
+    await expect(page.locator('#wind')).toHaveText('Calm');
+    await expect(page.locator('#arc-note')).toBeHidden();
+    await sea('a-calm');
+
+    await load(shortOfStores());
+    await sea('food-and-water-short');
+    await load(worn());
+    await sea('a-worn-hull');
+
+    await load(underHeading(62, 14, 230));
+    await page.evaluate(() => window.monsoonChart!.seeAll());
+    await ready(page);
+    await sea('a-late-career-much-of-the-sea-seen');
+
+    await load(sailedWest());
+    await button(page, 'Chart').click();
+    await ready(page);
+    await camera(() => page, 'Chart and sailing')('planning-chart-with-the-three-looks-of-the-sea');
+
+    await load(manned(9));
+    await expect(page.locator('#crew-short')).toBeVisible();
+    await sea('short-of-crew');
+    await button(page, 'Chart').click();
+    await ready(page);
+    await camera(() => page, 'Chart and sailing')('planning-chart-short-of-crew');
+  });
+
   test('every picture has its own number, counting up from 1 in each group', () => {
     const numbers = readdirSync(FOLDER).filter((name) => name.endsWith('.png')).sort().map((name) => name.slice(0, 5));
     expect(numbers.length).toBeGreaterThan(0);
@@ -1054,6 +1303,26 @@ test.describe('the gallery', () => {
     }));
   });
 });
+
+/** A heading straight into the strongest wind to be had in June in the open sea. */
+function strongestHeadWind(): GameState {
+  const day = dayOf(6, 20);
+  const places = [[62, 12], [66, 9], [58, 10], [64, 15], [70, 8]] as const;
+  const found = places
+    .map(([longitude, latitude]) => ({ longitude, latitude, wind: windAt(world, 1, { longitude, latitude }, day) }))
+    .sort((a, b) => b.wind.strength - a.wind.strength)[0]!;
+  return underHeading(found.longitude, found.latitude, (found.wind.toward + 180) % 360, day);
+}
+
+/** At sea where and when there is no wind. */
+function calm(): GameState {
+  for (let day = 0; day < 365; day += 5) {
+    for (const [longitude, latitude] of [[62, 12], [66, 6], [70, 2], [60, 0]] as const) {
+      if (windAt(world, 1, { longitude, latitude }, day).name === 'calm') return underHeading(longitude, latitude, 200, day);
+    }
+  }
+  throw new Error('no calm');
+}
 
 async function quit(app: ElectronApplication, page: Page): Promise<void> {
   const closed = app.waitForEvent('close');
@@ -1075,7 +1344,7 @@ async function atSeaPanel(page: Page): Promise<void> {
   await button(page, 'Continue').click();
   // The autosave on arrival fails.
   await sail(page, 'calicut');
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await propose(page, 'kilwa');
   // In port there is the way back to port as well, under all of it.
   await expect(page.locator('#where')).toHaveText('In port at Calicut');
@@ -1084,7 +1353,7 @@ async function atSeaPanel(page: Page): Promise<void> {
   await expect(page.locator('#save-problem')).toHaveAttribute('title', `The game could not be saved: ${reason}`);
   await expect(page.locator('#owed')).toBeVisible();
   await panelFits(page);
-  await button(page, 'Sail this course').click();
+  await sailAndReturn(page);
   await expect(page.locator('#where')).toHaveText(/^At sea, bound for Kilwa/);
   await button(page, 'Pause').click();
   await expect(page.locator('#course-warning')).toBeVisible();
@@ -1100,7 +1369,7 @@ async function atSeaPanel(page: Page): Promise<void> {
   await expect(page.locator('#proposal-destination')).toHaveText('To Mombasa');
   await expect(page.locator('#supply-warning')).toBeVisible();
   for (const gone of ['#where', '#course-warning']) await expect(page.locator(gone)).toBeHidden();
-  await expect(button(page, 'Drop the course')).toBeHidden();
+  await expect(button(page, 'Heave to')).toBeHidden();
   await panelFits(page);
   // The newest news is what stays.
   await expect(page.locator('.chart-panel .events li').last()).toContainText('8,004 silver');
@@ -1108,13 +1377,13 @@ async function atSeaPanel(page: Page): Promise<void> {
 
   await button(page, 'Cancel').click();
   for (const back of ['#where', '#course-warning']) await expect(page.locator(back)).toBeVisible();
-  await expect(button(page, 'Drop the course')).toBeVisible();
+  await expect(button(page, 'Heave to')).toBeVisible();
   await panelFits(page);
   // Out of port, then with the course dropped.
   await button(page, '✓ Paused').click();
   await expect.poll(async () => (await page.evaluate(() => window.monsoonChart!.state())).place.kind).toBe('sea');
   await button(page, 'Pause').click();
-  await button(page, 'Drop the course').click();
+  await button(page, 'Heave to').click();
   await propose(page, 'mombasa');
   await expect(page.locator('#where')).toHaveText('At sea, no course');
   await panelFits(page);

@@ -69,6 +69,13 @@ function regionTable(world: World): Int8Array {
   return cache;
 }
 
+/** Whether there is any wind to read here: false off the chart. */
+export function windKnown(world: World, position: Position): boolean {
+  const { column, row } = tileAt(world.grid, position.longitude, position.latitude);
+  if (column < 0 || column >= world.grid.columns || row < 0 || row >= world.grid.rows) return false;
+  return (regionsOfTile(polygonsOf(world.wind), world.grid, column, row)[0] ?? -1) >= 0;
+}
+
 function regionAt(world: World, position: Position) {
   const { grid, wind } = world;
   const { column, row } = tileAt(grid, position.longitude, position.latitude);
@@ -208,8 +215,11 @@ function calendarDay(world: World, day: number): GameDate {
 const readings = new WeakMap<World, { seed: number; day: number; winds: Map<string, Readonly<Wind>> }>();
 
 /** The wind at a sea position on a day (part days allowed). */
-export function windAt(world: World, seed: number, position: Position, day: number): Readonly<Wind> {
+export function windAt(world: World, seed: number, position: Position, time: number): Readonly<Wind> {
   const region = regionAt(world, position);
+  // Read afresh only so often: the ship moves in finer steps than the wind changes by.
+  const often = world.config.reckoningStepsPerDay;
+  const day = Math.floor(time * often + 1e-9) / often;
   let last = readings.get(world);
   if (last === undefined) readings.set(world, (last = { seed, day, winds: new Map() }));
   else if (last.seed !== seed || last.day !== day) {

@@ -3,9 +3,10 @@
 // distance between its ends.
 
 import { isSea, tileAt, tileCentre, type Grid, type Position } from './grid.ts';
+import type { Reef } from './meetings-schema.ts';
 import type { World } from './world.ts';
 
-const EARTH_RADIUS_KM = 6371;
+export const EARTH_RADIUS_KM = 6371;
 // Slack, in tiles, so that a line through a tile corner counts as touching it.
 const TOUCH = 1e-9;
 
@@ -22,6 +23,10 @@ export type RouteResult = { ok: true; route: Route } | { ok: false; reason: stri
 export interface RouteOptions {
   /** Closed zones. A route may leave one or move inside one, but never enter one. */
   blocked?: readonly (readonly Position[])[];
+  /** Reefs: every tile one touches is closed to a route in the same way. */
+  shoals?: readonly Reef[];
+  /** By tile, 1 where closed, in the same way as a blocked zone: see `closedTiles`. */
+  closed?: Uint8Array;
 }
 
 export function distanceKm(a: Position, b: Position): number {
@@ -53,21 +58,35 @@ interface Tiles {
   rows: number;
   sea: Uint8Array;
   blocked: Uint8Array;
+  shoal: Uint8Array;
   centres: Position[];
 }
 
 const tileCache = new WeakMap<Grid, Map<string, Tiles>>();
 
+const KM_PER_DEGREE = (EARTH_RADIUS_KM * Math.PI) / 180;
+
+/** Whether any part of the tile lies on the reef. */
+export function reefTouches(grid: Grid, reef: Reef, column: number, row: number): boolean {
+  const west = grid.origin.longitude + column * grid.tileSize;
+  const north = grid.origin.latitude - row * grid.tileSize;
+  const east = Math.min(west + grid.tileSize, Math.max(west, reef.longitude)) - reef.longitude;
+  const south = Math.min(north, Math.max(north - grid.tileSize, reef.latitude)) - reef.latitude;
+  return Math.hypot(east * KM_PER_DEGREE * Math.cos((reef.latitude * Math.PI) / 180), south * KM_PER_DEGREE) <= reef.radiusKm;
+}
+
 /** Worked out once for each set of zones; a search does not change them. */
-function readTiles(grid: Grid, zones: NonNullable<RouteOptions['blocked']>): Tiles {
+function readTiles(grid: Grid, zones: NonNullable<RouteOptions['blocked']>, shoals: readonly Reef[] = []): Tiles {
   let cache = tileCache.get(grid);
   if (cache === undefined) tileCache.set(grid, (cache = new Map()));
-  const key = JSON.stringify(zones);
+  const key = JSON.stringify([zones, shoals]);
   const known = cache.get(key);
   if (known !== undefined) return known;
   const { columns, rows } = grid;
   const sea = new Uint8Array(columns * rows);
   const blocked = new Uint8Array(columns * rows);
+  // Reefs are kept apart from closed coasts: a ship leaving a closed coast must still go round them.
+  const shoal = new Uint8Array(columns * rows);
   const centres = new Array<Position>(columns * rows);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
@@ -78,16 +97,18 @@ function readTiles(grid: Grid, zones: NonNullable<RouteOptions['blocked']>): Til
       if (zones.length > 0) {
         blocked[index] = zones.some((zone) => insidePolygon(zone, centre)) ? 1 : 0;
       }
+      if (shoals.some((reef) => reefTouches(grid, reef, column, row))) shoal[index] = 1;
     }
   }
-  const tiles = { columns, rows, sea, blocked, centres };
+  const tiles = { columns, rows, sea, blocked, shoal, centres };
   cache.set(key, tiles);
   return tiles;
 }
 
 /**
  * True if a ship may sail straight from `a` to `b`: every tile the line passes through
- * or touches is sea, and it meets no blocked tile after meeting an unblocked one.
+ * or touches is sea, and it meets no blocked tile after meeting an unblocked one, and likewise
+ * no tile of a reef after meeting one clear of reefs.
  */
 function legIsClear(grid: Grid, tiles: Tiles, a: Position, b: Position): boolean {
   const u1 = (a.longitude - grid.origin.longitude) / grid.tileSize;
@@ -97,6 +118,8 @@ function legIsClear(grid: Grid, tiles: Tiles, a: Position, b: Position): boolean
 
   let lastBlocked = -Infinity; // how far along the line each kind is first entered
   let firstOpen = Infinity;
+  let lastShoal = -Infinity;
+  let firstDeep = Infinity;
   const firstColumn = Math.ceil(Math.min(u1, u1 + du) - TOUCH) - 1;
   const lastColumn = Math.floor(Math.max(u1, u1 + du) + TOUCH);
   for (let column = firstColumn; column <= lastColumn; column += 1) {
@@ -124,9 +147,16 @@ function legIsClear(grid: Grid, tiles: Tiles, a: Position, b: Position): boolean
       }
       if (tiles.blocked[index]) lastBlocked = Math.max(lastBlocked, at);
       else firstOpen = Math.min(firstOpen, at);
+      if (tiles.shoal[index]) lastShoal = Math.max(lastShoal, at);
+      else firstDeep = Math.min(firstDeep, at);
     }
   }
-  return lastBlocked <= firstOpen;
+  return lastBlocked <= firstOpen && lastShoal <= firstDeep;
+}
+
+/** Whether a ship may sail straight from one position to another: the rule routes follow. */
+export function legOpen(grid: Grid, from: Position, to: Position, blocked: NonNullable<RouteOptions['blocked']> = []): boolean {
+  return legIsClear(grid, readTiles(grid, blocked), from, to);
 }
 
 /** A binary heap of tile indices, lowest score first, ties by index. */
@@ -183,7 +213,7 @@ const STEPS = [
 
 /** A*: the tile indices from `start` to `goal`, or undefined if there is no way. */
 function search(tiles: Tiles, start: number, goal: number): number[] | undefined {
-  const { columns, rows, sea, blocked } = tiles;
+  const { columns, rows, sea, blocked, shoal } = tiles;
   const centre = (index: number) => tiles.centres[index] as Position;
   const goalCentre = centre(goal);
   const cost = new Float64Array(columns * rows).fill(Infinity);
@@ -217,6 +247,7 @@ function search(tiles: Tiles, start: number, goal: number): number[] | undefined
       // No cutting a land corner: both tiles beside a diagonal step must be sea.
       if (dx !== 0 && dy !== 0 && (!sea[row * columns + x] || !sea[y * columns + column])) continue;
       if (!blocked[index] && blocked[next]) continue;
+      if (!shoal[index] && shoal[next]) continue;
       const there = centre(next);
       const total = (cost[index] as number) + distanceKm(here, there);
       if (total < (cost[next] as number)) {
@@ -256,7 +287,7 @@ function straighten(grid: Grid, tiles: Tiles, path: readonly Position[]): Positi
 const samePlace = (a: Position, b: Position) => a.longitude === b.longitude && a.latitude === b.latitude;
 
 export function findRoute(grid: Grid, from: Position, to: Position, options: RouteOptions = {}): RouteResult {
-  const tiles = readTiles(grid, options.blocked ?? []);
+  let tiles = readTiles(grid, options.blocked ?? [], options.shoals ?? []);
   const indexOf = (position: Position): number | undefined => {
     const { column, row } = tileAt(grid, position.longitude, position.latitude);
     if (column < 0 || column >= grid.columns || row < 0 || row >= grid.rows) return undefined;
@@ -271,9 +302,16 @@ export function findRoute(grid: Grid, from: Position, to: Position, options: Rou
     if (!tiles.sea[index]) return { ok: false, reason: `the ${name} is on land` };
   }
 
+  const { closed } = options;
+  if (closed !== undefined) {
+    const blocked = tiles.blocked.slice();
+    for (let i = 0; i < blocked.length; i += 1) blocked[i]! |= closed[i]!;
+    tiles = { ...tiles, blocked };
+  }
+
   // Where the rule is the same both ways, always work from the same end, so that the
   // way back is the same path reversed.
-  const open = ends.every((end) => !tiles.blocked[end.index as number]);
+  const open = ends.every((end) => !tiles.blocked[end.index as number] && !tiles.shoal[end.index as number]);
   const reverse =
     open &&
     (from.longitude - to.longitude || from.latitude - to.latitude) > 0;
@@ -296,12 +334,12 @@ export function findRoute(grid: Grid, from: Position, to: Position, options: Rou
   return { ok: true, route: { points, lengthKm: lengthOf(points), gridLengthKm } };
 }
 
-const portRoutes = new WeakMap<Grid, Map<string, RouteResult>>();
+const portRoutes = new WeakMap<readonly Reef[], Map<string, RouteResult>>();
 
 /** The route between two ports' anchorages, remembered for next time. Do not change it. */
 export function portRoute(world: World, fromPortId: string, toPortId: string): RouteResult {
-  let cache = portRoutes.get(world.grid);
-  if (cache === undefined) portRoutes.set(world.grid, (cache = new Map()));
+  let cache = portRoutes.get(world.reefs);
+  if (cache === undefined) portRoutes.set(world.reefs, (cache = new Map()));
   const key = `${fromPortId} ${toPortId}`;
   let result = cache.get(key);
   if (result === undefined) {
@@ -312,6 +350,7 @@ export function portRoute(world: World, fromPortId: string, toPortId: string): R
       world.grid,
       tileCentre(world.grid, from.column, from.row),
       tileCentre(world.grid, to.column, to.row),
+      { shoals: world.reefs },
     );
     cache.set(key, result);
   }

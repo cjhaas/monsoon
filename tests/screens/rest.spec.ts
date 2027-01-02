@@ -5,6 +5,7 @@ import {
 import { dayOfYear, monthSpan } from '../../src/ui/calendar-geometry';
 import { testWorld } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
+import { openPlanningChart } from './to-chart';
 
 const world = testWorld();
 
@@ -191,9 +192,9 @@ test('the ledger lists the ports visited, the latest first', async ({ open }) =>
   test.skip(test.info().project.name !== 'chromium', 'a voyage: once is enough');
   const page = await openAt(open, 'ledger');
   await expect(page.locator('.ledger tbody tr')).toHaveCount(1);
-  await expect(page.locator('#ledger-calicut')).toContainText('(here)');
+  await expect(page.locator('#ledger-calicut .ledger-tag.here')).toHaveText('here');
   await button(page, 'Back to port').click();
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await page.waitForFunction(() => window.monsoonChart?.drawn() != null);
   const colombo = world.ports.find((port) => port.id === 'colombo')!;
   const at = await page.evaluate((position) => window.monsoonChart!.project(position), colombo);
@@ -208,13 +209,15 @@ test('the ledger lists the ports visited, the latest first', async ({ open }) =>
   await expect(rows.first()).toHaveAttribute('id', 'ledger-colombo');
   await expect(rows.first()).toContainText('today');
   await expect(rows.nth(1)).toContainText(/\d+ days ago/);
-  await expect(page.locator('.ledger')).toContainText('▼ cheapest');
-  await expect(page.locator('.ledger')).toContainText('▲ best');
-  // Colombo sells cinnamon and not ivory: a named dash stands where ivory’s buying price would.
+  // No cargo aboard: it opens on the buying prices.
+  await expect(page.locator('.ledger')).toContainText('▼ ');
+  // Colombo sells cinnamon and not ivory: a named empty cell stands where ivory’s price would.
   const unsold = page.locator('#ledger-colombo .good-ivory');
   await expect(unsold.getByRole('img', { name: 'not sold' })).toBeVisible();
-  await expect(unsold).not.toContainText(/Buy [\d,]/);
-  await expect(unsold).toContainText(/Sell [\d,]+/);
-  await expect(page.locator('#ledger-colombo .good-cinnamon')).toContainText(/Buy [\d,]+/);
+  await expect(unsold).toHaveText('');
+  await expect(page.locator('#ledger-colombo .good-cinnamon')).toHaveText(/[\d,]+/);
+  await button(page, 'I’m selling').click();
+  await expect(page.locator('.ledger')).toContainText('▲ ');
+  await expect(unsold).toHaveText(/[\d,]+/);
   await screenshot(page, 'ledger-two-ports');
 });

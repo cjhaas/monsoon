@@ -514,7 +514,8 @@ describe('an envoy, on offer', () => {
 // The voyage is made up, so that each leg is exactly so long and the room can be worked by hand.
 describe('the reckoning of a fair errand, leg by leg', () => {
   /** Every voyage takes `out` days to the port and `back` days home, whenever it sets out. */
-  const legs = (out: number, back: number) => (_port: string, start: number) => ({ there: start + out, home: start + out + back });
+  const legs = (out: number, back: number) => (_port: string, start: number) =>
+    ({ there: start + out, home: start + out + back, outDays: out, backDays: back });
   const holding = (holdSpace: number): World =>
     ({ ...world, ships: world.ships.map((ship) => (ship.id === 'sanbuq' ? { ...ship, holdSpace } : ship)) });
   const envoyOffer = {
@@ -605,9 +606,9 @@ describe('an envoy, aboard', () => {
     const parts = { cargo: 0, food: 3, water: 5, envoys: 4 };
     const shown = (envoys: number, parties: number) =>
       holdBarParts({ ...parts, envoys }, parties).map((part) => `${part.name} ${part.value}`);
-    expect(shown(4, 1)).toEqual(['Cargo 0', 'Food 3', 'Water 5', 'Envoy’s party 4']);
-    expect(shown(8, 2)).toEqual(['Cargo 0', 'Food 3', 'Water 5', 'Envoys’ parties 8']);
-    expect(shown(0, 0)).toEqual(['Cargo 0', 'Food 3', 'Water 5']);
+    expect(shown(4, 1)).toEqual(['Cargo 0', 'Food and water 8', 'Envoy’s party 4']);
+    expect(shown(8, 2)).toEqual(['Cargo 0', 'Food and water 8', 'Envoys’ parties 8']);
+    expect(shown(0, 0)).toEqual(['Cargo 0', 'Food and water 8']);
   });
 
   it('is counted in a day’s rations, so that days bought are the days shown', () => {

@@ -18,8 +18,12 @@ describe('dispatch', () => {
     ['part of a step', { type: 'advanceTime', steps: 1.5 }],
     ['text steps', { type: 'advanceTime', steps: '4' }],
     ['infinite steps', { type: 'advanceTime', steps: Number.POSITIVE_INFINITY }],
-    ['more steps than one command may take', { type: 'advanceTime', steps: 1461 }],
+    ['more steps than one command may take', { type: 'advanceTime', steps: world.config.maxStepsPerCommand + 1 }],
     ['clearing no course', { type: 'clearCourse' }],
+    ['steering nowhere', { type: 'steer' }],
+    ['a heading of a full turn', { type: 'steer', heading: 360 }],
+    ['a heading below north', { type: 'steer', heading: -0.5 }],
+    ['a heading that is no number', { type: 'steer', heading: Number.NaN }],
     ['a course with no destination', { type: 'setCourse' }],
     ['a course to an unknown port', { type: 'setCourse', destination: { kind: 'port', port: 'lisbon' } }],
     ['a course to the port we are in', { type: 'setCourse', destination: { kind: 'port', port: 'calicut' } }],
@@ -65,7 +69,7 @@ describe('dispatch', () => {
     const state = newState(world, 5);
     const commands = legalCommands(state, world);
     expect(new Set(commands.map((command) => command.type))).toEqual(
-      new Set(['advanceTime', 'setCourse', 'hireCrew', 'dismissCrew', 'buySupplies', 'buy', 'sleep', 'waitForWind', 'giveGift', 'askAudience', 'retire']),
+      new Set(['advanceTime', 'setCourse', 'steer', 'hireCrew', 'dismissCrew', 'buySupplies', 'putAshore', 'buy', 'sleep', 'waitForWind', 'giveGift', 'askAudience', 'retire']),
     );
     for (const command of commands) expect(dispatch(structuredClone(state), command, world).ok).toBe(true);
   });

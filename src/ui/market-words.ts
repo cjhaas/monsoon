@@ -23,9 +23,12 @@ export const MARKET_WORDS = {
   quantity: 'Quantity',
   cancel: 'Cancel',
   foodAndWater: 'Food and water',
-  food: 'Food',
-  water: 'Water',
+  ashore: 'Put ashore, no silver back',
   atSea: 'a point at sea',
+  allAboard: 'All aboard',
+  noneAboard: 'None aboard to sell.',
+  notThatMuch: 'Not that much aboard.',
+  nothingAshore: 'Nothing aboard to put ashore.',
   notSold: 'not sold here',
   notSoldThere: 'not sold',
 } as const;
@@ -42,8 +45,7 @@ export function holdBarParts(
 ): BarOptions['parts'] {
   return [
     { name: 'Cargo', value: parts.cargo, fill: 'lapis' },
-    { name: 'Food', value: parts.food, fill: 'gold' },
-    { name: 'Water', value: parts.water, fill: 'sea' },
+    { name: MARKET_WORDS.foodAndWater, value: parts.food + parts.water, fill: 'gold' },
     ...(parties === 0 ? [] : [{
       name: parties === 1 ? 'Envoy\u2019s party' : 'Envoys\u2019 parties', value: parts.envoys, fill: 'secondary' as const,
     }]),
@@ -52,18 +54,31 @@ export function holdBarParts(
 
 export const holdFigureWords = (used: number, space: number) => `${used} of ${space}`;
 
+/** A button's verb, and the count if there is one in the box. */
+const counted = (verb: string, count: number) => (count === 0 ? verb : `${verb} ${count.toLocaleString('en-GB')}`);
+
 /** With no price to give (more than the market holds) the button names the count alone. */
 export const buyCountWords = (count: number, cost: number | null) =>
-  (cost === null ? `Buy ${count.toLocaleString('en-GB')}` : `Buy ${count.toLocaleString('en-GB')}: ${silverWords(cost)}`);
+  (cost === null ? counted('Buy', count) : `${counted('Buy', count)}: ${silverWords(cost)}`);
 
 export const sellCountWords = (count: number, income: number | null) =>
-  (income === null ? `Sell ${count.toLocaleString('en-GB')}` : `Sell ${count.toLocaleString('en-GB')}: ${silverWords(income)}`);
+  (income === null ? counted('Sell', count) : `${counted('Sell', count)}: ${silverWords(income)}`);
 
 export const mostWords = (most: number) => `Most I can buy: ${most.toLocaleString('en-GB')}`;
 
-export const allAboardWords = (aboard: number) => `All aboard: ${aboard.toLocaleString('en-GB')}`;
-
-export const rationsWords = (what: 'Food' | 'Water', rations: number, days: number) =>
-  `${what}: ${rations.toLocaleString('en-GB')} rations, ${dayWords(days)}`;
+/** Said behind the free room, of what it would be once the trade being considered was made. */
+export const afterWords = (way: 'buy' | 'sell', free: number) => `, ${free} after ${way === 'buy' ? 'buying' : 'selling'}`;
 
 export const suppliesButtonWords = (days: number, cost: number) => `${dayWords(days)} more: ${silverWords(cost)}`;
+
+/**
+ * A button to put supplies ashore: what is on it, and its full name, which the label over the
+ * group leaves off. No room is named where none would be freed.
+ */
+const ashoreWords = (shown: string) => ({ shown, name: `Put ashore ${shown}` });
+const freed = (what: string, frees: number) => ashoreWords(frees === 0 ? what : `${what}: frees ${frees}`);
+
+/** `frees` is null where there is not so much aboard: the reason is written once, beside them all. */
+export const putAshoreWords = (days: number, frees: number | null) =>
+  (frees === null ? ashoreWords(dayWords(days)) : freed(dayWords(days), frees));
+export const putAshoreAllWords = (frees: number) => freed('All', frees);

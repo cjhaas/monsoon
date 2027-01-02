@@ -1,0 +1,93 @@
+[
+  {
+    "id": "barawa", "name": "Barawa", "longitude": 44.03, "latitude": 1.11, "anchorage": { "column": 62, "row": 133 },
+    "labelSide": "left", "lies": "A small place on the coast between Mogadishu and Malindi.",
+    "foodPricePer100": 80, "waterPricePer100": 20,
+    "sells": { "good": "rice", "price": 70, "stock": 6, "restockDays": 10 },
+    "buys": [{ "good": "cotton-cloth", "price": 170, "units": 4, "recoverDays": 10 }]
+  },
+  {
+    "id": "kismayo", "name": "Kismayo", "longitude": 42.545, "latitude": -0.358, "anchorage": { "column": 56, "row": 139 },
+    "labelSide": "left", "lies": "A landing on the coast north of Malindi.",
+    "foodPricePer100": 80, "waterPricePer100": 20,
+    "sells": { "good": "ivory", "price": 600, "stock": 3, "restockDays": 15 },
+    "buys": [{ "good": "cotton-cloth", "price": 170, "units": 3, "recoverDays": 10 }, { "good": "pepper", "price": 130, "units": 3, "recoverDays": 10 }]
+  },
+  {
+    "id": "bahrain", "name": "Bahrain", "longitude": 50.58, "latitude": 26.23, "anchorage": { "column": 91, "row": 20 },
+    "labelSide": "left", "lies": "An island deep in the Persian Gulf, far beyond Hormuz.",
+    "foodPricePer100": 90, "waterPricePer100": 25,
+    "sells": { "good": "pearls", "price": 200, "stock": 6, "restockDays": 10 },
+    "buys": [{ "good": "rice", "price": 60, "units": 4, "recoverDays": 10 }, { "good": "pepper", "price": 120, "units": 3, "recoverDays": 10 }]
+  },
+  {
+    "id": "massawa", "name": "Massawa", "longitude": 39.45, "latitude": 15.61, "anchorage": { "column": 42, "row": 68 },
+    "labelSide": "left", "lies": "On the African shore, far up the Red Sea beyond Aden.",
+    "foodPricePer100": 90, "waterPricePer100": 25,
+    "sells": { "good": "gold", "price": 380, "stock": 3, "restockDays": 15 },
+    "buys": [{ "good": "cotton-cloth", "price": 150, "units": 3, "recoverDays": 10 }, { "good": "rice", "price": 60, "units": 4, "recoverDays": 10 }]
+  },
+  {
+    "id": "zafar", "name": "Zafar", "longitude": 54.11, "latitude": 17, "anchorage": { "column": 107, "row": 62 },
+    "labelSide": "top", "lies": "On the south coast of Arabia, where the frankincense grows.",
+    "foodPricePer100": 90, "waterPricePer100": 25,
+    "sells": { "good": "frankincense", "price": 210, "stock": 5, "restockDays": 10 },
+    "buys": [{ "good": "rice", "price": 60, "units": 4, "recoverDays": 10 }, { "good": "cotton-cloth", "price": 150, "units": 3, "recoverDays": 10 }]
+  },
+  {
+    "id": "socotra", "name": "Socotra", "longitude": 54.07, "latitude": 12.65, "anchorage": { "column": 106, "row": 81 },
+    "labelSide": "right", "lies": "An island in the open sea off the Horn of Africa.",
+    "foodPricePer100": 90, "waterPricePer100": 25,
+    "sells": { "good": "frankincense", "price": 220, "stock": 4, "restockDays": 10 },
+    "buys": [{ "good": "rice", "price": 65, "units": 4, "recoverDays": 10 }, { "good": "cotton-cloth", "price": 165, "units": 3, "recoverDays": 10 }]
+  },
+  {
+    "id": "hafun", "name": "Hafun", "longitude": 51.26, "latitude": 10.44, "anchorage": { "column": 94, "row": 91 },
+    "labelSide": "left", "lies": "A headland landing on the Horn of Africa’s east coast.",
+    "foodPricePer100": 90, "waterPricePer100": 25,
+    "sells": { "good": "frankincense", "price": 215, "stock": 4, "restockDays": 10 },
+    "buys": [{ "good": "rice", "price": 70, "units": 4, "recoverDays": 10 }, { "good": "cotton-cloth", "price": 160, "units": 3, "recoverDays": 10 }]
+  },
+  {
+    "id": "jeddah", "name": "Jeddah", "longitude": 39.17, "latitude": 21.49, "anchorage": { "column": 40, "row": 42 },
+    "labelSide": "right", "lies": "On the Arabian shore of the Red Sea, the landing for Mecca.",
+    "foodPricePer100": 90, "waterPricePer100": 25,
+    "sells": { "good": "horses", "price": 350, "stock": 2, "restockDays": 20 },
+    "buys": [{ "good": "pepper", "price": 140, "units": 3, "recoverDays": 10 }, { "good": "rice", "price": 65, "units": 4, "recoverDays": 10 }]
+  },
+  {
+    "id": "tor", "name": "Tor", "longitude": 33.62, "latitude": 28.23, "anchorage": { "column": 16, "row": 13 },
+    "labelSide": "right", "lies": "At the head of the Red Sea, where the caravans leave for Cairo.",
+    "foodPricePer100": 90, "waterPricePer100": 25,
+    "sells": { "good": "gold", "price": 370, "stock": 3, "restockDays": 15 },
+    "buys": [{ "good": "pepper", "price": 150, "units": 3, "recoverDays": 10 }, { "good": "cinnamon", "price": 360, "units": 2, "recoverDays": 15 }]
+  },
+  {
+    "id": "lahari-bandar", "name": "Lahari Bandar", "longitude": 67.3, "latitude": 24.55, "anchorage": { "column": 165, "row": 29 },
+    "labelSide": "top", "lies": "At the mouths of the Indus, the landing for Thatta.",
+    "foodPricePer100": 80, "waterPricePer100": 20,
+    "sells": { "good": "cotton-cloth", "price": 160, "stock": 5, "restockDays": 10 },
+    "buys": [{ "good": "pepper", "price": 130, "units": 3, "recoverDays": 10 }, { "good": "gold", "price": 420, "units": 2, "recoverDays": 15 }]
+  },
+  {
+    "id": "masulipatnam", "name": "Masulipatnam", "longitude": 81.16, "latitude": 16.17, "anchorage": { "column": 227, "row": 66 },
+    "labelSide": "left", "lies": "On India’s east coast, known for its painted cloth.",
+    "foodPricePer100": 80, "waterPricePer100": 20,
+    "sells": { "good": "cotton-cloth", "price": 150, "stock": 5, "restockDays": 10 },
+    "buys": [{ "good": "horses", "price": 500, "units": 2, "recoverDays": 20 }, { "good": "frankincense", "price": 310, "units": 3, "recoverDays": 10 }]
+  },
+  {
+    "id": "manikapatna", "name": "Manikapatna", "longitude": 85.55, "latitude": 19.72, "anchorage": { "column": 246, "row": 50 },
+    "labelSide": "top", "lies": "On the coast of Odisha, toward the head of the Bay of Bengal.",
+    "foodPricePer100": 80, "waterPricePer100": 20,
+    "sells": { "good": "rice", "price": 25, "stock": 8, "restockDays": 10 },
+    "buys": [{ "good": "pearls", "price": 250, "units": 3, "recoverDays": 10 }, { "good": "pepper", "price": 130, "units": 3, "recoverDays": 10 }]
+  },
+  {
+    "id": "iconi", "name": "Iconi", "longitude": 43.23, "latitude": -11.74, "anchorage": { "column": 58, "row": 189 },
+    "labelSide": "left", "lies": "On Ngazidja, largest of the Comoros, between Africa and Madagascar.",
+    "foodPricePer100": 80, "waterPricePer100": 20,
+    "sells": { "good": "rice", "price": 60, "stock": 6, "restockDays": 10 },
+    "buys": [{ "good": "cotton-cloth", "price": 180, "units": 4, "recoverDays": 10 }, { "good": "pearls", "price": 240, "units": 2, "recoverDays": 10 }]
+  }
+]

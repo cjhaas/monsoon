@@ -4,6 +4,24 @@ import type { Command, DispatchResult, GameState, SimEvent, World } from '../sim
 import type { LogEntry } from './sailing-words.ts';
 import type { WriteResult } from './write-queue.ts';
 
+export interface Clock {
+  speed: number;
+  paused: boolean;
+  /** The part of a step passed on the screen but not yet in the game. */
+  carry: number;
+}
+
+export interface Notice {
+  text: string;
+  loss: boolean;
+  /** The step at which it was said. */
+  step: number;
+  /** Set for news that has its place beside the ship. */
+  atShip: boolean;
+  /** The settlement it is written beside, on the sailing view's map. */
+  settlement?: string;
+}
+
 export interface App {
   world: World;
   /** The game being played, or null at the title. */
@@ -11,14 +29,18 @@ export interface App {
   host: MonsoonApi;
   /** True with `?debug=1`, which gives tests a handle on the chart. */
   debug: boolean;
+  /** The ledger's switch as the player last set it; unset, the cargo aboard decides. Not saved. */
+  ledgerWay?: 'sell' | 'buy';
   /** Where the sea chart was last looked at from. */
   chartView?: View;
   /** The latest things that happened at sea. */
   log: LogEntry[];
   /** The line saying the game could not save itself, or null. */
   saveProblem: string | null;
-  /** Set when a game is taken up mid-voyage, for the chart to open with its clock stopped. */
-  openPaused: boolean;
+  /** The one clock of the sailing view and the planning chart. */
+  clock: Clock;
+  /** The latest news to be shown at sea, or null. */
+  notice: Notice | null;
   /** Takes up a game, new or loaded. `unsaved` is for one that no save holds as it is; `news` is told at once. */
   begin(state: GameState, unsaved?: boolean, news?: readonly SimEvent[]): void;
   /** The one way a screen changes the game. */
@@ -39,13 +61,18 @@ export interface App {
   failSaves(reason: string | null): void;
 }
 
-export type ScreenName = 'title' | 'newGame' | 'load' | 'port' | 'market' | 'tavern' | 'shipyard' | 'wait' | 'calendar' | 'ledger' | 'chart' | 'save' | 'audience' | 'favours'
+export type ScreenName = 'title' | 'newGame' | 'load' | 'port' | 'market' | 'tavern' | 'shipyard' | 'wait' | 'calendar' | 'ledger' | 'chart' | 'sea' | 'save' | 'audience' | 'favours'
   | 'property' | 'retire' | 'summary';
 
 /** Where a game taken up is gone on with: a retired career is only ever read. */
 export function screenFor(state: GameState): ScreenName {
   if (state.retired !== null) return 'summary';
-  return state.place.kind === 'sea' ? 'chart' : 'port';
+  return ashoreScreen(state) ?? 'sea';
+}
+
+/** The screen of the place the ship lies at, a city\u2019s or a settlement\u2019s; null at sea. */
+export function ashoreScreen(state: GameState): 'port' | null {
+  return state.place.kind === 'sea' ? null : 'port';
 }
 
 export type Show = (name: ScreenName) => void;

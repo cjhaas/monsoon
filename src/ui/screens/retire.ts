@@ -6,6 +6,7 @@ import { lifeView } from '../career-view.ts';
 import { HELP_BUTTON } from '../audience-words.ts';
 import { IF_TODAY, NOT_YET, RETIRE_FOR_GOOD, RETIRE_HEADING, retireWords } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
+import { keyed } from '../button-keys.ts';
 import { openHelp } from '../help.ts';
 
 export const retireScreen: Screen = (root, app, show) => {
@@ -34,7 +35,7 @@ export const retireScreen: Screen = (root, app, show) => {
     element('div', { id: 'consequences', className: 'card' }, ...retireWords(forecast).map((text) => element('p', { text }))),
     lifeView(world, forecast.summary, element('h3', { text: IF_TODAY })),
     message,
-    element('div', { className: 'row foot' }, retire, notYet, button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet')),
+    element('div', { className: 'row foot' }, retire, notYet, keyed(button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'), 'help')),
   );
   notYet.focus();
   return () => {

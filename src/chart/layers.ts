@@ -187,6 +187,8 @@ export function* drawMap(
   coast: readonly Land[],
   marks: readonly Mark[],
   origin: { west: number; north: number },
+  /** Another canvas of the same size, on which the land and its coastline are inked solid. */
+  cut: CanvasRenderingContext2D,
 ): Generator<void> {
   const { view, width, height, scale } = picture;
   const g = grow(view.ppd);
@@ -250,4 +252,15 @@ export function* drawMap(
   context.strokeStyle = COLOUR.ink;
   context.lineWidth = COAST_INK * g ** 0.55;
   context.stroke(land);
+
+  // What stays in full color whatever has been seen: the land, the islands and their ink.
+  cut.setTransform(scale, 0, 0, scale, 0, 0);
+  cut.lineJoin = cut.lineCap = 'round';
+  cut.fillStyle = cut.strokeStyle = COLOUR.ink;
+  cut.fill(land);
+  cut.fill(islands);
+  cut.lineWidth = COAST_INK * g ** 0.55;
+  cut.stroke(land);
+  cut.lineWidth = (2 * ISLAND_DOT + ISLAND_INK) * root;
+  cut.stroke(islands);
 }

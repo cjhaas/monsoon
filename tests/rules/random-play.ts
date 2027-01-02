@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
 import {
-  buyRefusal, careerOver, checkInvariants, comingChanges, dispatch, hashState, isSea, legalCommands, newGame, nextInt, routeTo,
+  buyRefusal, careerOver, checkInvariants, comingChanges, daysToPutAshore, dispatch, hashState, isSea, legalCommands, newGame, nextInt, routeTo,
   seedRandom, sellRefusal, shipType, suppliesRefusal, tileCentre, toDayNumber,
   type Command, type GameState, type Position, type RandomState,
 } from '../../src/sim';
-import { testWorld } from './helpers';
+import { realWorld } from './helpers';
 
-export const world = testWorld();
+export const world = realWorld();
 const { grid } = world;
 const { stepsPerDay } = world.config;
 export const portIds = world.ports.map((port) => port.id);
@@ -59,6 +59,8 @@ export function choose(random: RandomState, state: GameState): Command {
       const destination = { kind: 'sea', position: pick(random, seaTiles) } as const;
       return routeTo(world, state, destination).ok ? { ...command, destination } : command;
     }
+    case 'steer':
+      return { ...command, heading: nextInt(random, 0, 3599) / 10 };
     case 'hireCrew': {
       const affordable = Math.floor(state.silver / world.upkeep.hireCostPerCrew);
       return { ...command, count: upTo(Math.min(affordable, shipType(world, state.ship).crewMaximum - state.ship.crew)) };
@@ -73,6 +75,8 @@ export function choose(random: RandomState, state: GameState): Command {
       }
       return { ...command, food, water };
     }
+    case 'putAshore':
+      return { ...command, days: upTo(daysToPutAshore(world, state)) };
     case 'buy':
       return { ...command, quantity: upTo(most((n) => buyRefusal(world, state, command.good, n), 200)) };
     case 'sell':
@@ -88,12 +92,16 @@ export function choose(random: RandomState, state: GameState): Command {
 function examples(state: GameState): Command[] {
   return [
     { type: 'advanceTime', steps: 1 },
+    { type: 'payPirates' },
+    { type: 'giveCargo' },
     ...portIds.map((port) => ({ type: 'setCourse' as const, destination: { kind: 'port' as const, port } })),
     { type: 'clearCourse' },
+    { type: 'steer', heading: 200 },
     { type: 'hireCrew', count: 1 },
     { type: 'dismissCrew', count: 1 },
     { type: 'buySupplies', food: 1, water: 0 },
     { type: 'buySupplies', food: 0, water: 1 },
+    { type: 'putAshore', days: 1 },
     ...world.goods.flatMap((good): Command[] => [
       { type: 'buy', good: good.id, quantity: 1 },
       { type: 'sell', good: good.id, quantity: 1 },
@@ -117,7 +125,7 @@ function examples(state: GameState): Command[] {
   ];
 }
 
-const movesTime = new Set<Command['type']>(['advanceTime', 'sleep', 'waitForWind', 'repair']);
+const movesTime = new Set<Command['type']>(['advanceTime', 'sleep', 'waitForWind', 'repair', 'payPirates', 'giveCargo']);
 export function freshGame(random: RandomState, seed: number, rich: boolean): GameState {
   const result = newGame(world, seed, pick(random, portIds));
   if (!result.ok) throw new Error(result.reason);
@@ -151,7 +159,7 @@ export function randomPlay(seed: number): void {
         // Every fourth game starts in the last weeks of the last year.
         if (game % 4 === 3) state.step = nextInt(random, lastDay - 40, lastDay) * stepsPerDay;
       }
-      const retiring = nextInt(random, 0, RETIRE_ONE_IN - 1) === 0 && state.place.kind === 'port';
+      const retiring = nextInt(random, 0, RETIRE_ONE_IN - 1) === 0 && state.place.kind === 'port' && state.meetings.caughtBy === null;
       const command: Command = retiring ? { type: 'retire' } : choose(random, state);
       const step = state.step;
       const result = dispatch(state, command, world);

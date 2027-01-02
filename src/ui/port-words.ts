@@ -20,47 +20,52 @@ export function outlookWords({ name, earliest, latest }: ForecastEntry, today: n
  * short of the debt and `dayCost`, the day's own cost, leaves something still owed. With no
  * silver in hand, no way of paying is advised.
  */
-export function owedNoticeWords(owed: number, silver: number, daysPass: boolean, dayCost: number): string {
+export function owedNoticeWords(
+  owed: number, silver: number, daysPass: boolean, dayCost: number, aDay = 'Sleep one day',
+): string {
   const debt = `Owed: ${silverWords(owed)}`;
   if (!daysPass) return debt;
   if (silver === 0) {
     return `${debt}. It is taken from your silver when a day ends, in port or at sea; you have none to pay it with now.`;
   }
   const short = silver < owed + dayCost ? ', as far as your silver goes' : '';
-  return `${debt}. It is taken from your silver when the day ends, so \u201cSleep one day\u201d or sailing pays it${short}.`;
+  return `${debt}. It is taken from your silver when the day ends, so \u201c${aDay}\u201d or sailing pays it${short}.`;
 }
 
 export function shortCrewWords(crew: number, needed: number): string {
   return `The ship is short of crew: ${crew} aboard, ${needed} needed.`;
 }
 
-export const closedCoastWords = 'The coast is closed by the monsoon. No ship may leave.';
+export const coastClosedWords = 'The coast is closed by the monsoon.';
+export const closedCoastWords = `${coastClosedWords} No ship may leave.`;
 
 /** On the card for a day in port. */
 export const dayCostWords = (cost: number) => `costs ${silverWords(cost)}`;
 
+/** The mark beside a price for what it has done since the captain was last in this port. */
 export interface SinceVisit {
   text: string;
-  /** Which way the price went; null on a first visit or no change. */
+  /** Which way the price went, for its color; null on a first visit or no change. */
   way: 'dearer' | 'cheaper' | 'more' | 'less' | null;
+  /** The mark in words, for a screen reader; null where the text is words already. */
+  said: string | null;
 }
 
+/** An arrow and the size of the change, or "same". */
 export function sinceWords(now: number, before: number | undefined): SinceVisit {
-  if (before === undefined) return { text: 'First visit', way: null };
+  if (before === undefined) return { text: 'First visit', way: null, said: null };
   const change = now - before;
-  if (change === 0) return { text: '＝ 0, the same', way: null };
+  if (change === 0) return { text: 'same', way: null, said: 'no change since your last visit' };
   return change > 0
-    ? { text: `▲ +${change}, dearer`, way: 'dearer' }
-    : { text: `▼ −${-change}, cheaper`, way: 'cheaper' };
+    ? { text: `▲ ${change}`, way: 'dearer', said: `up ${change} since your last visit` }
+    : { text: `▼ ${-change}`, way: 'cheaper', said: `down ${-change} since your last visit` };
 }
 
-/** As `sinceWords`, for a good not sold here: what it fetches, where more is the captain\u2019s gain. */
+/** As `sinceWords`, for a good not sold here, where a rise is the captain\u2019s gain. */
 export function fetchesWords(now: number, before: number | undefined): SinceVisit {
-  const change = before === undefined ? 0 : now - before;
-  if (change === 0) return sinceWords(now, before);
-  return change > 0
-    ? { text: `▲ +${change}, fetches more`, way: 'more' }
-    : { text: `▼ −${-change}, fetches less`, way: 'less' };
+  const seen = sinceWords(now, before);
+  if (seen.way === null) return seen;
+  return { ...seen, way: now > before! ? 'more' : 'less' };
 }
 
 // The wind after the spring turn carries ships to India, after the autumn turn away from it.
@@ -141,9 +146,8 @@ export const noRumourWords = 'There is nothing worth repeating today.';
 
 export const aboardWords = (crew: number) => `${crew} aboard`;
 
-export const crewBoundsWords = (needed: number, most: number) => `needs ${needed}, holds ${most}`;
-/** The chart\u2019s row has no note under its figure, so the bounds follow it on one line. */
-export const chartCrewWords = (crew: number, needed: number, most: number) => `${crew}: ${crewBoundsWords(needed, most)}`;
+export const crewRoomWords = (most: number) => `holds ${most}`;
+export const crewBoundsWords = (needed: number, most: number) => `needs ${needed}, ${crewRoomWords(most)}`;
 
 /**
  * The tavern's warning: the port's sentence, and what goes on while the debt stands. With the

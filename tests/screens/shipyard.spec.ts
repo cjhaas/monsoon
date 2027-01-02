@@ -65,7 +65,7 @@ test('a sound hull: the place, both ships, and nothing to repair', async ({ open
   await expect(page.locator('#own-sanbuq .ship-tag')).toHaveText('Your ship');
   await expect(page.locator('#own-sanbuq h3')).toHaveText('Sanbuq');
   await expect(page.locator('#own-sanbuq .ship-figure')).toHaveText(
-    ['60 units', '190 km a day', 'about a quarter of that', 'needs 12, holds 20', '100 points']);
+    ['60 units', '190 km a day', 'about a quarter of that', 'needs 12, holds 20']);
   await expect(page.locator('#own-sanbuq .ship-compared')).toHaveCount(0);
   await expect(page.locator('#hull')).toHaveText('Hull 100 of 100 points');
   expect(await hullFill(page)).toBe(1);

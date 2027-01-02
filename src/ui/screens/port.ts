@@ -1,43 +1,49 @@
-// The port: its picture, what can be done here, and what a captain would want to know.
+// The port: its picture, what can be done here, and what a captain would want to know. A
+// settlement is shown the same way: what it lacks leaves an empty place of its own size.
 
 import {
-  anchorageOf, captainAge, careerOver, closedZonesAt, dailyCost, dayNumber, foodDays, hullWorn, lastCareerYear, patronAt, shipType,
-  sleepRefusal, waterDays, windForecast,
+  anchorageOf, captainAge, careerOver, closedZonesAt, dailyCost, dayNumber, dayWear, foodDays, hullWorn, lastCareerYear, patronAt,
+  settlementHere, shipPosition, shipType, sleepRefusal, waterDays, windForecast,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
+import { keyed, type ButtonKey } from '../button-keys.ts';
 import { lastYearWords, overInPortWords } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
 import type { EmblemName } from '../emblems.ts';
-import { GAME_KEYS, openHelp } from '../help.ts';
+import { openHelp } from '../help.ts';
 import { noticeLine, placeCard, reasonLine, tile } from '../parts.ts';
 import {
   closedCoastWords, crewBoundsWords, dayCostWords, outlookWords, owedNoticeWords, shortCrewWords,
 } from '../port-words.ts';
-import { dayWords, eventWords, wornHullWords } from '../sailing-words.ts';
+import { closedHereWords, SETTLEMENT_WORDS } from '../settlement-words.ts';
+import { dayWords, eventWords, wornHullWords, storesDaysWords } from '../sailing-words.ts';
 import { dateWords, portName, silverWords, namesOf } from '../words.ts';
 
-const PICTURES = import.meta.glob<string>('../assets/ports/*.webp', { eager: true, query: '?url', import: 'default' });
+const PICTURES = import.meta.glob<string>('../assets/ports/*.{webp,jpg}', { eager: true, query: '?url', import: 'default' });
 
 export const portScreen: Screen = (root, app, show) => {
   const { world, state } = app;
-  if (state === null || state.place.kind !== 'port') throw new Error('The port screen needs a ship in port.');
-  const port = state.place.port;
-  const name = portName(world, port);
+  if (state === null || state.place.kind === 'sea') throw new Error('The port screen needs a ship in port.');
+  const settlement = settlementHere(world, state);
+  const port = state.place.kind === 'port' ? state.place.port : null;
+  const name = port === null ? settlement!.name : portName(world, port);
 
-  const picture = element('img', { className: 'port-picture' });
-  picture.src = PICTURES[`../assets/ports/${world.ports.find((entry) => entry.id === port)!.picture}`] ?? '';
-  picture.alt = `A view of ${name}`;
+  // Every settlement is shown by the one picture of a landing.
+  const file = port === null ? 'settlement.jpg' : world.ports.find((entry) => entry.id === port)!.picture;
+  const picture = element('img', { className: port === null ? 'port-picture of-settlement' : 'port-picture' });
+  picture.src = PICTURES[`../assets/ports/${file}`] ?? '';
+  picture.alt = port === null ? SETTLEMENT_WORDS.pictureOf : `A view of ${name}`;
 
   const top = element(
     'header',
     { className: 'port-top' },
-    button('Wind calendar', () => show('calendar'), 'look-top'),
-    button('Ledger', () => show('ledger'), 'look-top'),
+    keyed(button('Wind calendar', () => show('calendar'), 'look-top'), 'calendar'),
+    keyed(button('Ledger', () => show('ledger'), 'look-top'), 'ledger'),
     element('span', { className: 'port-top-rule' }),
-    button('Save', () => show('save'), 'look-top'),
-    button('Load', () => show('load'), 'look-top'),
+    keyed(button('Save', () => show('save'), 'look-top'), 'save'),
+    keyed(button('Load', () => show('load'), 'look-top'), 'load'),
     button('Title', () => show('title'), 'look-top'),
-    button('Help (F1)', () => openHelp(root, app), 'look-top'),
+    keyed(button('Help', () => openHelp(root, app), 'look-top'), 'help'),
   );
 
   const date = element('span', { id: 'date' });
@@ -51,8 +57,10 @@ export const portScreen: Screen = (root, app, show) => {
       element(
         'div',
         { className: 'nameplate-inner' },
-        element('p', { className: 'nameplate-when' }, date, document.createTextNode(' \u00b7 '), days),
+        element('p', { className: 'nameplate-when' }, date,
+          ...(settlement ? [] : [document.createTextNode(' \u00b7 '), days])),
         element('h2', { text: name }),
+        ...(settlement ? [element('p', { id: 'lies', className: 'nameplate-lies', text: settlement.lies })] : []),
       ),
     ),
   );
@@ -62,31 +70,37 @@ export const portScreen: Screen = (root, app, show) => {
   const cost = element('span', { className: 'place-note', id: 'day-cost' });
   const outlook = element('span', { className: 'place-note', id: 'outlook' });
 
-  // After the last year only what would not be refused is shown.
-  const over = careerOver(world, state);
-  const card = (label: string, emblem: EmblemName, onClick: () => void, more: { solid?: boolean; small?: boolean } = {}) =>
-    placeCard({ name: label, emblem, ...more }, onClick);
+  // After the last year only what would not be refused is shown. At a settlement the places
+  // stay where they are, empty, and a ship may still take on food and water there.
+  const over = careerOver(world, state) && !settlement;
+  const card = (
+    label: string, emblem: EmblemName, key: ButtonKey, onClick: () => void, more: { solid?: boolean; small?: boolean } = {},
+  ) => keyed(placeCard({ name: label, emblem, ...more }, onClick), key);
+  /** Unseen, out of the keys\u2019 reach and unread by a screen reader, its place kept. */
+  const absent = (made: HTMLButtonElement) => made.classList.add('absent');
 
-  const market = over ? null : card('Market', 'market', () => show('market'));
-  const audience = over || patronAt(world, port) === undefined ? null : card('Audience (A)', 'audience', () => show('audience'));
-  const tavern = over ? null : card('Tavern', 'tavern', () => show('tavern'));
-  const shipyard = over ? null : card('Shipyard', 'shipyard', () => show('shipyard'));
+  const market = over ? null : card('Market', 'market', 'market', () => show('market'));
+  const audience = over || (port !== null && patronAt(world, port) === undefined) ? null
+    : card('Audience', 'audience', 'audience', () => show('audience'));
+  const tavern = over ? null : card('Tavern', 'tavern', 'tavern', () => show('tavern'));
+  const shipyard = over ? null : card('Shipyard', 'shipyard', 'shipyard', () => show('shipyard'));
   // Shown when there is something to list.
   const listed = state.favours.length > 0 || Object.values(state.patrons).some((entry) => entry.debt > 0);
-  const favours = listed ? card('Favors (F)', 'favours', () => show('favours')) : null;
+  const favours = listed ? card('Favors', 'favours', 'favours', () => show('favours')) : null;
 
   const why = reasonLine('');
   why.id = 'why-sleep';
-  const sleep = over ? null : card('Sleep one day', 'sleep', () => {
+  const sleepName = settlement ? SETTLEMENT_WORDS.waitDay : 'Sleep one day';
+  const sleep = over ? null : card(sleepName, 'sleep', 'sleep', () => {
     app.act({ type: 'sleep' });
     // Once the last year has gone by, the menu is another.
     if (careerOver(world, state)) show('port');
     else refresh();
   }, { small: true });
-  const wait = over ? null : card('Wait for the wind', 'wait', () => show('wait'), { small: true });
-  const sail = over ? null : card('Set sail', 'sail', () => show('chart'), { solid: true });
+  const wait = over ? null : card('Wait for the wind', 'wait', 'wait', () => show('wait'), { small: true });
+  const sail = over ? null : card('Set sail', 'sail', 'setSail', () => show('sea'), { solid: true });
   // The card is named for what it does; its figures describe it.
-  for (const [made, label, note] of [[sleep, 'Sleep one day', cost], [wait, 'Wait for the wind', outlook]] as const) {
+  for (const [made, label, note] of [[sleep, sleepName, cost], [wait, 'Wait for the wind', outlook]] as const) {
     if (made === null) continue;
     made.setAttribute('aria-label', label);
     made.setAttribute('aria-describedby', note.id);
@@ -94,16 +108,24 @@ export const portScreen: Screen = (root, app, show) => {
   }
   sleep?.append(why);
 
-  const retire = button('Retire (R)', () => show('retire'), over ? 'look-main' : 'look-quiet');
+  const retire = keyed(button('Retire', () => show('retire'), over ? 'look-main' : 'look-quiet'), 'retire');
   retire.classList.add('retire');
+  if (settlement) {
+    for (const each of [audience, tavern, shipyard, wait]) absent(each!);
+    absent(retire);
+    if (careerOver(world, state)) absent(sleep!);
+  }
 
   const group = (label: string, cards: readonly (HTMLButtonElement | null)[]) => {
     const present = cards.filter((each) => each !== null);
     if (present.length === 0) return [];
+    const heading = element('h3', { className: 'caps-label', text: label });
+    // No heading over nothing: it goes out of sight with the last of its cards, its room kept.
+    if (present.every((each) => each.classList.contains('absent'))) heading.classList.add('absent');
     const made = element(
       'section',
       { className: 'port-group' },
-      element('h3', { className: 'caps-label', text: label }),
+      heading,
       element('div', { className: 'port-cards' }, ...present),
     );
     made.dataset['cards'] = String(present.length);
@@ -130,21 +152,10 @@ export const portScreen: Screen = (root, app, show) => {
     element('div', { className: 'port-foot' }, tiles, retire),
   );
 
-  const listening = new AbortController();
-  window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
-    const is = (keys: readonly string[]) => keys.includes(event.key);
-    if (audience !== null && is(GAME_KEYS.audience)) show('audience');
-    else if (favours !== null && is(GAME_KEYS.favours)) show('favours');
-    else if (is(GAME_KEYS.retire)) show('retire');
-    else return;
-    event.preventDefault();
-  }, { signal: listening.signal });
-
   function refresh(): void {
     const day = dayNumber(state!, world);
     date.textContent = dateWords(world, day);
-    days.textContent = `Day ${day - (state!.ledger[port]?.arrived ?? day) + 1} in port`;
+    if (port !== null) days.textContent = `Day ${day - (state!.ledger[port]?.arrived ?? day) + 1} in port`;
 
     const [next] = windForecast(world, state!);
     const dayCost = dailyCost(world, state!);
@@ -173,8 +184,7 @@ export const portScreen: Screen = (root, app, show) => {
     tiles.replaceChildren(
       fact('Silver in hand', 'silver', state!.silver.toLocaleString('en-GB')),
       fact('Your age', 'age', String(captainAge(world, state!))),
-      fact('Food', 'food', dayWords(foodDays(world, state!))),
-      fact('Water', 'water', dayWords(waterDays(world, state!))),
+      fact('Food and water', 'food', storesDaysWords(Math.min(foodDays(world, state!), waterDays(world, state!)), state!.food, state!.water)),
       crewTile,
       tile({
         label: 'Hull', id: 'hull', figure: `${Math.round((100 * state!.ship.hull) / type.sturdiness)}%`,
@@ -188,14 +198,22 @@ export const portScreen: Screen = (root, app, show) => {
       lines.push(made);
     };
     if (careerOver(world, state!)) {
-      notice('career-over', element('p', { className: 'notice-line', text: overInPortWords(world.career.careerLastYear) }));
+      const words = settlement ? SETTLEMENT_WORDS.over : overInPortWords(world.career.careerLastYear);
+      notice('career-over', element('p', { className: 'notice-line', text: words }));
     } else if (lastCareerYear(world, state!)) {
       notice('last-year', element('p', { className: 'notice-line', text: lastYearWords }));
     }
-    if (closedZonesAt(world, state!.seed, anchorageOf(world, port), day).length > 0) {
+    if (port === null) {
+      // No harbor to be shut in: what matters is what each day here costs the hull.
+      const wear = dayWear(world, state!.seed, shipPosition(world, state!), day);
+      if (wear?.coast !== undefined) notice('closed-here', noticeLine(closedHereWords(wear.points)));
+    } else if (closedZonesAt(world, state!.seed, anchorageOf(world, port), day).length > 0) {
       notice('closed-notice', noticeLine(closedCoastWords));
     }
-    if (state!.owed > 0) notice('owed', noticeLine(owedNoticeWords(state!.owed, state!.silver, !careerOver(world, state!), dailyCost(world, state!))));
+    if (state!.owed > 0) {
+      notice('owed', noticeLine(owedNoticeWords(
+        state!.owed, state!.silver, !careerOver(world, state!), dailyCost(world, state!), sleepName)));
+    }
     if (short) notice('short-crew', noticeLine(shortCrewWords(state!.ship.crew, type.crewNeeded)));
     if (!careerOver(world, state!) && hullWorn(world, state!.ship)) notice('worn-hull', noticeLine(wornHullWords));
     if (app.saveProblem !== null) {
@@ -225,7 +243,6 @@ export const portScreen: Screen = (root, app, show) => {
   const stopListening = app.onSaveProblem(refresh);
   (market ?? retire).focus();
   return () => {
-    listening.abort();
     stopListening();
     clear();
   };

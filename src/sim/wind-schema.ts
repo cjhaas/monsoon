@@ -30,6 +30,10 @@ export const windSchema = z
         closes: yearDay.describe('usual first closed day; moves with the spring turn'),
         opens: yearDay.describe('usual first open day; moves with the autumn turn'),
         polygon,
+        reachDegrees: z.number().positive().max(1.4).optional()
+          .describe('how far from the mainland shore the water is closed; absent, all of the outline'),
+        standOffDegrees: z.number().nonnegative().max(0.5).optional()
+          .describe('how far outside the closed water a held heading stops and a plotted course keeps; absent, not at all'),
       }),
     ),
     regions: z

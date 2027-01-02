@@ -6,7 +6,7 @@
 import { addCargo, takeCargo, unitsNotFrom } from './cargo.ts';
 import { favourDeadline } from './deadline.ts';
 import type { SimEvent } from './events.ts';
-import { closedSpans, comingChanges } from './harbour.ts';
+import { closedSpans, comingChanges, windForecast } from './harbour.ts';
 import { giveTitle } from './grants.ts';
 import { applyFavourStanding, bandFrom, debtRefusal, patronAt } from './patrons.ts';
 import type { DeadlineKind, FavourRow, Patron } from './patrons-schema.ts';
@@ -15,12 +15,12 @@ import { canReach } from './reach.ts';
 import { fromDayNumber } from './calendar.ts';
 import { findRoute, portRoute, type RouteResult } from './routes.ts';
 import {
-  anchorageOf, courseDaysLeft, estimateVoyage, shipPosition, shownVoyageDays, usuallyClosed, usualVoyageDays, wayRound, zonesOfPort,
+  anchorageOf, courseDaysLeft, estimateVoyage, shipPosition, shownVoyageDays, usualVoyageDays, wayRound, zonesOfPort,
 } from './sailing.ts';
 import { dayNumber, type GameState } from './state.ts';
 import { marketOf, sellsGood } from './trade.ts';
 import { envoyParties, envoySpace, holdFree, shipType, supplySpace } from './upkeep.ts';
-import { usualDay } from './wind.ts';
+import { isClosed, usualDay } from './wind.ts';
 import type { World } from './world.ts';
 
 /** What every kind of favour has. */
@@ -179,45 +179,66 @@ function routeFromShip(world: World, state: GameState, port: string): RouteResul
   return findRoute(world.grid, shipPosition(world, state), anchorageOf(world, port));
 }
 
-/** The days, counted from the start of the game, on which the errand reaches the supplier and home. */
+/**
+ * The days, counted from the start of the game, on which the errand is done with the supplier
+ * and on which it is home, and the days under sail on each leg, which the supplies are for.
+ */
 interface Voyage {
   there: number;
   home: number;
+  outDays: number;
+  backDays: number;
 }
 
 /**
- * Null if it cannot be made: no way by sea, or a port on it in the usual closed season. It
- * may also be null if it would not be home by the end of the day `limit`; a voyage given may
- * still be later than that, so the caller looks.
+ * Null if it cannot be made: no way by sea. It may also be null if it would not be home by
+ * the end of the day `limit`; a voyage given may still be later than that, so the caller looks.
  */
 type Sail = (supplier: string, start: number, limit: number) => Voyage | null;
 
+/** The coasts as the captain must take them: see `closedSpans`. */
+function coastsShut(world: World, state: GameState) {
+  const spans = new Map(world.wind.closedZones.map((zone) => [zone.id, closedSpans(world, state, zone.id)]));
+  /** The span holding this time, if this coast may be shut then. */
+  const shut = (zone: string, at: number) => spans.get(zone)!.find(({ from, to }) => from <= Math.floor(at) && Math.floor(at) < to);
+  /** The first time from `time` on at which no coast of these ports may be shut. */
+  const open = (ports: readonly string[], time: number) => {
+    const zones = ports.flatMap((port) => zonesOfPort(world, port));
+    let at = time;
+    for (;;) {
+      const span = zones.map((zone) => shut(zone.id, at)).find((each) => each !== undefined);
+      if (span === undefined) return at;
+      at = span.to;
+    }
+  };
+  return { spans, shut, open };
+}
+
 /**
- * The errand from where the ship lies to a supplier and on to the patron's port, with the
- * ship's type sound and manned by the crew it needs, by the usual winds. Voyages once worked out are kept.
+ * The errand from where the ship lies to a supplier and on to the patron\u2019s port, with the
+ * ship\u2019s type sound and manned by the crew it needs, by the usual winds. A closed coast is
+ * waited for until the latest day it is forecast to open: before leaving it, on reaching the
+ * supplier\u2019s, and on reaching the patron\u2019s. Voyages once worked out are kept.
  */
 function voyages(world: World, state: GameState, patron: Pick<Patron, 'port'>): Sail {
   const type = shipType(world, state.ship);
   const ship = { type: type.id, hull: type.sturdiness, crew: type.crewNeeded };
   const from = state.place.kind === 'port' ? state.place.port : null;
-
-  const zones = new Map<string, string[]>();
-  const shut = (port: string, time: number) => {
-    let ids = zones.get(port);
-    if (ids === undefined) zones.set(port, (ids = zonesOfPort(world, port).map((zone) => zone.id)));
-    return ids.some((id) => usuallyClosed(world, id, Math.floor(time)));
-  };
+  const { open } = coastsShut(world, state);
 
   const sail: Sail = (supplier, start, limit) => {
-    if (from !== null && shut(from, start)) return null;
+    const leaves = from === null ? start : open([from], start);
     const out = routeFromShip(world, state, supplier);
     const back = portRoute(world, supplier, patron.port);
-    if (!out.ok || !back.ok) return null;
+    if (!out.ok || !back.ok || leaves >= limit + 1) return null;
     // Each leg is given up as soon as it runs into the day after the limit.
-    const there = start + usualVoyageDays(world, ship, state.seed, out.route, start, limit + 1);
-    if (there === Infinity || shut(supplier, there)) return null;
-    const home = there + usualVoyageDays(world, ship, state.seed, back.route, there, limit + 1);
-    return home === Infinity || shut(patron.port, home) ? null : { there, home };
+    const outDays = usualVoyageDays(world, ship, state.seed, out.route, leaves, limit + 1);
+    if (outDays === Infinity) return null;
+    const there = open([supplier], leaves + outDays);
+    if (there >= limit + 1) return null;
+    const backDays = usualVoyageDays(world, ship, state.seed, back.route, there, limit + 1);
+    if (backDays === Infinity) return null;
+    return { there, home: open([patron.port], there + backDays), outDays, backDays };
   };
 
   // A voyage made stands for any limit; a null only for limits no later than the one asked.
@@ -229,6 +250,67 @@ function voyages(world: World, state: GameState, patron: Pick<Patron, 'port'>): 
     const voyage = sail(supplier, start, limit);
     known.set(key, { limit, voyage });
     return voyage;
+  };
+}
+
+/** A coast that keeps the captain from where an errand would send him. */
+export interface CoastInTheWay {
+  /** The closed zone\u2019s name. */
+  coast: string;
+  /** Whether it is closed today; if not, it will be by the time the ship is there. */
+  closed: boolean;
+  /** When it is forecast to open. */
+  opens: { earliest: number; latest: number };
+}
+
+/**
+ * The closed coast an errand, offered or held, runs into: one behind which every port it must
+ * still go to for some one thing lies, shut now or by the time the ship would be in, or the one
+ * shutting the ship in the port where she lies; null if there is none, or for an errand that
+ * goes nowhere.
+ */
+export function coastInTheWay(world: World, state: GameState, errand: Errand | Favour): CoastInTheWay | null {
+  if (errand.kind === 'stayAway') return null;
+  const patron = findPatron(world, errand.patron);
+  const buyers = () => errand.kind === 'houseGoods' ? payingPorts(world, patron, errand.good)
+    : errand.kind === 'deliver' ? suppliers(world, patron, errand.good) : [];
+  const here = state.place.kind === 'port' ? state.place.port : null;
+  // Each list is of ports any one of which will do for one thing still to be done.
+  let needs: string[][];
+  if (!('id' in errand)) needs = [errand.kind === 'envoy' ? [errand.port] : buyers()];
+  else {
+    needs = [[patron.port]];
+    if (errand.kind === 'deliver' && unitsNotFrom(state, errand.good, patron.port) < errand.units) needs.unshift(buyers());
+    if (errand.kind === 'houseGoods' && state.silver < errand.sum) needs.unshift(buyers());
+    if (errand.kind === 'envoy' && errand.party === 'aboard') needs.unshift([errand.port]);
+    needs = needs.filter((ports) => here === null || !ports.includes(here));
+  }
+  const { shut } = coastsShut(world, state);
+  const now = state.step / world.config.stepsPerDay;
+  const shutting = (port: string, at: number) =>
+    zonesOfPort(world, port).find((each) => shut(each.id, now) ?? shut(each.id, at))?.id;
+  /** The coast keeping all these ports from the ship, or null if any can be gone to. */
+  const blocking = (ports: readonly string[]): string | null => {
+    let found: string | null = null;
+    for (const port of ports) {
+      const way = routeFromShip(world, state, port);
+      if (!way.ok) continue;
+      const zone = shutting(port, now + usualVoyageDays(world, state.ship, state.seed, way.route, now));
+      if (zone === undefined) return null;
+      found ??= zone;
+    }
+    return found;
+  };
+  let found: string | null = null;
+  // A ship shut in port with somewhere else to go is the first thing in the way.
+  if ('id' in errand && needs.length > 0 && here !== null) found = shutting(here, now) ?? null;
+  for (const ports of needs) found ??= blocking(ports);
+  if (found === null) return null;
+  const opens = windForecast(world, state).find((entry) => entry.id === `opens:${found}`)!;
+  return {
+    coast: world.wind.closedZones.find((zone) => zone.id === found)!.name,
+    closed: isClosed(world, state.seed, found, dayNumber(state, world)),
+    opens: { earliest: opens.earliest, latest: opens.latest },
   };
 }
 
@@ -271,7 +353,7 @@ function bringable(
     if (most >= wanted) break;
     const voyage = sail(port, start, limit);
     if (voyage === null || Math.floor(voyage.home) > limit) continue;
-    const leg = aboard === 'out' ? voyage.there - start : voyage.home - voyage.there;
+    const leg = aboard === 'out' ? voyage.outDays : voyage.backDays;
     most = Math.max(most, Math.min(wanted, Math.floor(roomFor(world, state, leg) / goodSpace(world, good))));
   }
   return most;
@@ -285,8 +367,8 @@ function envoyFits(world: World, state: GameState, sail: Sail, port: string, sta
   const voyage = sail(port, start, limit);
   if (voyage === null || Math.floor(voyage.home) > limit) return false;
   const { envoyHoldUnits, envoyPartySize } = world.patrons;
-  return roomFor(world, state, voyage.there - start, envoyPartySize) >= envoyHoldUnits
-    && roomFor(world, state, voyage.home - voyage.there, envoyPartySize) >= 0;
+  return roomFor(world, state, voyage.outDays, envoyPartySize) >= envoyHoldUnits
+    && roomFor(world, state, voyage.backDays, envoyPartySize) >= 0;
 }
 
 /**
@@ -644,6 +726,7 @@ function host(world: World, state: GameState): Patron | undefined {
 }
 
 export function audienceRefusal(world: World, state: GameState): string | null {
+  if (state.place.kind === 'settlement') return 'A settlement has no ruler to see.';
   if (state.place.kind !== 'port') return 'The ship is at sea: an audience can be had only in port.';
   if (host(world, state) === undefined) return 'No ruler here gives audiences.';
   return null;
@@ -969,19 +1052,7 @@ function stillToDo(world: World, state: GameState, favour: Favour, home: string,
 
 /** When the last of these ports is reached and how long was waited; null with no way by sea. */
 function sailBy(world: World, state: GameState, ports: readonly string[]): { time: number; waited: number } | null {
-  const spans = new Map(world.wind.closedZones.map((zone) => [zone.id, closedSpans(world, state, zone.id)]));
-  /** Whether the captain must take this coast as closed at this time. */
-  const shut = (zone: string, at: number) => spans.get(zone)!.find(({ from, to }) => from <= Math.floor(at) && Math.floor(at) < to);
-  /** The first time from `time` on at which no coast of these ports is closed. */
-  const open = (near: string[], time: number) => {
-    const zones = near.flatMap((port) => zonesOfPort(world, port));
-    let at = time;
-    for (;;) {
-      const span = zones.map((zone) => shut(zone.id, at)).find((each) => each !== undefined);
-      if (span === undefined) return at;
-      at = span.to;
-    }
-  };
+  const { spans, shut, open } = coastsShut(world, state);
   const now = state.step / world.config.stepsPerDay;
   let time = now;
   let waited = 0;

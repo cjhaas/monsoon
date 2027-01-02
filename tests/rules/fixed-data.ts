@@ -4,7 +4,7 @@
  * test. History checks and tests of the data itself use testWorld() instead.
  */
 import { buildWorld, type World } from '../../src/sim';
-import { rawData } from './helpers';
+import { calm, rawData } from './helpers';
 import fixedMarkets from './fixtures/fixed-markets.json' with { type: 'json' };
 
 type Row = Record<string, unknown>;
@@ -233,5 +233,5 @@ export function fixedWorld(): World {
   for (const ship of files['ships.json'] as Row[]) Object.assign(ship, FIXED.ships[ship['id'] as string]);
   const result = buildWorld(files);
   if (!result.ok) throw new Error(result.problems.join('\n'));
-  return result.world;
+  return calm(result.world);
 }

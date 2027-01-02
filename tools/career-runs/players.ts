@@ -3,8 +3,8 @@
 // forecast. None may call comingChanges, which gives the true days of the turns.
 
 import {
-  anchorageOf, buyCost, buyPrice, buyRefusal, dayNumber, estimateVoyage, favourVoyage, favoursByDeadline, holdFree,
-  insidePolygon, marketOf, mouths, nextFraction, nextInt, patronAt, portRoute, purchaseCost, repairQuote, routeTo, shipQuote,
+  anchorageOf, buyCost, buyPrice, buyRefusal, courseDaysLeft, dayNumber, distanceKm, foodDays, settlementAnchorage, shipPosition, waterDays, estimateVoyage, favourVoyage, favoursByDeadline, holdFree,
+  closedWater, marketOf, mouths, nextFraction, nextInt, patronAt, portRoute, purchaseCost, repairQuote, routeTo, sellRefusal, shipQuote,
   seedRandom, sellsGood, shipType, standingOffer, suppliers, suppliesRefusal, supplySpace, tavernRumour, tileCentre, isSea, unitsNotFrom,
   toDayNumber, usualDay, usualVoyageDays, windForecast, fromDayNumber, closedSpans, wayRound, zonesOfPort,
   type Command, type Favour, type GameState, type Position, type PropertyTier, type RandomState, type World,
@@ -37,6 +37,8 @@ interface Plan {
 const pick = <T>(random: RandomState, list: readonly T[]): T => list[nextInt(random, 0, list.length - 1)] as T;
 
 const courseTo = (port: string): Command => ({ type: 'setCourse', destination: { kind: 'port', port } });
+
+const callAt = (settlement: string): Command => ({ type: 'setCourse', destination: { kind: 'settlement', settlement } });
 
 /** Ports a course is listed to. */
 const openPorts = (listed: readonly Command[]) =>
@@ -136,6 +138,54 @@ function mostHands(world: World, below: number, allowed: (crew: number) => boole
 /** The most any strength of wind multiplies a ship's speed by. */
 const fastestWind = (world: World) => Math.max(...world.sailing.strengthFactors.map(([, factor]) => factor));
 
+/** Kilometres in a straight line from where the ship lies to the anchorage of a port or settlement. */
+const awayKm = (world: World, from: Position, to: string) => distanceKm(
+  from, world.settlements.some((entry) => entry.id === to) ? settlementAnchorage(world, to) : anchorageOf(world, to),
+);
+
+/** The nearest settlement a course is listed to that is nearer than every port one is listed to. */
+export function nearerSettlement({ world, state, listed }: View): string | null {
+  const here = shipPosition(world, state);
+  const ports = Math.min(...openPorts(listed).map((port) => awayKm(world, here, port)), Infinity);
+  const near = listed.flatMap((command) =>
+    command.type === 'setCourse' && command.destination.kind === 'settlement' ? [command.destination.settlement] : [])
+    .map((id) => ({ id, km: awayKm(world, here, id) }))
+    .filter((each) => each.km < ports)
+    .sort((a, b) => a.km - b.km)[0];
+  return near?.id ?? null;
+}
+
+/** The days the food and water aboard will last. */
+const lasting = (world: World, state: GameState) => Math.min(foodDays(world, state), waterDays(world, state));
+
+/** The cheapest a good has been seen for sale, or nothing seen. */
+const seenCheapest = (world: World, state: GameState, good: string) => Math.min(
+  ...Object.entries(state.ledger).filter(([port]) => sellsGood(world, port, good)).map(([, entry]) => entry!.prices[good]!.buy),
+  Infinity,
+);
+
+/** The best a good has been seen to fetch. */
+const seenDearest = (state: GameState, good: string) =>
+  Math.max(...Object.values(state.ledger).map((entry) => entry!.prices[good]!.sell), 0);
+
+/**
+ * What a call at a settlement is expected to gain by what the ledger has seen: what it sells,
+ * carried to where it fetches most, and what it buys of the cargo aboard or of goods seen cheap.
+ */
+function callGain(world: World, state: GameState, id: string, margin: number): number {
+  const entry = world.settlements.find((each) => each.id === id)!;
+  const held = state.settlements[id]!;
+  const sold = seenDearest(state, entry.sells.good) - entry.sells.price;
+  let gain = sold > entry.sells.price * margin ? sold * held.stock : 0;
+  for (const row of entry.buys) {
+    const paid = seenCheapest(world, state, row.good);
+    if (row.price > paid * (1 + margin)) {
+      gain += (row.price - paid) * Math.min(held.wants[row.good]!, state.cargo[row.good] ?? 0);
+    }
+  }
+  return gain;
+}
+
 /** A trader: sells on arrival, sets the ship in order, picks a port, provisions, loads, sails. */
 function trader(settings: CareerRunsSettings, style: Style) {
   const rules = settings.trader;
@@ -233,8 +283,7 @@ function trader(settings: CareerRunsSettings, style: Style) {
     const arrival = dayNumber(state, world) + days * (1 + settings.seasonTrader.closingMarginFraction);
     const forecast = windForecast(world, state);
     return world.wind.closedZones.every((zone) => {
-      const polygon = zone.polygon.map(([longitude, latitude]) => ({ longitude, latitude }));
-      if (!insidePolygon(polygon, anchorage)) return true;
+      if (!closedWater(world, zone, anchorage)) return true;
       const closes = forecast.find((entry) => entry.id === `closes:${zone.id}`);
       return closes === undefined || arrival < closes.earliest;
     });
@@ -284,10 +333,84 @@ function trader(settings: CareerRunsSettings, style: Style) {
     return estimate.ok && provisioned(world, state, estimate.days);
   });
 
-  const next: Player = ({ world, state, listed }) => {
+  /** The port she is bound for by way of a settlement. */
+  let beyond: string | null = null;
+  /** Whether food and water have been seen to at the present settlement. */
+  let victualled = false;
+
+  /** A settlement lying little out of the way to `destination`, where the call should pay. */
+  function onTheWay(world: World, state: GameState, listed: readonly Command[], destination: string): string | null {
+    const here = shipPosition(world, state);
+    const there = anchorageOf(world, destination);
+    const straight = distanceKm(here, there);
+    const found = world.settlements.find((entry) => listed.some((command) => command.type === 'setCourse'
+      && command.destination.kind === 'settlement' && command.destination.settlement === entry.id)
+      && distanceKm(here, settlementAnchorage(world, entry.id)) + distanceKm(settlementAnchorage(world, entry.id), there)
+        <= straight * (1 + rules.callDetour)
+      && callGain(world, state, entry.id, rules.minMarginFraction) > 0);
+    return found?.id ?? null;
+  }
+
+  /** At a settlement: sells and buys what gains, takes on what the way ahead lacks, and goes on. */
+  function atSettlement({ world, state, listed }: View, id: string): Command {
+    const entry = world.settlements.find((each) => each.id === id)!;
+    for (const row of entry.buys) {
+      const spare = (state.cargo[row.good] ?? 0) - (style.court?.keep({ world, state, listed }, row.good) ?? 0);
+      const quantity = Math.min(spare, state.settlements[id]!.wants[row.good]!);
+      if (quantity > 0 && has(listed, 'sell') && row.price > seenCheapest(world, state, row.good) * (1 + rules.minMarginFraction)) {
+        return { type: 'sell', good: row.good, quantity };
+      }
+    }
+    const { good, price } = entry.sells;
+    if (style.court === undefined && has(listed, 'buy')
+      && seenDearest(state, good) > price * (1 + rules.minMarginFraction)) {
+      const quantity = most(
+        (n) => buyRefusal(world, state, good, n) === null && state.silver - n * price >= reserve(world, state),
+        state.settlements[id]!.stock,
+      );
+      if (quantity > 0) return { type: 'buy', good, quantity };
+    }
+    const here = shipPosition(world, state);
+    const open = openPorts(listed);
+    const nearest = [...open].sort((a, b) => awayKm(world, here, a) - awayKm(world, here, b))[0];
+    const bound = beyond !== null && open.includes(beyond) ? beyond : nearest;
+    if (bound === undefined) return has(listed, 'sleep') ? { type: 'sleep' } : { type: 'advanceTime', steps: world.config.stepsPerDay };
+    if (!victualled) {
+      victualled = true;
+      const estimate = estimateVoyage(world, state, { kind: 'port', port: bound });
+      if (estimate.ok) {
+        let { food, water } = shortfall(world, state, estimate.days);
+        while (food + water > 0 && suppliesRefusal(world, state, food, water) !== null) {
+          food = Math.floor(food * 0.8);
+          water = Math.floor(water * 0.8);
+        }
+        if (food + water > 0) return { type: 'buySupplies', food, water };
+      }
+    }
+    beyond = null;
+    return courseTo(bound);
+  }
+
+  const next: Player = (view) => {
+    const { world, state, listed } = view;
+    if (state.place.kind !== 'settlement') victualled = false;
+    if (state.place.kind === 'settlement') {
+      phase = 'sell';
+      port = null;
+      if (state.course !== null) return { type: 'advanceTime', steps: world.config.maxStepsPerCommand };
+      return atSettlement(view, state.place.settlement);
+    }
     if (state.place.kind === 'sea') {
       phase = 'sell';
       port = null;
+      // Short of food or water for what is left, she puts in at a settlement nearer than any city.
+      const refuge = state.course?.destinationSettlement === undefined
+        && (state.course === null || lasting(world, state) < courseDaysLeft(world, state)!)
+        && lasting(world, state) < world.sailing.lowStoresDays ? nearerSettlement(view) : null;
+      if (refuge !== null) {
+        beyond = state.course?.destinationPort ?? null;
+        return callAt(refuge);
+      }
       if (state.course !== null) return { type: 'advanceTime', steps: world.config.maxStepsPerCommand };
       const anywhere = openPorts(listed)[0];
       return anywhere === undefined ? { type: 'advanceTime', steps: world.config.stepsPerDay } : courseTo(anywhere);
@@ -415,6 +538,7 @@ function trader(settings: CareerRunsSettings, style: Style) {
       if (hands < 0) return { type: 'dismissCrew', count: -hands };
     }
 
+    // No scripted player puts food or water ashore (`putAshore`): each buys only what the voyage lacks.
     if (phase === 'supply') {
       phase = 'load';
       let { food, water } = shortfall(world, state, plan!.supplyDays);
@@ -438,7 +562,12 @@ function trader(settings: CareerRunsSettings, style: Style) {
     const destination = plan!.destination;
     phase = 'plan';
     // The season may have turned while the ship was being made ready.
-    return openPorts(listed).includes(destination) ? courseTo(destination) : { type: 'sleep' };
+    if (!openPorts(listed).includes(destination)) return { type: 'sleep' };
+    // Traders with no favours to keep and no set crossing call on the way where it pays.
+    const call = style.court === undefined && style.boundFor === undefined ? onTheWay(world, state, listed, destination) : null;
+    if (call === null) return courseTo(destination);
+    beyond = destination;
+    return callAt(call);
   };
 
   return { next, inPort: () => port };
@@ -1071,7 +1200,7 @@ function courtier(settings: CareerRunsSettings): Player {
   return (view) => {
     const { world, state, listed } = view;
     let newCall: number | null = null;
-    if (state.place.kind === 'sea') called = null;
+    if (state.place.kind !== 'port') called = null;
     else if (state.course === null && state.place.port !== called) {
       called = state.place.port;
       asked = false;
@@ -1099,7 +1228,7 @@ function courtier(settings: CareerRunsSettings): Player {
  * pays what can be paid to the house of the port before retiring.
  */
 export function windingUp({ world, state, listed }: View, paysSums = false): Command {
-  if (state.place.kind === 'sea') {
+  if (state.place.kind !== 'port') {
     if (state.course !== null) return { type: 'advanceTime', steps: world.config.stepsPerDay };
     const anywhere = openPorts(listed)[0];
     return anywhere === undefined ? { type: 'advanceTime', steps: world.config.stepsPerDay } : courseTo(anywhere);
@@ -1122,7 +1251,7 @@ function waiter(settings: CareerRunsSettings, home: string): Player {
   let restDays = 0;
   return (view) => {
     const { world, state, listed } = view;
-    if (state.place.kind === 'sea' || state.course !== null) {
+    if (state.place.kind !== 'port' || state.course !== null) {
       crossed = true;
       return crossing.next(view);
     }
@@ -1169,7 +1298,8 @@ function anything(settings: CareerRunsSettings, random: RandomState): Player {
   const rules = settings.random;
   return ({ world, state, listed: all }) => {
     // Retiring is left to the end date: picked by chance it would end every career in its first days.
-    const listed = all.filter((entry) => entry.type !== 'retire');
+    // Putting supplies ashore is left out too: no scripted player does it.
+    const listed = all.filter((entry) => entry.type !== 'retire' && entry.type !== 'putAshore');
     // Waiting can pass a year at a stroke, so it is picked less often than the rest.
     const types = [...new Set(listed.map((command) => command.type))];
     const weighted = types.flatMap((type) =>
@@ -1186,6 +1316,8 @@ function anything(settings: CareerRunsSettings, random: RandomState): Player {
         const destination = { kind: 'sea', position: pick(random, seaTiles(world)) } as const;
         return routeTo(world, state, destination).ok ? { ...command, destination } : command;
       }
+      case 'steer':
+        return { ...command, heading: nextFraction(random) * 360 };
       case 'hireCrew': {
         const affordable = Math.floor(state.silver / world.upkeep.hireCostPerCrew);
         return { ...command, count: upTo(Math.min(affordable, shipType(world, state.ship).crewMaximum - state.ship.crew)) };
@@ -1203,7 +1335,8 @@ function anything(settings: CareerRunsSettings, random: RandomState): Player {
       case 'buy':
         return { ...command, quantity: upTo(most((n) => buyRefusal(world, state, command.good, n) === null, 200)) };
       case 'sell':
-        return { ...command, quantity: upTo(Math.min(200, state.cargo[command.good] ?? 0)) };
+        // A settlement takes only so many.
+        return { ...command, quantity: upTo(most((n) => sellRefusal(world, state, command.good, n) === null, Math.min(200, state.cargo[command.good] ?? 0))) };
       case 'repair':
         return { ...command, points: upTo(affordableRepair(world, state)) };
       default:
@@ -1213,7 +1346,19 @@ function anything(settings: CareerRunsSettings, random: RandomState): Player {
 }
 
 /** A player with its own random source, so that its choices never disturb the game's draws. */
+/** Pirates alongside leave no choice but to answer: pay them when she can, else give up cargo. */
+export function answering(player: Player): Player {
+  return (view) => (view.state.meetings.caughtBy === null ? player(view)
+    : view.listed.find((command) => command.type === 'payPirates') ?? view.listed.find((command) => command.type === 'giveCargo')!);
+}
+
 export function makePlayer(name: PlayerName, seed: number, startPort: string, settings: CareerRunsSettings): Player {
+  const player = plainPlayer(name, seed, startPort, settings);
+  // The random player answers pirates as it does everything else: with either command listed.
+  return name === 'random' ? player : answering(player);
+}
+
+function plainPlayer(name: PlayerName, seed: number, startPort: string, settings: CareerRunsSettings): Player {
   switch (name) {
     case 'ledger-trader':
       return trader(settings, { readsSeason: false, upgrades: true }).next;

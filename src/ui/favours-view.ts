@@ -1,9 +1,9 @@
 // The favours held, the one that may be due soonest first, and the debts. The port has it as a screen and
 // the chart lays it over itself.
 
-import { careerOver, favoursByDeadline, favourVoyage, type Favour, type GameState, type World } from '../sim/index.ts';
+import { careerOver, coastInTheWay, favoursByDeadline, favourVoyage, type Favour, type GameState, type World } from '../sim/index.ts';
 import {
-  debtListWords, DEBTS_HEADING, FAVOURS_HEADING, heldTiles, listedByWords, listedName, listedTask, NO_FAVOURS,
+  coastWords, debtListWords, DEBTS_HEADING, FAVOURS_HEADING, heldTiles, listedByWords, listedName, listedTask, NO_FAVOURS,
   unbrokenNames, voyageWords, whereWords,
 } from './audience-words.ts';
 import { overFavourWords } from './career-words.ts';
@@ -15,6 +15,16 @@ export function favoursView(world: World, state: GameState): HTMLElement {
   const patronOf = (id: string) => world.patrons.patrons.find((patron) => patron.id === id)!;
   const line = (className: string, text: string) => element('p', { className, text: unbrokenNames(world, text) });
 
+  const saidCoasts = new Set<string>();
+
+  /** The line for a closed coast in the way, said on the first card it stops and not again. */
+  function coastLine(favour: Favour): HTMLElement[] {
+    const inTheWay = coastInTheWay(world, state, favour);
+    if (inTheWay === null || saidCoasts.has(inTheWay.coast)) return [];
+    saidCoasts.add(inTheWay.coast);
+    return [line('voyage warning coast-in-the-way', `\u26a0 ${coastWords(world, inTheWay)}`)];
+  }
+
   /** What is said under the figures. */
   function said(favour: Favour): HTMLElement[] {
     // No way or deadline is spoken of to a captain who can do no more.
@@ -24,6 +34,7 @@ export function favoursView(world: World, state: GameState): HTMLElement {
     const where = whereWords(world, favour, way);
     return [
       line('by', listedByWords(world, state, favour)),
+      ...coastLine(favour),
       ...(voyage === null ? [] : [line(voyage.late ? 'voyage warning' : 'voyage', voyage.text)]),
       ...(where === null ? [] : [line('where', where)]),
     ];

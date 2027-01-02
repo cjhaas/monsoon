@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mtepe: the small sewn boat, seen from above. Source art for the sailing view.
+  Units: 1 unit = 1 stage pixel. Bow up (north). Pivot at 0,0; viewBox centered on it.
+  Hull: bow at y = -35, stern at y = 23 (58 long, 17 wide before outlines). Rig: one square sail of matting, set across the hull.
+  Draw order, bottom to top: wake, hull, then ONE of the three sails groups.
+  Sails are drawn to starboard (right, bow up). Mirror the sails group left to right for
+  the other side; this goes for sails-full, sails-slack and sails-furled alike.
+  wake and hull are symmetric about x = 0 and are never mirrored.
+  wake is shown only with sails-full and sails-slack. It is the same at every speed.
+  sails-slack and sails-furled carry display="none" only so the file opens showing one
+  state; ignore that attribute when lifting the paths.
+  Every stroke uses round joins and round caps.
+  Largest distance from the pivot, outlines included:
+    hull with sails-furled (lying in port or hove to): 36.0
+    hull with sails-full or sails-slack, either side:  36.0
+    everything including the wake:                     40.0
+  Colors: hull #7A5230, open hull floor #C79A62, matting sail #DDBE7A, ink #1E1A17, vermilion #C8321E (stern sheet),
+          wake trail #688CC8 (the wave-mark blue), bow foam #BCC9E6.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-44 -44 88 88" width="88" height="88" xmlns:c2pa="http://c2pa.org/manifest">
+<g id="wake">
+  <path d="M-4 19 C-3 28 -1 35 0 40 C1 35 3 28 4 19Z" fill="#688CC8"/>
+  <path d="M-2 -34 C-5 -30 -7.5 -25 -9 -20" fill="none" stroke="#BCC9E6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M2 -34 C5 -30 7.5 -25 9 -20" fill="none" stroke="#BCC9E6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="hull">
+  <path d="M0 -35 C3 -27 8.5 -16 8.5 -3 C8.5 9 5.5 18 0 23 C-5.5 18 -8.5 9 -8.5 -3 C-8.5 -16 -3 -27 0 -35Z" fill="#7A5230" stroke="#1E1A17" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M0 -26 C2 -21 4.6 -13 4.6 -3 C4.6 6 3 13 0 17 C-3 13 -4.6 6 -4.6 -3 C-4.6 -13 -2 -21 0 -26Z" fill="#C79A62"/>
+  <path d="M-3.4 -17 L3.4 -17 M-4.5 -9 L4.5 -9 M-4.5 3 L4.5 3" fill="none" stroke="#7A5230" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M-4 8.5 L4 8.5 C3.4 12 2 15 0 17 C-2 15 -3.4 12 -4 8.5Z" fill="#C8321E" stroke="#1E1A17" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="0" cy="-5" r="1.7" fill="#1E1A17"/>
+</g>
+<g id="sails-full">
+  <path d="M-13 -10 C-7 -22 10 -20 14 -2 C7 -10 -4 -12 -13 -10Z" fill="#DDBE7A" stroke="#1E1A17" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="sails-slack" display="none">
+  <path d="M-12 -11 C-6 -17 8 -15 13 -3 C7 -9 -4 -11 -12 -11Z" fill="#DDBE7A" stroke="#1E1A17" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="sails-furled" display="none">
+  <path d="M-1.5 -22 C2.2 -13 4.2 -2 2 8 C-1.4 -1 -3.4 -13 -1.5 -22Z" fill="#DDBE7A" stroke="#1E1A17" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</svg>

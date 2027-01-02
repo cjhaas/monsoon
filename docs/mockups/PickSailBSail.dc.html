@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sailing, version B, sail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.l{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#5A4A3A}
+.lb{font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D9E0F2}
+.serif{font-family:'EB Garamond',Georgia,serif;font-weight:600}
+.b{height:56px;padding:0 30px;border-radius:8px;border:2px solid #1F3F8F;background:#FBF5E6;color:#1F3F8F;font:600 21px Inter,system-ui,sans-serif;cursor:pointer}
+.b.p{background:#1F3F8F;color:#FBF5E6}
+.sys{height:42px;padding:0 16px;border-radius:6px;border:1px solid #5A4A3A;background:#FBF5E6;color:#1E1A17;font:500 17px Inter,system-ui,sans-serif;cursor:pointer}
+.quiet{height:52px;padding:0 24px;border-radius:8px;border:1px solid #5A4A3A;background:transparent;color:#5A4A3A;font:500 19px Inter,system-ui,sans-serif;cursor:pointer}
+.tile{background:#FBF5E6;border:1px solid #A8884E;border-radius:8px;padding:14px 22px;display:flex;flex-direction:column;gap:2px}
+.v{font-family:'EB Garamond',Georgia,serif;font-size:38px;font-weight:600;line-height:1.1}
+.s{font-size:19px;color:#5A4A3A}
+.card{box-sizing:border-box;background:#FBF5E6;border:2px solid #1F3F8F;border-radius:10px;color:#1E1A17;font-family:Inter,system-ui,sans-serif;cursor:pointer;text-align:left}
+.frame{box-sizing:border-box;border:3px solid #C9982E;padding:5px;background:#FBF5E6}
+.frame img{display:block;width:100%;height:100%;box-sizing:border-box;border:1px solid #C8321E;object-fit:cover}
+.plate{box-sizing:border-box;background:#FBF5E6;border:1px solid #A8884E;border-radius:8px;position:absolute}
+.lab{position:absolute;background:#FBF5E6;border:1px solid #C8321E;padding:1px 12px 3px;font-family:'EB Garamond',Georgia,serif;font-weight:600;font-size:24px;line-height:1.2;white-space:nowrap;color:#1E1A17}
+.lab small{display:block;font:500 17px/1.25 Inter,system-ui,sans-serif;color:#5A4A3A}
+.sm{height:44px;padding:0 14px;border-radius:6px;border:2px solid #1F3F8F;background:#FBF5E6;color:#1F3F8F;font:600 18px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.sm.p{background:#1F3F8F;color:#FBF5E6}
+.v2{font-family:'EB Garamond',Georgia,serif;font-size:30px;font-weight:600;line-height:1.1;white-space:nowrap}
+.cell{display:flex;flex-direction:column;gap:1px;white-space:nowrap}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #F4EAD5; color: #1E1A17; font-family: Inter, system-ui, sans-serif">
+<img src="/_blob/5db7b220e5444174a3abafc6919c558f" alt="The same chart with a dark-hulled sail at the eastern edge of the clear circle. Sea that has not been visited is blank paper." style="position: absolute; left: 0; top: 0; width: 1920px; height: 1080px">
+<svg aria-hidden="true" viewBox="0 0 1920 1080" width="1920" height="1080" style="position: absolute; left: 0; top: 0">
+<circle cx="960" cy="559" r="390" fill="none" stroke="#FBF5E6" stroke-width="2" stroke-dasharray="3 9" stroke-linecap="round"></circle>
+<line x1="911" y1="608" x2="694" y2="825" stroke="#FBF5E6" stroke-width="3" stroke-dasharray="14 10" stroke-linecap="round"></line>
+<path d="M678,841 L706,827 L692,813 Z" fill="#FBF5E6"></path>
+<line x1="960" y1="559" x2="868" y2="509" stroke="#FBF5E6" stroke-width="2" stroke-dasharray="4 8" stroke-linecap="round"></line><path d="M868,509 l0,30 l8,-8 l7,15 l6,-3 l-7,-15 l11,0 Z" fill="#FFFFFF" stroke="#1E1A17" stroke-width="1.5" stroke-linejoin="round"></path>
+</svg>
+<div class="lab" style="right: 805px; top: 184px">Mogadishu</div><div class="lab" style="right: 953px; top: 269px">Merca<small>settlement</small></div><div class="lab" style="right: 1146px; top: 425px">Barawa<small>settlement, half a day off</small></div>
+<div class="lab" style="left: 1319px; top: 667px">Unknown sail<small>about a day off, closing</small></div>
+<div class="lab" style="right: 1066px; top: 545px; border-color: #1F3F8F">Click to steer for Barawa</div>
+<div class="plate" style="right: 36px; top: 32px; padding: 10px 12px; display: flex; gap: 6px">
+<button class="sm" style="border-width: 1px; font-weight: 500">Chart</button><button class="sm" style="border-width: 1px; font-weight: 500">Ledger</button>
+</div>
+
+<div class="plate" style="left: 50%; transform: translateX(-50%); bottom: 126px; padding: 10px 22px 10px 20px; border-left: 8px solid #C8321E; font-size: 21px; font-weight: 600; white-space: nowrap">Sail sighted to the east-south-east. Slowed to 1x.</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 104px; box-sizing: border-box; background: #FBF5E6; border-top: 4px solid #C9982E; padding: 0 36px; display: flex; align-items: center; gap: 30px">
+<div class="cell"><div class="v2">16 December 1480</div><div class="s">Day 3 out of Mogadishu</div></div>
+<div style="width: 1px; height: 60px; background: #A8884E"></div>
+<div style="display: flex; align-items: center; gap: 12px"><svg viewBox="-116 -116 232 232" width="92" height="92" role="img" aria-label="Compass. Heading south-west. Wind from the north-east." style="flex-shrink: 0"><circle r="112" fill="#FFFFFF" stroke="#1E1A17" stroke-width="1.5"></circle><circle r="100" fill="none" stroke="#A8884E" stroke-width="1"></circle><line x1="0.0" y1="-80.0" x2="0.0" y2="-100.0" stroke="#1E1A17" stroke-width="2"></line><line x1="33.7" y1="-81.3" x2="38.3" y2="-92.4" stroke="#1E1A17" stroke-width="1"></line><line x1="56.6" y1="-56.6" x2="70.7" y2="-70.7" stroke="#1E1A17" stroke-width="2"></line><line x1="81.3" y1="-33.7" x2="92.4" y2="-38.3" stroke="#1E1A17" stroke-width="1"></line><line x1="80.0" y1="0.0" x2="100.0" y2="0.0" stroke="#1E1A17" stroke-width="2"></line><line x1="81.3" y1="33.7" x2="92.4" y2="38.3" stroke="#1E1A17" stroke-width="1"></line><line x1="56.6" y1="56.6" x2="70.7" y2="70.7" stroke="#1E1A17" stroke-width="2"></line><line x1="33.7" y1="81.3" x2="38.3" y2="92.4" stroke="#1E1A17" stroke-width="1"></line><line x1="0.0" y1="80.0" x2="0.0" y2="100.0" stroke="#1E1A17" stroke-width="2"></line><line x1="-33.7" y1="81.3" x2="-38.3" y2="92.4" stroke="#1E1A17" stroke-width="1"></line><line x1="-56.6" y1="56.6" x2="-70.7" y2="70.7" stroke="#1E1A17" stroke-width="2"></line><line x1="-81.3" y1="33.7" x2="-92.4" y2="38.3" stroke="#1E1A17" stroke-width="1"></line><line x1="-80.0" y1="0.0" x2="-100.0" y2="0.0" stroke="#1E1A17" stroke-width="2"></line><line x1="-81.3" y1="-33.7" x2="-92.4" y2="-38.3" stroke="#1E1A17" stroke-width="1"></line><line x1="-56.6" y1="-56.6" x2="-70.7" y2="-70.7" stroke="#1E1A17" stroke-width="2"></line><line x1="-33.7" y1="-81.3" x2="-38.3" y2="-92.4" stroke="#1E1A17" stroke-width="1"></line><path d="M0,-91 A91,91 0 0 1 91,0" fill="none" stroke="#A3281A" stroke-width="20"></path><g transform="rotate(45)"><path d="M0,-98 L0,-52" stroke="#7A5200" stroke-width="5" stroke-linecap="round"></path><path d="M-11,-58 L0,-38 L11,-58 Z" fill="#7A5200"></path></g><g transform="rotate(225)"><path d="M-9,0 L0,-78 L9,0 Z" fill="#1F3F8F" stroke="#1E1A17" stroke-width="1"></path><path d="M-9,0 L0,22 L9,0 Z" fill="#FBF5E6" stroke="#1E1A17" stroke-width="1"></path></g><circle r="5" fill="#C9982E" stroke="#1E1A17" stroke-width="1"></circle></svg>
+<div class="cell"><div class="l">Heading</div><div class="v2">South-west</div></div></div>
+<div class="cell"><div class="l">Wind</div><div class="v2">From the north-east</div><div class="s" style="font-size: 17px">Slow inside the red arc</div></div>
+<div class="cell"><div class="l">Speed</div><div class="v2">170 km a day</div></div>
+<div style="width: 1px; height: 60px; background: #A8884E"></div>
+<div class="cell"><div class="l">Food and water</div><div class="v2">23 days</div></div>
+<div class="cell"><div class="l">Hull</div><div class="v2">100%</div></div>
+<div style="flex: 1 1 0"></div>
+<div style="display: flex; gap: 6px"><button class="sm" style="min-width: 58px">Pause</button><button class="sm p" style="min-width: 58px">1x</button><button class="sm" style="min-width: 58px">2x</button><button class="sm" style="min-width: 58px">4x</button><button class="sm" style="min-width: 58px">8x</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

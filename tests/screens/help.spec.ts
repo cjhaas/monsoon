@@ -4,10 +4,22 @@ import { toSave } from '../../src/sim';
 import { HELP } from '../../src/ui/help';
 import { newState, testWorld } from '../rules/helpers';
 import { expect, test, type Game } from './fixtures';
+import { offBarawa } from './settlement-states';
+import { chartFromSea, openPlanningChart, sailAndReturn } from './to-chart';
 
 const world = testWorld();
 const QUERY = 'debug=1&seed=1';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+/** Each of the keys opens what is named, and Escape comes back to the port. */
+async function byKey(page: Page, keys: readonly string[], shows: ReturnType<Page['locator']>): Promise<void> {
+  for (const key of keys) {
+    await page.keyboard.press(key);
+    await expect(shows).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Market', exact: true })).toBeVisible();
+  }
+}
 
 const help = (page: Page) => page.getByRole('dialog', { name: 'Controls' });
 const view = (page: Page) => page.evaluate(() => window.monsoonChart!.view());
@@ -56,7 +68,7 @@ const CHECKS: Record<string, (game: Game) => Promise<void>> = {
     }
   },
   async follow({ page }) {
-    for (const [key, on] of [['f', true], ['F', false]] as const) {
+    for (const [key, on] of [['Home', true], ['Home', false]] as const) {
       await page.keyboard.press(key);
       expect((await clock(page)).following).toBe(on);
     }
@@ -101,8 +113,61 @@ const CHECKS: Record<string, (game: Game) => Promise<void>> = {
   async whole({ page }) {
     await page.keyboard.press('+');
     const closer = (await view(page)).ppd;
-    await page.keyboard.press('Home');
+    await page.keyboard.press('0');
     expect((await view(page)).ppd).toBeLessThan(closer);
+  },
+  async backToShip({ page }) {
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.sea-screen')).toBeVisible();
+  },
+  async settlements({ page }) {
+    // Off Barawa, which has been sighted: its huts on the chart propose a course there.
+    await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, offBarawa()));
+    await button(page, 'Load').click();
+    await button(page, 'Load Slot 1').click();
+    const ask = button(page, 'Load it');
+    if (await ask.isVisible()) await ask.click();
+    await chartFromSea(page);
+    await onChart(page);
+    const { huts } = (await page.evaluate(() => window.monsoonChart!.drawn()!)).settlements.find((each) => each.id === 'barawa')!;
+    const box = (await page.locator('.chart-map').boundingBox())!;
+    const scale = box.width / MAP_WIDTH;
+    await page.mouse.click(box.x + (huts.x + huts.width / 2) * scale, box.y + (huts.y + huts.height / 2) * scale);
+    await expect(page.locator('#proposal-destination')).toHaveText('To Barawa');
+    await page.keyboard.press('Escape');
+  },
+  async market({ page }) {
+    await byKey(page, ['m', 'M'], page.locator('.goods'));
+  },
+  async tavern({ page }) {
+    await byKey(page, ['t', 'T'], page.locator('.tavern'));
+  },
+  async shipyard({ page }) {
+    await byKey(page, ['y', 'Y'], page.locator('.yard'));
+  },
+  async wait({ page }) {
+    await byKey(page, ['w', 'W'], page.locator('.wait'));
+  },
+  async calendar({ page }) {
+    await byKey(page, ['c', 'C'], page.locator('.calendar-view'));
+  },
+  async save({ page }) {
+    await byKey(page, ['F5'], page.getByRole('heading', { name: 'Save', exact: true }));
+  },
+  async load({ page }) {
+    await byKey(page, ['F9'], page.getByRole('heading', { name: 'Load', exact: true }));
+  },
+  async sleep({ page }) {
+    const step = () => page.evaluate(() => window.monsoonGame!.state()!.step);
+    const before = await step();
+    await page.keyboard.press('d');
+    await expect.poll(step).toBe(before + world.config.stepsPerDay);
+  },
+  async setSail({ page }) {
+    await page.keyboard.press('s');
+    await expect(page.locator('.sea-screen')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Market')).toBeVisible();
   },
   async audience({ page }) {
     for (const key of ['a', 'A']) {
@@ -142,6 +207,18 @@ const CHECKS: Record<string, (game: Game) => Promise<void>> = {
     await expect(chosen).toHaveAttribute('id', `good-${world.goods[0]!.id}`);
     await page.keyboard.press('Escape');
   },
+  async ledger({ page }) {
+    await page.keyboard.press('l');
+    await button(page, 'I\u2019m selling').click();
+    await expect(button(page, 'I\u2019m selling')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Pepper').click();
+    await expect(page.locator('.ledger-page')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ledger')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Market')).toBeVisible();
+    await expect(page.locator('.ledger-view')).toHaveCount(0);
+  },
   async leave({ page }) {
     for (const name of ['Market', 'Tavern', 'Shipyard', 'Wait for the wind', 'Wind calendar', 'Ledger', 'Save', 'Load']) {
       await button(page, name).click();
@@ -152,7 +229,7 @@ const CHECKS: Record<string, (game: Game) => Promise<void>> = {
   async focus({ page }) {
     await button(page, 'Market').focus();
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: 'Audience (A)' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Audience' })).toBeFocused();
   },
   async press({ page }) {
     for (const key of ['Enter', ' ']) {
@@ -198,11 +275,13 @@ test('every control the help lists does what it says', async ({ open }) => {
 
   await button(page, 'New game').click();
   await button(page, 'Begin').click();
-  const inPort = ['In port', 'Anywhere'];
-  await button(page, 'Set sail').click();
+  const inPort = ['In port', 'Port, sea and chart'];
+  await openPlanningChart(page);
   await onChart(page);
   for (const { id } of HELP[0]!.entries) {
     await CHECKS[id]!(game);
+    // A course sailed goes to the sailing view; these are the planning chart's controls.
+    if (await page.locator('.sea-screen').count()) await chartFromSea(page);
     await onChart(page);
   }
   // Back to a ship in port for the rest.
@@ -215,30 +294,35 @@ test('every control the help lists does what it says', async ({ open }) => {
 test('the help opens from its buttons, and lists full screen only in the app', async ({ open }) => {
   const game = await open(QUERY);
   const page = await sized(game);
+  // Opened by the keys, so that the focus has a button to come back to on the sea screens too.
   const check = async () => {
-    await button(page, 'Help (F1)').click();
+    await button(page, 'Help').focus();
+    await page.keyboard.press('Enter');
     await expect(help(page)).toBeVisible();
     await expect(page.locator('#help-fullScreen')).toHaveCount(game.app ? 1 : 0);
     await expect(help(page).locator('.help-note')
-      .filter({ hasText: 'Each good is sold only in the ports it comes from, and every port buys all of them.' })).toBeVisible();
+      .filter({ hasText: 'Each good is sold only in the ports it comes from, and every city buys all of them.' })).toBeVisible();
+    // The group says where its keys work, and does not claim that they work anywhere.
+    await expect(help(page).getByRole('heading', { name: 'Port, sea and chart' })).toBeVisible();
+    await expect(help(page).getByRole('heading', { name: 'Anywhere' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(help(page)).toHaveCount(0);
-    await expect(button(page, 'Help (F1)')).toBeFocused();
+    await expect(button(page, 'Help')).toBeFocused();
   };
   await check();
   await button(page, 'New game').click();
   await button(page, 'Begin').click();
   await check();
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await check();
-  await button(page, 'Help (F1)').click();
+  await button(page, 'Help').click();
   await expect(page.locator('#help-hull'))
     .toHaveText('Gales at sea and a closed coast in its season damage the hull. A shipyard in port mends it.');
 });
 
 test('the help’s Close button stands as far from the lower edge as from the side', async ({ open }) => {
   const page = await sized(await open(QUERY));
-  await button(page, 'Help (F1)').click();
+  await button(page, 'Help').click();
   const card = (await help(page).boundingBox())!;
   const close = (await button(page, 'Close').boundingBox())!;
   const side = close.x - card.x;
@@ -250,7 +334,7 @@ test('over the chart the help stops the days, and gives them back', async ({ ope
   await onChart(page);
   const { x, y } = await atSea(page);
   await page.mouse.click(x, y);
-  await button(page, 'Sail this course').click();
+  await sailAndReturn(page);
   await page.keyboard.press('4');
   const step = () => page.evaluate(() => window.monsoonChart!.state().step);
   await expect.poll(step).toBeGreaterThan(0);

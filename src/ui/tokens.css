@@ -25,6 +25,9 @@
   --colour-hull: #7A5230;
   --colour-white: #FAF7EE;
   --colour-disabled: #E8DCC0;
+  /* Laid over sea seen before and now out of sight, at the strength in data/chart.json. */
+  --colour-wash: #D8D0BC;
+  --colour-margin: #241D17;
   /* Text on lapis: labels and notes, and the port's name on the side panel. */
   --colour-pale-blue: #D9E0F2;
   --colour-bright-gold: #E9C46A;
@@ -32,6 +35,17 @@
   --colour-edge: #A8884E;
   --colour-rule: #D9C9A0;
   --colour-emblem-field: #16306F;
+  /* The ledger: how good a price is, strongest first, when selling and when buying. */
+  --colour-sell-tint-1: #EBAE62;
+  --colour-sell-tint-2: #F4D09F;
+  --colour-sell-tint-3: #F8E2BE;
+  --colour-buy-tint-1: #8FA9E4;
+  --colour-buy-tint-2: #BCCDF1;
+  --colour-buy-tint-3: #D8E1F7;
+  /* The bars of the ledger's two lists, decoration only. */
+  --colour-sell-bar: #B8621F;
+  --colour-sell-track: #EADCC3;
+  --colour-buy-track: #DDE3F1;
 
   --font-heading: 'EB Garamond', serif;
   --font-body: 'Inter', sans-serif;
@@ -52,6 +66,7 @@
   --stage-width: 1920px;
   --stage-height: 1080px;
   --chart-width: 1424px;
+  --rail-height: 104px;
   --panel-width: 496px;
   --button-width: 360px;
   --list-width: 960px;

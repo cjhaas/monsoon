@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  checkInvariants, dispatch, fromSave, hashState, readSummary, SAVE_VERSION, seedRandom, toSave,
-  type Command, type GameState, type Migrations,
+  anchorageOf, checkInvariants, daysOut, dispatch, distanceKm, fromSave, hashState, isSea, readSummary, SAVE_VERSION, seedRandom,
+  shipPosition, tileCentre, tileSeen, toSave, freshMeetings,
+  type Command, type GameState, type Migrations, type Position,
 } from '../../src/sim';
 import { newState } from './helpers';
 import { fixedWorld } from './fixed-data';
@@ -66,7 +68,7 @@ describe('saving and loading', () => {
   });
 
   it('gives back states reached by random play, at sea and in port', () => {
-    const seen = { port: 0, sea: 0 };
+    const seen = { port: 0, sea: 0, settlement: 0 };
     for (let seed = 1; seed <= 3; seed += 1) {
       for (const state of randomGame(seed, 300).states) {
         seen[state.place.kind] += 1;
@@ -89,7 +91,7 @@ describe('saving and loading', () => {
 
   it('gives a summary of the game, in port and at sea', () => {
     const world = fixedWorld();
-    const state = Object.assign(newState(world, 1), { step: 13, silver: 77 });
+    const state = Object.assign(newState(world, 1), { step: 3 * world.config.stepsPerDay + 1, silver: 77 });
     expect(readSummary(toSave(world, state))).toEqual({ ok: true, summary: { port: 'calicut', day: 3, silver: 77 } });
     state.place = { kind: 'sea', position: { longitude: 65, latitude: 10 } };
     expect(readSummary(toSave(world, state))).toEqual({ ok: true, summary: { port: null, day: 3, silver: 77 } });
@@ -193,6 +195,18 @@ describe('migrations', () => {
 /** The text of a save of an older version, made from a game as it is now, less what it did not have. */
 function olderSave(version: number, state: GameState, strip: (old: Record<string, unknown>) => void = () => {}): string {
   const old = structuredClone(state) as unknown as Record<string, unknown>;
+  if (version < 12) {
+    delete old['meetings'];
+    // Those games counted four steps to a day.
+    old['step'] = state.step / (world.config.stepsPerDay / 4);
+  }
+  if (version < 11) delete old['settlements'];
+  if (version < 10) {
+    delete old['heading'];
+    delete old['departed'];
+    delete old['departureUnknown'];
+    delete old['seen'];
+  }
   if (version < 9) {
     delete old['portsCalled'];
     delete old['voyages'];
@@ -234,6 +248,53 @@ function olderSave(version: number, state: GameState, strip: (old: Record<string
 const resting = (port: string) =>
   Object.fromEntries(world.economy.markets.filter((row) => row.port === port).map((row) => [row.good, row.stock]));
 
+describe('a version 9 save', () => {
+  /** By hand: every sea tile within sight of any of these, as "column,row". */
+  function within(...positions: Position[]): string[] {
+    const found: string[] = [];
+    for (let row = 0; row < world.grid.rows; row += 1) {
+      for (let column = 0; column < world.grid.columns; column += 1) {
+        const center = tileCentre(world.grid, column, row);
+        if (isSea(world.grid, column, row) && positions.some((at) => distanceKm(at, center) <= world.sailing.sightKm)) {
+          found.push(`${column},${row}`);
+        }
+      }
+    }
+    return found;
+  }
+  function seenTiles(state: GameState): string[] {
+    const found: string[] = [];
+    for (let row = 0; row < world.grid.rows; row += 1) {
+      for (let column = 0; column < world.grid.columns; column += 1) if (tileSeen(state, column, row)) found.push(`${column},${row}`);
+    }
+    return found;
+  }
+
+  it('written by the game of that version is read, with no heading and what its ports can see', () => {
+    const text = readFileSync(new URL('./fixtures/save-before-goods-sources.json', import.meta.url), 'utf8');
+    const written = JSON.parse(text) as Document;
+    expect(written.version).toBe(9);
+    const read = loaded(text);
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect([read.heading, read.departed, read.departureUnknown]).toEqual([null, null, false]);
+    expect(read.place).toEqual(written.state.place);
+    expect(seenTiles(read)).toEqual(within(...written.state.portsCalled.map((port) => anchorageOf(world, port))));
+  });
+
+  it('made at sea has no record of leaving port until it makes one', () => {
+    const state = newState(world, 1);
+    play(state, { type: 'setCourse', destination: { kind: 'port', port: 'mombasa' } });
+    play(state, { type: 'advanceTime', steps: 8 * world.config.stepsPerDay });
+    const read = loaded(olderSave(9, state));
+    expect(checkInvariants(world, read)).toEqual([]);
+    expect([read.heading, read.departed, read.departureUnknown, daysOut(read, world)]).toEqual([null, null, true, null]);
+    // Nothing of the way sailed is remembered: only the ship's place and the port called at.
+    expect(seenTiles(read)).toEqual(within(shipPosition(world, read), anchorageOf(world, 'calicut')));
+    while (read.course !== null) play(read, { type: 'advanceTime', steps: world.config.stepsPerDay });
+    expect([read.departureUnknown, checkInvariants(world, read)]).toEqual([false, []]);
+  });
+});
+
 describe('a version 8 save', () => {
   it('is read still sailing, its ports and voyages reckoned from the ledger', () => {
     const state = newState(world, 1);
@@ -247,7 +308,7 @@ describe('a version 8 save', () => {
     const read = loaded(text);
     expect(checkInvariants(world, read)).toEqual([]);
     expect([read.portsCalled, read.voyages, read.retired]).toEqual([['aden', 'calicut', 'colombo'], 4, null]);
-    expect({ ...read, portsCalled: null, voyages: 0 }).toEqual({ ...state, portsCalled: null, voyages: 0 });
+    expect({ ...read, portsCalled: null, voyages: 0, seen: null }).toEqual({ ...state, portsCalled: null, voyages: 0, seen: null });
     expect(readSummary(text)).toEqual({ ok: true, summary: { port: 'calicut', day: 40, silver: state.silver } });
   });
 });
@@ -325,7 +386,7 @@ describe('a version 4 save', () => {
     expect(checkInvariants(world, read)).toEqual([]);
     // Kilwa was never seen, so never called on, whatever the save says.
     state.patrons['kilwa']!.lastCallDay = null;
-    expect(read).toEqual({ ...state, portsCalled: ['aden', 'calicut'], voyages: 1 });
+    expect({ ...read, seen: null }).toEqual({ ...state, portsCalled: ['aden', 'calicut'], voyages: 1, seen: null });
     expect(read.favours).toEqual([]);
     expect(read.nextFavourId).toBe(1);
   });
@@ -357,7 +418,11 @@ describe('a version 2 save', () => {
   it('is read, Malindi and Cochin given their markets and every market at rest', () => {
     const state = newState(world, 1);
     play(state, { type: 'setCourse', destination: { kind: 'port', port: 'mombasa' } });
-    play(state, { type: 'advanceTime', steps: 10 * world.config.stepsPerDay });
+    // A run stops where something comes into sight, so ten days may take several.
+    const tenth = state.step + 10 * world.config.stepsPerDay;
+    while (state.step < tenth) play(state, { type: 'advanceTime', steps: tenth - state.step });
+    // Nothing at sea was written.
+    state.meetings = freshMeetings();
     const text = olderSave(2, state);
     const read = loaded(text);
     expect(checkInvariants(world, read)).toEqual([]);
@@ -365,7 +430,9 @@ describe('a version 2 save', () => {
     // Written before goods had sources, so no stock of the old markets is kept.
     expect(state.markets['mombasa']).not.toEqual(resting('mombasa'));
     for (const port of world.ports) expect(read.markets[port.id], port.id).toEqual(resting(port.id));
-    expect({ ...read, markets: null, patrons: null }).toEqual({ ...state, markets: null, patrons: null });
+    // At sea, and when it left port was not written.
+    expect({ ...read, markets: null, patrons: null, seen: null })
+      .toEqual({ ...state, markets: null, patrons: null, seen: null, departed: null, departureUnknown: true });
     expect(readSummary(text)).toEqual({ ok: true, summary: { port: null, day: 10, silver: state.silver } });
   });
 });
@@ -381,7 +448,8 @@ describe('a version 1 save', () => {
     });
     const read = loaded(text);
     // Patrons came later: see the version 3 save.
-    expect({ ...read, patrons: null }).toEqual({ ...state, patrons: null, portsCalled: ['calicut', 'colombo'], voyages: 1 });
+    expect({ ...read, patrons: null, seen: null })
+      .toEqual({ ...state, patrons: null, portsCalled: ['calicut', 'colombo'], voyages: 1, seen: null });
     expect(checkInvariants(world, read)).toEqual([]);
   });
 });

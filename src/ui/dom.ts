@@ -12,28 +12,54 @@ export function element<K extends keyof HTMLElementTagNameMap>(
   return made;
 }
 
-export function button(text: string, onClick: () => void, className?: string): HTMLButtonElement {
+export function button(text: string, onClick: (event: MouseEvent) => void, className?: string): HTMLButtonElement {
   const made = element('button', className === undefined ? { text } : { text, className });
   made.type = 'button';
   made.addEventListener('click', onClick);
   return made;
 }
 
-/** A number chosen with − and +, or typed: whole and at least 1. */
-export function counter(name: string, onChange: () => void) {
+/**
+ * Where a counter's number may go: typed, or set by a button beside it, as far as `typed`;
+ * by + as far as `plus`.
+ */
+export interface CountLimits {
+  typed: () => number;
+  plus: () => number;
+}
+
+/**
+ * A number chosen with − and +, or typed: whole and at least 1, where − goes dead. Without
+ * limits, a box with nothing usable in it counts as 1. With them, + goes dead at its limit, a
+ * larger number typed is brought down to the typed one, and a box with nothing usable in it (empty,
+ * nought, negative, letters) counts as 0; a decimal counts as its whole part.
+ */
+export function counter(name: string, onChange: () => void, limits?: CountLimits) {
   let value = 1;
+  const top = () => Math.max(1, limits?.typed() ?? Number.POSITIVE_INFINITY);
+  const stop = () => Math.max(1, limits?.plus() ?? Number.POSITIVE_INFINITY);
   const box = element('input', { className: 'quantity' });
   box.inputMode = 'numeric';
   box.value = '1';
   box.setAttribute('aria-label', name);
   const set = (to: number) => {
-    value = Math.max(1, to);
+    value = Math.min(top(), Math.max(1, to));
     box.value = String(value);
+    mark();
     onChange();
   };
-  box.addEventListener('input', () => {
+  const read = () => {
+    if (limits !== undefined) return /^\s*\d+(\.\d*)?\s*$/.test(box.value) ? Math.trunc(Number(box.value)) : 0;
     const typed = Number.parseInt(box.value, 10);
-    value = Number.isSafeInteger(typed) && typed > 0 ? typed : 1;
+    return Number.isSafeInteger(typed) && typed > 0 ? typed : 1;
+  };
+  box.addEventListener('input', () => {
+    value = read();
+    if (value > top()) {
+      value = top();
+      box.value = String(value);
+    }
+    mark();
     onChange();
   });
   box.addEventListener('change', () => set(value));
@@ -41,7 +67,23 @@ export function counter(name: string, onChange: () => void) {
   const more = button('+', () => set(value + 1), 'quiet small');
   less.setAttribute('aria-label', `One less: ${name}`);
   more.setAttribute('aria-label', `One more: ${name}`);
-  return { group: element('div', { className: 'amount' }, less, box, more), set, value: () => value };
+  function mark(): void {
+    for (const [control, dead] of [[less, value <= 1], [more, value >= stop()]] as const) {
+      // A dead button cannot keep the focus: it goes to the number.
+      if (dead && document.activeElement === control) box.focus();
+      control.disabled = dead;
+    }
+  }
+  mark();
+  /** Brings the number down if the most has fallen since it was chosen. Tells no one. */
+  const limit = () => {
+    if (value > top()) {
+      value = top();
+      box.value = String(value);
+    }
+    mark();
+  };
+  return { group: element('div', { className: 'amount' }, less, box, more), set, limit, value: () => value };
 }
 
 /** The layers laid over screens, the topmost last: only it hears the keys. */
@@ -49,6 +91,20 @@ const layers: HTMLElement[] = [];
 
 /** Whether a cover lies over the screen: a screen\u2019s own keys must then leave the key to it. */
 export const covered = () => layers.length > 0;
+
+// An open question is answered by Escape and nothing else: its Cancel button carries
+// `data-escape`. Heard here, ahead of every cover and screen, as this is loaded before any of them.
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const cancel = [...document.querySelectorAll<HTMLButtonElement>('button[data-escape]')]
+      .filter((each) => !each.closest('[inert]') && each.checkVisibility()).at(-1);
+    if (cancel === undefined) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    cancel.click();
+  }, { capture: true });
+}
 
 /**
  * Lays a cover over what is on the root, which keeps everything as it was but cannot be used.

@@ -51,7 +51,7 @@ export async function runSmoke(app: App, show: Show, host: MonsoonApi): Promise<
         act({ type: 'advanceTime', steps: Math.min(STEPS - (state.step - from), world.config.maxStepsPerCommand) });
         if (state.step === before) throw new Error(`time stopped at step ${before}`);
       }
-      return `at step ${state.step}, ${state.place.kind === 'sea' ? 'at sea' : `in ${state.place.port}`}`;
+      return `at step ${state.step}, ${state.place.kind === 'port' ? `in ${state.place.port}` : 'at sea'}`;
     });
     await run('save', async () => {
       // Twice, so that the second moves a save aside: the renames a player's saves go through.
@@ -75,9 +75,11 @@ export async function runSmoke(app: App, show: Show, host: MonsoonApi): Promise<
       return `hash ${wanted} of ${versions.length} versions`;
     });
     await run('draw the chart', async () => {
-      app.openPaused = true;
-      show('chart');
+      app.clock.paused = true;
+      show('sea');
       await document.fonts.ready;
+      await drawn();
+      show('chart');
       await drawn();
       return 'drawn';
     });

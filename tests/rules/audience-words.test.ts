@@ -66,7 +66,7 @@ describe('the audience’s words', () => {
 
   it('says what the captain has here', () => {
     expect(standingHereWords(false, false, null)).toEqual([]);
-    expect(standingHereWords(true, true, 'Patrician')).toEqual(['better prices', 'cheaper repairs and ships', 'the title Patrician']);
+    expect(standingHereWords(true, true, 'Patrician')).toEqual(['better prices', 'repairs and ships for less', 'the title Patrician']);
   });
 
   it('says why nothing is on offer', () => {
@@ -326,7 +326,7 @@ describe('the standing', () => {
     });
     expect(nextLevel(world, 'trusted')).toEqual({
       label: 'At Favored you get',
-      gets: ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
+      gets: ['A title', 'Repairs and ships for less', 'Great favors may be asked', 'The right to buy a compound'],
       how: null,
     });
     expect(nextLevel(world, 'favoured')).toEqual({

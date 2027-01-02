@@ -6,7 +6,7 @@ import '@fontsource/inter/600.css';
 import './tokens.css';
 import './screens.css';
 import type { MonsoonApi } from '../shell/api.ts';
-import { newGame, type GameState } from '../sim/index.ts';
+import { newGame, type GameState, type World } from '../sim/index.ts';
 import type { ScreenName } from './app.ts';
 import { createBrowserApi } from '../shell/browser-api.ts';
 import { DATA } from './data.ts';
@@ -14,6 +14,7 @@ import { loadWorld } from './load-world.ts';
 import { fitStage } from './scale.ts';
 import { chooseSeed } from './seed.ts';
 import { runSmoke } from './smoke.ts';
+import { listenForButtonKeys } from './button-keys.ts';
 import { GAME_KEYS, openHelp } from './help.ts';
 import { dataErrorScreen } from './screens/data-error.ts';
 import { partsSheet } from './screens/parts-sheet.ts';
@@ -48,21 +49,40 @@ function fit(): void {
 window.addEventListener('resize', fit);
 fit();
 
+function nothingAppears(of: World): World {
+  const { trader, pirates, squall } = of.meetings;
+  const none = { coastChance: 0, openChance: 0 };
+  return {
+    ...of,
+    reefs: [],
+    meetings: { ...of.meetings, trader: { ...trader, ...none }, pirates: { ...pirates, ...none }, squall: { ...squall, ...none } },
+  };
+}
+
 const built = loadWorld(DATA);
 if (built.ok) {
-  const { world } = built;
+  const asked = new URLSearchParams(window.location.search);
+  const debug = asked.get('debug') === '1';
+  // `&calm=1`, with `debug=1`: nothing appears at sea and there are no reefs, for tests that time or follow a voyage.
+  const world = debug && asked.get('calm') === '1' ? nothingAppears(built.world) : built.world;
   // In a plain browser the stand-in takes the preload object's place, under the same name.
   const host = (window.monsoon ??= createBrowserApi(window.localStorage, world.config.saveVersionsKept));
-  const asked = new URLSearchParams(window.location.search);
-  const app = createApp(world, host, asked.get('debug') === '1');
+  const app = createApp(world, host, debug);
   const show = screenSwitcher(stage, app);
   host.onCloseAsked?.(() => void app.beforeClose().then(() => host.closeReady?.()));
   // Ahead of every screen and cover, so that F1 is heard whatever is on top.
   window.addEventListener('keydown', (event) => {
+    // With Ctrl, Alt or Meta held, a function key is not the game's.
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    // The game's function keys are never the browser's: F5 would load the page again.
+    const ours: readonly string[] = [...GAME_KEYS.save, ...GAME_KEYS.load];
+    if (ours.includes(event.key)) event.preventDefault();
     if (!(GAME_KEYS.help as readonly string[]).includes(event.key)) return;
     event.preventDefault();
     openHelp(stage, app);
   }, { capture: true });
+  // Before any screen listens, so that a button's key is heard the same way on each.
+  listenForButtonKeys(stage);
   if (app.debug) {
     window.monsoonGame = {
       state: () => structuredClone(app.state),
@@ -85,7 +105,7 @@ if (built.ok) {
   }
   // `?screen=chart` (with `&view=whole` or `close`) or the name of a screen of the port goes
   // straight there in a new game, for tests; `&port=` says where it starts.
-  const screens = ['chart', 'port', 'market', 'tavern', 'shipyard', 'wait', 'calendar', 'ledger', 'save', 'load', 'audience', 'favours'] as const;
+  const screens = ['chart', 'sea', 'port', 'market', 'tavern', 'shipyard', 'wait', 'calendar', 'ledger', 'save', 'load', 'audience', 'favours'] as const;
   const screen = screens.find((name) => name === asked.get('screen'));
   const made = screen ? newGame(world, chooseSeed(window.location.search), asked.get('port') ?? undefined) : null;
   // The sheet of shared parts is no part of the game: only a test, with `debug=1`, sees it.

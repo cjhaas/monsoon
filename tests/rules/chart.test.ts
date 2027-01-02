@@ -5,8 +5,8 @@ import { makeMarks, marksShown, type Mark } from '../../src/chart/marks';
 import {
   clampView, MAP_HEIGHT, MAP_WIDTH, minPixelsPerDegree, panBy, project, unproject, wholeView, zoomAt, type View,
 } from '../../src/chart/view';
-import { buildWorld, type ChartData } from '../../src/sim';
-import { rawData, testWorld } from './helpers';
+import { buildWorld, dispatch, type ChartData } from '../../src/sim';
+import { newState, rawData, testWorld } from './helpers';
 
 const world = testWorld();
 const { chart } = world;
@@ -44,7 +44,8 @@ describe('the chart view', () => {
     expect(view).toEqual({ lon0: bounds.west, latTop: bounds.north, ppd: minPixelsPerDegree(chart) });
     const corner = unproject(view, { x: MAP_WIDTH, y: MAP_HEIGHT });
     expect(corner.longitude).toBeCloseTo(bounds.east, 1);
-    expect(corner.latitude).toBeCloseTo(bounds.south, 1);
+    // The map's shape is not quite the ground's: the one or two pixels over lie under the frame.
+    expect(Math.abs(corner.latitude - bounds.south) * view.ppd).toBeLessThan(2);
   });
 
   it('never leaves the bounds, however it is zoomed and dragged', async () => {
@@ -132,7 +133,7 @@ describe('the marks a view shows', () => {
 describe('a broken chart.json is refused', () => {
   it.each<[string, (data: ChartData & Record<string, unknown>) => void, RegExp]>([
     ['an unknown field', (data) => (data['fog'] = 1), /^chart\.json, field fog: unknown field$/],
-    ['bounds back to front', (data) => (data.bounds.west = 90), /^chart\.json, field bounds: /],
+    ['bounds of its own, which are the sea grid\u2019s', (data) => (Object.assign(data, { bounds: { west: 30 } })), /^chart\.json, field bounds: unknown field$/],
     ['a share above 1', (data) => (data.shownByZoom[0]!.hills = 2), /^chart\.json, field shownByZoom\[0\]\.hills: /],
     ['fewer marks closer in', (data) => (data.shownByZoom[1]!.palms = 0), /^chart\.json, field shownByZoom\[1\]: must show no less/],
     ['a range of one point', (data) => (data.ranges[0] = [[70, 10]]), /^chart\.json, field ranges\[0\]: /],
@@ -141,5 +142,33 @@ describe('a broken chart.json is refused', () => {
     change(files['chart.json'] as ChartData & Record<string, unknown>);
     const result = buildWorld(files);
     expect(result.ok ? [] : result.problems).toContainEqual(expect.stringMatching(message));
+  });
+});
+
+describe('where the chart ends', () => {
+  it('is where the sea grid ends, on every edge', () => {
+    const { origin, tileSize, columns, rows } = world.grid;
+    expect(bounds.west).toBe(origin.longitude);
+    expect(bounds.north).toBe(origin.latitude);
+    expect(bounds.east).toBeCloseTo(origin.longitude + columns * tileSize, 9);
+    expect(bounds.south).toBeCloseTo(origin.latitude - rows * tileSize, 9);
+  });
+
+  it.each([
+    ['south', { longitude: 60, latitude: -12.6 }, 180, 'latitude'],
+    ['east', { longitude: 87.6, latitude: -3 }, 90, 'longitude'],
+  ] as const)('a ship steering %s stops there', (edge, position, heading, axis) => {
+    const state = newState(world, 1);
+    state.place = { kind: 'sea', position };
+    state.departed = { port: 'calicut', day: 0 };
+    state.food = state.water = 400;
+    expect(dispatch(state, { type: 'steer', heading }, world).ok).toBe(true);
+    const events = [];
+    for (let day = 0; day < 20 && state.heading !== null; day += 1) {
+      const result = dispatch(state, { type: 'advanceTime', steps: world.config.stepsPerDay }, world);
+      if (result.ok) events.push(...result.events);
+    }
+    expect(events).toContainEqual({ type: 'hoveTo', why: 'edge' });
+    expect(state.place.kind === 'sea' && Math.abs(state.place.position[axis] - bounds[edge])).toBeLessThan(0.05 * world.grid.tileSize);
   });
 });

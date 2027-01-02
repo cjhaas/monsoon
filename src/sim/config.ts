@@ -3,6 +3,7 @@ import { isValidDate } from './calendar.ts';
 
 export const configSchema = z.strictObject({
   stepsPerDay: z.int().positive(),
+  reckoningStepsPerDay: z.int().positive().describe('times a day the wind is read afresh, and steps a day voyages are estimated in'),
   startDate: z
     .strictObject({ year: z.int(), month: z.int(), day: z.int() })
     .refine(isValidDate, 'not a calendar date'),
@@ -19,6 +20,7 @@ export const configSchema = z.strictObject({
   saveSlots: z.int().positive().describe('manual save slots, not counting the autosave'),
   autosaveEveryDays: z.int().positive().describe('game days after which the game saves itself again'),
   longWaitWeeks: z.int().positive().describe('a wind change further off than this is listed and spoken of as far off'),
+  ledgerOldDays: z.int().positive().describe('prices in the ledger seen more than this many days ago are marked old'),
 });
 
 export type Config = z.infer<typeof configSchema>;

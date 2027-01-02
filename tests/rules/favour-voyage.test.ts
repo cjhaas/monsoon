@@ -207,7 +207,7 @@ describe('a coast that closes', () => {
 
   it('is not waited for by a ship at sea that may set its course there now, and no warning is given', () => {
     const state = Object.assign(game('colombo', on(1486, 7, 4)), { seed: 113 });
-    Object.assign(state, { place: { kind: 'sea', position: { longitude: 76, latitude: 8 } } });
+    Object.assign(state, { place: { kind: 'sea', position: { longitude: 75.8, latitude: 9 } } });
     // The case in question: the coast is closed, and the chart offers the course all the same.
     expect(isClosed(world, state.seed, ZONE, dayNumber(state, world))).toBe(true);
     const days = charted(state, 'calicut');
@@ -358,9 +358,11 @@ describe('the days shown for one course', () => {
   });
 
   it('is what both of the chart\u2019s lines use', () => {
-    const chart = readFileSync(join(import.meta.dirname, '../../src/ui/screens/chart.ts'), 'utf8');
-    expect(chart).toContain('dayWords(shownVoyageDays(estimate.days))');
-    expect(chart).toContain('dayWords(shownVoyageDays(left))');
+    // The proposed course's line is shared by both views; the line under way is the chart's.
+    const read = (path: string) => readFileSync(join(import.meta.dirname, '../../src/ui', path), 'utf8');
+    expect(read('voyage.ts')).toContain('proposedDistanceWords(estimate.route.lengthKm, estimate.days, after)');
+    expect(read('sailing-words.ts')).toContain('about ${dayWords(shownVoyageDays(days))} by the usual winds');
+    expect(read('screens/chart.ts')).toContain('dayWords(shownVoyageDays(days))');
   });
 
   it('is never said to fit when it does not', () => {

@@ -86,7 +86,8 @@ describe('the days of a voyage at the worst the captain can know', () => {
     });
     const longest = Math.max(...byHand);
     expect(worst.days).toBeLessThanOrEqual(longest);
-    expect(worst.days).toBeGreaterThan(longest - 1 / stepsPerDay);
+    // The estimate goes in coarser steps than the ship sails by: they differ by part of a day.
+    expect(worst.days).toBeGreaterThan(longest - 2 / world.config.reckoningStepsPerDay);
     expect(worst.turn).toEqual({
       id: 'spring-turn', end: byHand[0]! >= byHand[1]! ? 'early' : 'late', earliest: span.earliest, latest: span.latest,
     });

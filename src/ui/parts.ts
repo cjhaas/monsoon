@@ -63,10 +63,16 @@ export interface BarOptions {
   ends?: { start: string; end: string };
   /** Names each part with its number under the bar; `rest` names what is not filled. */
   legend?: { rest?: string };
+  /**
+   * A hatched stretch for what a trade being considered would do: `buy` takes `units` of the
+   * room after the parts, `sell` frees them from the end of the part numbered `part`. `after`
+   * is said in the legend behind what is now free.
+   */
+  preview?: { way: 'buy' | 'sell'; units: number; part: number; after: string };
 }
 
 export function bar(options: BarOptions): HTMLDivElement {
-  const { whole, parts, mark, ends, legend } = options;
+  const { whole, parts, mark, ends, legend, preview } = options;
   const geometry = barGeometry(whole, parts.map((part) => part.value), mark?.value);
   const percent = (fraction: number) => `${fraction * 100}%`;
 
@@ -78,10 +84,22 @@ export function bar(options: BarOptions): HTMLDivElement {
     drawn.style.width = percent(geometry.parts[i]!.width);
     track.append(drawn);
   });
+  if (preview !== undefined) {
+    const drawn = element('span', { className: `bar-preview preview-${preview.way}` });
+    const width = preview.units / whole;
+    const own = geometry.parts[preview.part]!;
+    drawn.style.left = percent(preview.way === 'sell'
+      ? own.start + own.width - width
+      : Math.max(0, ...geometry.parts.map((each) => each.start + each.width)));
+    drawn.style.width = percent(width);
+    track.append(drawn);
+  }
+  const rest = Math.max(0, whole - parts.reduce((sum, part) => sum + part.value, 0));
   const strip = element('div', { className: 'bar-strip' }, track);
   strip.setAttribute('role', 'img');
   const said = [
     ...parts.map((part) => `${part.name} ${part.value}`),
+    ...(preview === undefined || legend?.rest === undefined ? [] : [`${legend.rest} ${rest}${preview.after}`]),
     ...(mark === undefined ? [] : [mark.label]),
   ];
   strip.setAttribute('aria-label', `${options.name}: ${said.join(', ')}, of ${whole}`);
@@ -116,8 +134,9 @@ export function bar(options: BarOptions): HTMLDivElement {
     );
     const list = element('ul', { className: 'bar-legend' }, ...parts.map((part) => entry(part.name, part.value, `fill-${part.fill}`)));
     if (legend.rest !== undefined) {
-      const rest = Math.max(0, whole - parts.reduce((sum, part) => sum + part.value, 0));
-      list.append(entry(legend.rest, rest, 'fill-none'));
+      const free = entry(legend.rest, rest, 'fill-none');
+      if (preview !== undefined) free.append(element('span', { className: 'bar-after', text: preview.after }));
+      list.append(free);
     }
     made.append(list);
   }

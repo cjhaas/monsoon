@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { dayOfYear, monthSpan, spans, uncertainty, xOfDay } from '../../src/ui/calendar-geometry';
-import { ledgerMarks } from '../../src/ui/ledger-marks';
+import { contrast } from '../../src/ui/contrast';
+import { bestRun, bestSale, isOld, priceRanks, seenPorts } from '../../src/ui/ledger-marks';
 import {
   aboardWords, agoWords, crewBoundsWords, dismissedWords, hiredWords, isFarOff, noRumourWords, rumourWords,
   owedHelp, owedNoticeWords, stayWords, tavernOwedWords, tavernWindFacts, waitCost, waitQuestion, type WindFact,
@@ -285,21 +287,97 @@ describe('the shipyard’s words', () => {
   });
 });
 
-describe('the ledger’s marks', () => {
-  const at = (buy: number, sell: number) => ({ arrived: 0, day: 0, before: null, prices: { pepper: { buy, sell } } });
-  const marks = (ledger: GameState['ledger']) => ledgerMarks(ledger, 'pepper');
+describe('the ledger’s ranks', () => {
+  const at = (buy: number, sell: number, day = 0) => ({ arrived: 0, day, before: null, prices: { pepper: { buy, sell } } });
+  const all = () => true;
+  const ranks = (ledger: GameState['ledger'], way: 'sell' | 'buy') => priceRanks(ledger, 'pepper', way, null, all);
+  const bests = (ledger: GameState['ledger'], way: 'sell' | 'buy') => ranks(ledger, way).filter((each) => each.best).map((each) => each.port);
+  /** Ports with these selling prices, each asking 10 more. */
+  const paying = (...sells: number[]) =>
+    Object.fromEntries(['aden', 'goa', 'kilwa', 'muscat', 'hormuz', 'cambay', 'cochin', 'colombo', 'malindi']
+      .slice(0, sells.length).map((port, i) => [port, at(sells[i]! + 10, sells[i]!)]));
 
-  it('name the cheapest place to buy and the best to sell', () => {
-    expect(marks({ aden: at(90, 80), goa: at(70, 60), kilwa: at(120, 110) })).toEqual({ cheapest: ['goa'], best: ['kilwa'] });
+  it('put the highest first when selling and the lowest first when buying', () => {
+    const ledger = { aden: at(90, 80), goa: at(70, 60), kilwa: at(120, 110) };
+    expect(ranks(ledger, 'sell').map((each) => [each.port, each.price])).toEqual([['kilwa', 110], ['aden', 80], ['goa', 60]]);
+    expect(ranks(ledger, 'buy').map((each) => [each.port, each.price])).toEqual([['goa', 70], ['aden', 90], ['kilwa', 120]]);
+    expect([bests(ledger, 'sell'), bests(ledger, 'buy')]).toEqual([['kilwa'], ['goa']]);
   });
 
-  it('mark every port that ties', () => {
-    expect(marks({ aden: at(70, 80), goa: at(70, 80), kilwa: at(90, 60) })).toEqual({ cheapest: ['aden', 'goa'], best: ['aden', 'goa'] });
+  it('give ties one rank, and pass over the ranks they fill', () => {
+    const found = ranks(paying(80, 90, 90, 70), 'sell');
+    expect(found.map((each) => [each.port, each.rank])).toEqual([['goa', 1], ['kilwa', 1], ['aden', 3], ['muscat', 4]]);
+    expect(bests(paying(80, 90, 90, 70), 'sell')).toEqual(['goa', 'kilwa']);
   });
 
-  it('mark nothing until there are two ports to compare, nor a good never seen', () => {
-    expect(marks({ goa: at(70, 60) })).toEqual({ cheapest: [], best: [] });
-    expect(ledgerMarks({ goa: at(70, 60), aden: at(80, 70) }, 'gold')).toEqual({ cheapest: [], best: [] });
+  it('tint the best strongest, then ranks 2 to 4, then 5 to 7, then none', () => {
+    expect(ranks(paying(90, 89, 88, 87, 86, 85, 84, 83, 82), 'sell').map((each) => each.tint))
+      .toEqual([1, 2, 2, 2, 3, 3, 3, 0, 0]);
+  });
+
+  it('never mark the worst price compared, whatever the count', () => {
+    const tints = (...sells: number[]) => ranks(paying(...sells), 'sell').map((each) => each.tint);
+    expect(tints(90, 80, 70, 60)).toEqual([1, 2, 2, 0]);
+    expect(tints(90, 80, 70, 60, 50)).toEqual([1, 2, 2, 2, 0]);
+    expect(tints(90, 80, 70, 60, 50, 40)).toEqual([1, 2, 2, 2, 3, 0]);
+    expect(tints(90, 80, 70, 60, 50, 40, 30)).toEqual([1, 2, 2, 2, 3, 3, 0]);
+    expect(tints(90, 80, 70, 60, 50, 40, 30, 20)).toEqual([1, 2, 2, 2, 3, 3, 3, 0]);
+    // Every port at the worst price, and equal prices throughout.
+    expect(tints(90, 80, 60, 60, 60)).toEqual([1, 2, 0, 0, 0]);
+    for (const level of [ranks(paying(80, 80), 'sell'), ranks(paying(80, 80, 80, 80, 80), 'sell')]) {
+      expect(level.map((each) => [each.tint, each.best])).toEqual(level.map(() => [0, false]));
+    }
+  });
+
+  it('give each way three tints that are plainly apart, the last from the page too', () => {
+    const tokens = readFileSync(new URL('../../src/ui/tokens.css', import.meta.url), 'utf8');
+    const colour = (name: string) => new RegExp(`--colour-${name}: (#[0-9A-F]{6});`, 'i').exec(tokens)![1]!;
+    for (const way of ['sell', 'buy']) {
+      const steps = [`${way}-tint-1`, `${way}-tint-2`, `${way}-tint-3`, 'panel'].map(colour);
+      for (let i = 0; i < 3; i += 1) expect(contrast(steps[i]!, steps[i + 1]!), `${way} step ${i + 1}`).toBeGreaterThan(1.15);
+    }
+  });
+
+  it('mark only the best among two or three ports, and nothing with one', () => {
+    expect(ranks(paying(90, 80), 'sell').map((each) => [each.tint, each.best])).toEqual([[1, true], [0, false]]);
+    expect(ranks(paying(90, 80, 70), 'sell').map((each) => each.tint)).toEqual([1, 0, 0]);
+    expect(ranks(paying(90, 80, 70, 60), 'sell').map((each) => each.tint)).toEqual([1, 2, 2, 0]);
+    expect(ranks(paying(90), 'sell').map((each) => [each.tint, each.best])).toEqual([[0, false]]);
+    expect(priceRanks(paying(90, 80), 'gold', 'sell', null, all)).toEqual([]);
+  });
+
+  it('order the ports by when they were seen, the ship’s own first among equals', () => {
+    const ledger = { aden: at(1, 1, 4), goa: at(1, 1, 9), kilwa: at(1, 1, 9) };
+    expect(seenPorts(ledger, 'kilwa').map((each) => each.port)).toEqual(['kilwa', 'goa', 'aden']);
+  });
+
+  it('take as the best known run the largest gain between two ports', () => {
+    const ledger = { aden: at(100, 90), goa: at(70, 60), kilwa: at(240, 223), muscat: at(200, 190) };
+    expect(bestRun(ledger, 'pepper', null, all)).toEqual({ from: 'goa', buy: 70, to: 'kilwa', sell: 223, gain: 153 });
+  });
+
+  it('buy a run only where the good is sold', () => {
+    const ledger = { aden: at(10, 9), goa: at(70, 60), kilwa: at(240, 223) };
+    expect(bestRun(ledger, 'pepper', null, (port) => port !== 'aden'))
+      .toEqual({ from: 'goa', buy: 70, to: 'kilwa', sell: 223, gain: 153 });
+    expect(bestRun(ledger, 'pepper', null, () => false)).toBeNull();
+    expect(priceRanks(ledger, 'pepper', 'buy', null, (port) => port !== 'aden').map((each) => each.port)).toEqual(['goa', 'kilwa']);
+  });
+
+  it('give no run when nothing gains, level figures among them', () => {
+    expect(bestRun({ aden: at(100, 90), goa: at(95, 90) }, 'pepper', null, all)).toBeNull();
+    expect(bestRun({ aden: at(100, 90), goa: at(90, 80) }, 'pepper', null, (port) => port === 'goa')).toBeNull();
+    expect(bestRun({ goa: at(70, 60) }, 'pepper', null, all)).toBeNull();
+  });
+
+  it('name for the note the port that pays most, or none when no price is known', () => {
+    expect(bestSale({ aden: at(90, 80), goa: at(70, 85) }, 'pepper', null)).toMatchObject({ port: 'goa', price: 85 });
+    expect(bestSale({ aden: at(90, 80) }, 'gold', null)).toBeNull();
+  });
+
+  it('call prices old only once more than the days of the data have passed', () => {
+    const days = world.config.ledgerOldDays;
+    expect([isOld(100 + days, 100, days), isOld(101 + days, 100, days)]).toEqual([false, true]);
   });
 
   it('say how long ago a port was seen', () => {

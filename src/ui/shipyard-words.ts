@@ -48,7 +48,7 @@ export function shipRows(type: Ship, own?: Ship): ShipRow[] {
     compared(its - yours, `${number(its - yours)} more than yours`, `${number(yours - its)} fewer than yours`);
   const row = (id: ShipRow['id'], label: string, figure: string, comparison: (yours: Ship) => Comparison): ShipRow =>
     (own === undefined ? { id, label, figure } : { id, label, figure, comparison: comparison(own) });
-  return [
+  const rows = [
     row('hold', 'Hold', `${type.holdSpace} units`, (yours) => units(yours.holdSpace, type.holdSpace)),
     row('speed', 'With a fair wind', `${type.baseSpeed} km a day`, (yours) => compared(
       type.baseSpeed - yours.baseSpeed,
@@ -59,8 +59,10 @@ export function shipRows(type: Ship, own?: Ship): ShipRow[] {
       'faster than yours', 'slower than yours')),
     row('crew', 'Crew', `needs ${type.crewNeeded}, holds ${type.crewMaximum}`, (yours) =>
       crewCompared(type.crewNeeded - yours.crewNeeded, type.crewMaximum - yours.crewMaximum)),
-    row('sturdiness', 'Sturdiness', `${type.sturdiness} points`, (yours) => units(yours.sturdiness, type.sturdiness)),
+    row('sturdiness', 'Hull', `${type.sturdiness} points`, (yours) => units(yours.sturdiness, type.sturdiness)),
   ];
+  // Your own card says the hull's points under its facts, with what there is to repair.
+  return own === undefined ? rows.filter(({ id }) => id !== 'sturdiness') : rows;
 }
 
 export interface Sum {

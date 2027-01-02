@@ -13,7 +13,7 @@ export function addCargo(state: GameState, good: string, origin: string, units: 
   lots[origin] = (lots[origin] ?? 0) + units;
 }
 
-/** The units of a good aboard that were not bought at this port. */
+/** The units of a good aboard that were not bought at this port. An origin may be a settlement. */
 export function unitsNotFrom(state: GameState, good: string, port: string): number {
   return (state.cargo[good] ?? 0) - (state.cargoFrom[good]?.[port] ?? 0);
 }
@@ -31,7 +31,7 @@ export function takeCargo(
 ): void {
   state.cargo[good] = (state.cargo[good] ?? 0) - units;
   const lots = (state.cargoFrom[good] ??= {});
-  const order = [...world.ports.map((port) => port.id), UNKNOWN_ORIGIN];
+  const order = [...world.ports.map((port) => port.id), ...world.settlements.map((entry) => entry.id), UNKNOWN_ORIGIN];
   const rank = (origin: string) => (origin === first ? 0 : 1);
   // A hand-over to a patron keeps the plain order.
   const homes = never !== undefined ? [] : state.favours.flatMap((favour) =>

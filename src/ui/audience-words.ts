@@ -1,7 +1,7 @@
 // What the audience screen, the favours list, the market's warning and their help say.
 // The figures are the game's own; only the words are here.
 
-import type { DaySpan, DeadlineKind, Errand, Favour, FavourVoyage, GameState, Offer, World } from '../sim/index.ts';
+import type { CoastInTheWay, DaySpan, DeadlineKind, Errand, Favour, FavourVoyage, GameState, Offer, World } from '../sim/index.ts';
 import { dayNumber, favourDeadline, fromDayNumber, MONTH_NAMES, offerLapse, standingBand, unitsNotFrom } from '../sim/index.ts';
 import { dayWords } from './sailing-words.ts';
 import { dateWords, goodName, portName, silverWords } from './words.ts';
@@ -104,6 +104,16 @@ export function dueWords(world: World, number: number, shownAs: string, last: Da
 }
 
 // --- The offer ---
+
+/** "The west coast of India is closed: it should open between 12 August and 8 September." */
+export function coastWords(world: World, { coast, closed, opens }: CoastInTheWay): string {
+  const name = `The ${coast.charAt(0).toLowerCase()}${coast.slice(1)}`;
+  const [from, to] = [opens.earliest, opens.latest].map((day) => dateWords(world, day).split(' ').slice(0, 2));
+  // The month is said once where both days fall in it.
+  const span = from![1] === to![1] ? `${from![0]} and ${to!.join(' ')}` : `${from!.join(' ')} and ${to!.join(' ')}`;
+  const opening = known(opens) ? `it opens on ${to!.join(' ')}` : `it should open between ${span}`;
+  return `${name} ${closed ? 'is closed' : 'will be closed when you get there'}: ${opening}.`;
+}
 
 export const DONE_RAISES = 'Done, it raises your standing here.';
 export const FAIL_LOWERS = 'Fail, and it falls a little.';
@@ -295,7 +305,7 @@ export function nothingWords(world: World, holding: boolean, offerUntil: number 
 export function standingHereWords(trade: boolean, favoured: boolean, title: string | null): string[] {
   return [
     ...(trade ? ['better prices'] : []),
-    ...(favoured ? ['cheaper repairs and ships'] : []),
+    ...(favoured ? ['repairs and ships for less'] : []),
     ...(title === null ? [] : [`the title ${title}`]),
   ];
 }
@@ -323,7 +333,7 @@ export function nextLevel(world: World, bandId: string): NextLevel {
     case 'favoured':
       return {
         label,
-        gets: ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
+        gets: ['A title', 'Repairs and ships for less', 'Great favors may be asked', 'The right to buy a compound'],
         how: null,
       };
     default:
@@ -529,7 +539,7 @@ export function patronHelp(world: World): readonly { heading: string; lines: str
     {
       heading: 'Standing',
       lines: [
-        `Each ruler counts you as a ${patrons.bands.map((band) => band.name).join(', ').replace(/, ([^,]+)$/, ' or $1')}. Higher standing brings envoys, the house\u2019s goods, better prices, a title, cheaper repairs and ships, and property.`,
+        `Each ruler counts you as a ${patrons.bands.map((band) => band.name).join(', ').replace(/, ([^,]+)$/, ' or $1')}. Higher standing brings envoys, the house\u2019s goods, better prices, a title, repairs and ships for less, and property.`,
         'Favors and gifts raise it. It falls if you fail a favor, do a favor for a rival of the house, or stay away from the port for more than a year.',
       ],
     },
@@ -570,4 +580,4 @@ export const payWords = (silver: number) => `Pay ${silverWords(silver)}`;
 export const giftButtonWords = (silver: number) => `Give a gift of ${silverWords(silver)}`;
 export const inHandWords = (silver: number) => `${silverWords(silver)} in hand`;
 export const PROPERTY_BUTTON = 'Property and title';
-export const HELP_BUTTON = 'Help (F1)';
+export const HELP_BUTTON = 'Help';

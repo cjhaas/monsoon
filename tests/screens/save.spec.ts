@@ -5,6 +5,7 @@ import { MAP_WIDTH } from '../../src/chart/view';
 import { formatDate, fromDayNumber, readSummary, type GameState } from '../../src/sim';
 import { testWorld } from '../rules/helpers';
 import { expect, screenshot, test, type Game } from './fixtures';
+import { chartFromSea, openPlanningChart } from './to-chart';
 
 const world = testWorld();
 const QUERY = 'debug=1&seed=1';
@@ -77,7 +78,7 @@ test('the save and load screens open and close', async ({ open }) => {
     }
   }
   // Over the chart they stop the clock, and give it back as it was.
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await page.waitForFunction(() => window.monsoonChart?.drawn() != null);
   for (const name of ['Save', 'Load']) {
     await button(page, name).click();
@@ -148,7 +149,7 @@ test.describe('on disk', () => {
   test('arriving saves the game, and Continue takes it up', async ({ open, userData }) => {
     const page = await sized(await open(QUERY));
     await newGame(page);
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await page.waitForFunction(() => window.monsoonChart?.drawn() != null);
     await button(page, /8×/).click();
     expect(existsSync(saveFile(userData, 'autosave.json'))).toBe(false);
@@ -194,11 +195,11 @@ test.describe('on disk', () => {
     await expect(row(page, 'slot-1').getByRole('button')).toHaveCount(0);
   });
 
-  test('a game saved at sea comes back on the chart, stopped, with its course', async ({ open }) => {
+  test('a game saved at sea comes back to the sailing view, stopped, with its course', async ({ open }) => {
     let game = await open(QUERY);
     let page = await sized(game);
     await newGame(page);
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await setCourse(page, 'kilwa');
     await expect.poll(async () => (await stateOf(page)).place.kind).toBe('sea');
     await button(page, 'Save').click();
@@ -212,6 +213,7 @@ test.describe('on disk', () => {
     page = await sized(game);
     await button(page, 'Load').click();
     await button(page, 'Load Slot 1').click();
+    await expect(page.locator('.sea-screen')).toBeVisible();
     await page.waitForFunction(() => window.monsoonChart?.drawn() != null);
     expect(await page.evaluate(() => window.monsoonChart!.clock().paused)).toBe(true);
     expect((await page.evaluate(() => window.monsoonChart!.drawn()))!.course).toBe(true);
@@ -255,7 +257,7 @@ test('a save that fails is told of in the port and on the chart', async ({ open 
   await button(page, 'Back to port').click();
   for (let day = 0; day < 30; day += 1) await button(page, 'Sleep one day').click();
   await expect(page.locator('#save-problem')).toHaveText('⚠ The game could not be saved: the disk is full');
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await expect(page.locator('#save-problem')).toHaveText('⚠ The game could not be saved: the disk is full');
 });
 

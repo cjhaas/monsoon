@@ -1,9 +1,10 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  closedSeason, closedZonesAt, hullWorn, voyagePerils, courseDaysLeft, headingAlong, pointAlong, turnShifts, windAt, dispatch, estimateVoyage, nextStepKm, hashState, isSea, shipPosition, speedKmPerDay, tileAt, tileCentre, toDayNumber,
+  closedSeason, closedZonesAt, crewSlowing, crewSpeedLoss, hullWorn, voyagePerils, courseDaysLeft, headingAlong, pointAlong, turnShifts, windAt, dispatch, estimateVoyage, nextStepKm, hashState, isSea, shipPosition, speedKmPerDay, tileAt, tileCentre, toDayNumber,
   type Command, type GameState, type Place, type Position, type ShipState, type World,
 } from '../../src/sim';
+import { shortOfCrewAtSeaWords, storesDaysWords } from '../../src/ui/sailing-words';
 import { newState, testWorld } from './helpers';
 import { fixedWorld } from './fixed-data';
 
@@ -122,6 +123,17 @@ describe('ship speed', () => {
     expect(speed({ ...whole, hull: 0 }, 0, 2)).toBeCloseTo(speed(whole, 0, 2) * sailing.hullSlowestFactor, 9);
     expect(speed({ ...whole, crew: 0 }, 0, 2)).toBeCloseTo(speed(whole, 0, 2) * sailing.crewSlowestFactor, 9);
   });
+
+  it('loses to a short crew the share that the screens are told, and nothing with the crew it needs', () => {
+    for (const type of world.ships) {
+      const whole = fullShip(type.id);
+      for (let crew = 0; crew <= type.crewMaximum; crew += 1) {
+        const lost = crewSpeedLoss(world, { ...whole, crew });
+        expect(speed({ ...whole, crew }, 0, 2)).toBeCloseTo(speed(whole, 0, 2) * (1 - lost), 9);
+        expect(lost > 0).toBe(crew < type.crewNeeded);
+      }
+    }
+  });
 });
 
 describe('the pilots’ sailing times', () => {
@@ -140,6 +152,71 @@ describe('the pilots’ sailing times', () => {
     const { days } = crossing(usual, 'calicut', 'mombasa', day(1, 10));
     expect(days).toBeGreaterThanOrEqual(20);
     expect(days).toBeLessThanOrEqual(30);
+  });
+});
+
+describe('what a short crew costs as the ship goes', () => {
+  const underWay = (crew: number) => {
+    const state = inPort(usual, 'calicut', day(1, 10));
+    send(usual, state, { type: 'steer', heading: 262 });
+    state.ship.crew = crew;
+    return state;
+  };
+  const speedWith = (w: World, state: GameState) => nextStepKm(w, state)! * stepsPerDay;
+  const floorAt = (kmADay: number): World => ({ ...usual, sailing: { ...usual.sailing, minSpeedKmPerDay: kmADay } });
+
+  it('is the share of speed lost, of which there is none with the crew it needs', () => {
+    const short = underWay(9);
+    expect(crewSlowing(usual, short)).toBeCloseTo(crewSpeedLoss(usual, short.ship), 9);
+    expect(crewSlowing(usual, underWay(12))).toBe(0);
+  });
+
+  it('is nothing where the floor on speed leaves the crew costing nothing more', () => {
+    expect(crewSlowing(floorAt(5000), underWay(9))).toBe(0);
+  });
+
+  it('is only what is lost down to the floor where the floor comes between', () => {
+    const [full, short] = [speedWith(usual, underWay(12)), speedWith(usual, underWay(9))];
+    const floor = (full + short) / 2;
+    expect(crewSlowing(floorAt(floor), underWay(9))).toBeCloseTo(1 - floor / full, 9);
+  });
+
+  it('is reckoned along a course as along a heading, and in port as it will be at sea', () => {
+    const state = inPort(usual, 'calicut', day(1, 10));
+    state.ship.crew = 9;
+    expect(crewSlowing(usual, state)).toBe(crewSpeedLoss(usual, state.ship));
+    send(usual, state, sail(toPort('colombo')));
+    expect(crewSlowing(floorAt(5000), state)).toBe(0);
+    expect(crewSlowing(usual, state)).toBeCloseTo(crewSpeedLoss(usual, state.ship), 9);
+  });
+
+  it('is reckoned on the leg the ship is on, where the course has turned', () => {
+    // North-east into the winter wind, then a long way back before it; the ship is on the second leg.
+    const points = [{ longitude: 65, latitude: 10 }, { longitude: 66, latitude: 11 }, { longitude: 60, latitude: 5 }];
+    const at = (crew: number) => {
+      const state = inPort(usual, 'calicut', day(1, 10));
+      state.ship.crew = crew;
+      state.place = { kind: 'sea', position: pointAlong({ points }, 400) };
+      state.course = { points, lengthKm: 1100, sailedKm: 400, destinationPort: null };
+      return state;
+    };
+    const [full, short] = [speedWith(usual, at(12)), speedWith(usual, at(9))];
+    const floor = (full + short) / 2;
+    expect(crewSlowing(floorAt(floor), at(9))).toBeCloseTo(1 - floor / full, 9);
+  });
+
+  it('gives the days of stores as under one while there is anything aboard and no whole day', () => {
+    expect(storesDaysWords(0, 5, 0)).toBe('under 1 day');
+    expect(storesDaysWords(0, 0, 7)).toBe('under 1 day');
+    expect(storesDaysWords(0, 0, 0)).toBe('0 days');
+    expect(storesDaysWords(1, 20, 20)).toBe('1 day');
+    expect(storesDaysWords(3, 40, 40)).toBe('3 days');
+  });
+
+  it('is named to the nearest whole percent, or not at all', () => {
+    expect(shortOfCrewAtSeaWords(9, 12, 0.15000000000000002)).toBe('Short of crew: 9 of 12, 15% slower');
+    expect(shortOfCrewAtSeaWords(10, 24, 0.35)).toBe('Short of crew: 10 of 24, 35% slower');
+    expect(shortOfCrewAtSeaWords(9, 12, 0)).toBe('Short of crew: 9 of 12');
   });
 });
 
@@ -212,7 +289,7 @@ describe('the closed coast', () => {
 
   it('lets a ship caught inside set a course out', () => {
     const state = inPort(usual, 'aden', day(7, 15));
-    state.place = toSea(70, 15);
+    state.place = toSea(73.3, 15);
     send(usual, state, sail(toPort('aden')));
   });
 });
@@ -224,7 +301,7 @@ describe('hull damage', () => {
 
   const adrift = (w: World) => {
     const state = inPort(w, 'aden', day(7, 15));
-    state.place = toSea(70, 15);
+    state.place = toSea(73.3, 15);
     return state;
   };
 
@@ -403,6 +480,8 @@ describe('an estimate goes by the usual wind of each coming day', () => {
 });
 
 describe('the days left on a course go by the usual wind of each coming day', () => {
+  // The estimates are reckoned in coarser steps than the ship sails by.
+  const { reckoningStepsPerDay: per } = world.config;
   // Days along the route from its start, the wind of each step asked of `w` on the day `dayOfStep` gives.
   const sailedBy = (w: World, state: GameState, dayOfStep: (step: number) => number) => {
     const { points, lengthKm } = state.course!;
@@ -410,11 +489,11 @@ describe('the days left on a course go by the usual wind of each coming day', ()
     let steps = 0;
     while (km < lengthKm) {
       const wind = windAt(w, state.seed, pointAlong({ points }, km), dayOfStep(steps));
-      const step = speedKmPerDay(w, state.ship, headingAlong(points, km), wind) / stepsPerDay;
+      const step = speedKmPerDay(w, state.ship, headingAlong(points, km), wind) / per;
       steps += Math.min(1, (lengthKm - km) / step);
       km += step;
     }
-    return steps / stepsPerDay;
+    return steps / per;
   };
 
   it('not by today’s wind held, nor by this year’s shifted turn', () => {
@@ -423,7 +502,7 @@ describe('the days left on a course go by the usual wind of each coming day', ()
     expect(seed).toBeDefined();
     const state = inPort(world, 'calicut', today, seed);
     send(world, state, sail(toPort('aden')));
-    const coming = (step: number) => today + Math.floor(step) / stepsPerDay;
+    const coming = (step: number) => today + Math.floor(step) / per;
     const expected = sailedBy(usual, state, coming);
     // The three ways of reckoning are far enough apart here to be told from one another.
     expect(Math.abs(sailedBy(usual, state, () => today) - expected)).toBeGreaterThan(2);
@@ -445,7 +524,7 @@ describe('why the hull was hurt', () => {
   const worn = (changes: Partial<typeof sailing>) => {
     const w: World = { ...usual, sailing: { ...sailing, ...changes } };
     const state = inPort(w, 'aden', day(7, 15));
-    state.place = toSea(70, 15);
+    state.place = toSea(73.3, 15);
     return send(w, state, { type: 'advanceTime', steps: stepsPerDay }).events.filter((event) => event.type === 'hullDamaged');
   };
 
@@ -478,9 +557,9 @@ describe('what a course may do to the hull', () => {
   });
 
   it('parts the days by cause, and counts the points of each', () => {
-    const perils = total(usual, inPort(usual, 'aden', day(5, 20)), 'calicut');
+    const perils = total(usual, inPort(usual, 'aden', day(5, 27)), 'calicut');
     expect(perils.map(({ cause, coast }) => [cause, coast])).toEqual([
-      ['closed', 'West coast of India'], ['both', 'West coast of India'],
+      ['gale', undefined], ['both', 'West coast of India'],
     ]);
     expect(perils.map(({ points, days }) => points / days)).toEqual([2, 4]);
   });
@@ -552,7 +631,7 @@ describe('what the sailing screen asks', () => {
   it('reports the points the hull loses in a day, and none when it has none to lose', () => {
     const rough: World = { ...usual, sailing: { ...sailing, galeDamagePerDay: 0, closedZoneDamagePerDay: 5 } };
     const state = inPort(rough, 'aden', day(7, 15));
-    state.place = toSea(70, 15);
+    state.place = toSea(73.3, 15);
     state.ship.hull = 7;
     const passDay = () => send(rough, state, { type: 'advanceTime', steps: stepsPerDay }).events.filter((event) => event.type === 'hullDamaged');
     const closed = { type: 'hullDamaged', cause: 'closed', coast: 'West coast of India' };

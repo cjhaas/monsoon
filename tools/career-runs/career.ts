@@ -2,11 +2,11 @@
 
 import {
   dayNumber, dispatch, fromDayNumber, hashState, legalCommands, newGame, nextInt, seedRandom, toDayNumber,
-  formatDate, favourVoyage, lifeSummary, patronAt, repairQuote, shipType, unitsNotFrom, type Command, type Favour, type GameState, type SimEvent,
+  formatDate, favourVoyage, settleCaught, lifeSummary, patronAt, repairQuote, shipType, unitsNotFrom, type Command, type Favour, type GameState, type SimEvent,
   type World,
 } from '../../src/sim/index.ts';
 import { checkSave, dayChecks, offerFaults, purchaseFault, retirementFaults, send, stateFaults, wealthFault } from './checks.ts';
-import { makePlayer, windingUp, worthOf, type PlayerName } from './players.ts';
+import { answering, makePlayer, windingUp, worthOf, type PlayerName } from './players.ts';
 import type { CareerRunsSettings } from './settings.ts';
 
 export interface CareerSpec {
@@ -62,6 +62,8 @@ export interface CareerResult extends CareerSpec {
   daysInPort: number;
   voyagesCompleted: number;
   stakes: number;
+  /** Calls at settlements. */
+  calls: number;
   hunger: number;
   thirst: number;
   deserted: number;
@@ -95,7 +97,28 @@ export interface CareerResult extends CareerSpec {
   retired: boolean;
   /** The highest silver at the end of any day. */
   mostSilver: number;
+  /** What was met at sea and what came of it. */
+  sea: SeaTally;
 }
+
+export interface SeaTally {
+  sails: number;
+  traders: number;
+  pirates: number;
+  squalls: number;
+  reefsSighted: number;
+  reefStrikes: number;
+  bearAway: number;
+  gaveUp: number;
+  caught: number;
+  silverLost: number;
+  cargoLost: number;
+}
+
+export const noSea = (): SeaTally => ({
+  sails: 0, traders: 0, pirates: 0, squalls: 0, reefsSighted: 0, reefStrikes: 0, bearAway: 0, gaveUp: 0, caught: 0,
+  silverLost: 0, cargoLost: 0,
+});
 
 interface Lot {
   port: string;
@@ -118,9 +141,9 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
 
   const result: CareerResult = {
     ...spec, failures: [], failureCount: 0, finalHash: '', silver: 0, worth: 0, daysAtSea: 0, daysInPort: 0, voyagesCompleted: 0,
-    stakes: 0, hunger: 0, thirst: 0, deserted: 0, shipsBought: 0, bought: {}, sold: {}, profit: {}, trades: {}, voyages: [],
+    stakes: 0, calls: 0, hunger: 0, thirst: 0, deserted: 0, shipsBought: 0, bought: {}, sold: {}, profit: {}, trades: {}, voyages: [],
     favours: {}, failReasons: {}, audiences: {}, standing: {}, titles: [], property: [], propertySpent: 0, yearlyYield: 0,
-    age: 0, score: 0, closingLine: 0, debtsBegun: 0, owingAtEnd: 0, retired: false, mostSilver: 0,
+    age: 0, score: 0, closingLine: 0, debtsBegun: 0, owingAtEnd: 0, retired: false, mostSilver: 0, sea: noSea(),
   };
   /** Every favour taken, as it was last seen. */
   const taken = new Map<number, Favour>();
@@ -175,8 +198,26 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
   const lots: Record<string, Lot[]> = {};
   let voyage: { from: string; to: string; step: number; lostCrew: boolean } | null = null;
 
+  /** Where trade is being done: the settlement the ship lies at, or the port last arrived in. */
+  const tradingAt = () => (state.place.kind === 'settlement' ? state.place.settlement : lastPort);
+
   const note = (events: readonly SimEvent[], at: GameState) => {
     for (const event of events) {
+      const { sea } = result;
+      if (event.type === 'sighted') sea[event.what === 'sail' ? 'sails' : event.what === 'squall' ? 'squalls' : 'reefsSighted'] += 1;
+      else if (event.type === 'traderKnown') sea.traders += 1;
+      else if (event.type === 'piratesKnown') sea.pirates += 1;
+      else if (event.type === 'bearAway') sea.bearAway += 1;
+      else if (event.type === 'piratesGaveUp') sea.gaveUp += 1;
+      else if (event.type === 'caught') sea.caught += 1;
+      else if (event.type === 'hoveTo' && event.why === 'reef' && event.points > 0) sea.reefStrikes += 1;
+      else if (event.type === 'taken') {
+        sea.silverLost += event.silver;
+        for (const [good, units] of Object.entries(event.cargo)) {
+          sea.cargoLost += units;
+          spend(good, units);
+        }
+      }
       if (event.type === 'crewDied') {
         result[event.cause] += event.count;
         if (voyage !== null) voyage.lostCrew = true;
@@ -194,6 +235,10 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
         tallyOf(favour).failed += 1;
         const reason = `${favour.kind}|${whyFailed(favour, at)}`;
         result.failReasons[reason] = (result.failReasons[reason] ?? 0) + 1;
+      } else if (event.type === 'calledAt') {
+        // A voyage broken for a settlement is not one from port to port.
+        voyage = null;
+        result.calls += 1;
       } else if (event.type === 'goodsAboard') {
         (lots[event.good] ??= []).push({ port: lastPort, units: event.units, unitCost: event.sum / event.units });
       } else if (event.type === 'debtBegun') result.debtsBegun += 1;
@@ -229,8 +274,8 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
   const endOfDay = (at: GameState) => {
     for (const problem of check(at)) fail(problem, at);
     result.mostSilver = Math.max(result.mostSilver, at.silver);
-    if (at.place.kind === 'sea') result.daysAtSea += 1;
-    else result.daysInPort += 1;
+    if (at.place.kind === 'port') result.daysInPort += 1;
+    else result.daysAtSea += 1;
   };
 
   /** Sends `advanceTime` a day at a time, stopping as the whole command would on arrival. */
@@ -245,7 +290,8 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
       note(sent.events, at);
       see(at);
       if (at.step % stepsPerDay === 0) endOfDay(at);
-      if (at.step >= stopStep || sent.events.some((event) => event.type === 'arrived')) break;
+      if (at.step >= stopStep || at.meetings.caughtBy !== null
+        || sent.events.some((event) => event.type === 'arrived' || event.type === 'calledAt')) break;
     }
     return true;
   };
@@ -260,6 +306,11 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
     for (const problem of problems) fail(problem);
     if (!sent.ok) return false;
     if (command.type === 'repair') copy.silver -= repairQuote(world, copy, command.points).silver;
+    if (command.type === 'payPirates' || command.type === 'giveCargo') {
+      const taking: SimEvent[] = [];
+      settleCaught(world, copy, command.type === 'payPirates' ? 'pay' : 'give', taking);
+      note(taking, copy);
+    }
     // Its events are counted from the copy, day by day.
     if (!passDays(copy, sent.steps, legalCommands(copy, world))) return false;
     if (command.type === 'repair') copy.ship.hull += command.points;
@@ -303,18 +354,18 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
     while (state.retired === null && state.step < stopStep) {
       const listed = legalCommands(state, world);
       const view = { world, state, listed };
-      const command = state.step < endStep ? player(view) : windingUp(view, spec.player === 'courtier');
+      const command = state.step < endStep ? player(view) : answering((at) => windingUp(at, spec.player === 'courtier'))(view);
       const step = state.step;
       if (command.type === 'advanceTime') {
         if (!passDays(state, command.steps, listed)) break;
-      } else if (command.type === 'waitForWind' || command.type === 'repair') {
+      } else if (command.type === 'waitForWind' || command.type === 'repair' || command.type === 'payPirates' || command.type === 'giveCargo') {
         if (!longCommand(command, listed)) break;
       } else if (command.type === 'askAudience') {
         if (!audience(command, listed)) break;
       } else {
         if (command.type === 'retire') for (const favour of state.favours) tallyOf(favour).held += 1;
         const silver = state.silver;
-        const atSea = state.place.kind === 'sea';
+        const fromPort = state.place.kind === 'port';
         const { result: sent, problems } = send(world, state, command, listed);
         for (const problem of problems) fail(problem);
         // A player whose command is refused would only send it again.
@@ -322,15 +373,15 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
         note(sent.events, state);
         if (command.type === 'sleep') endOfDay(state);
         else if (command.type === 'buyShip') result.shipsBought += 1;
-        else if (command.type === 'clearCourse') voyage = null;
+        else if (command.type === 'clearCourse' || command.type === 'steer') voyage = null;
         else if (command.type === 'setCourse') {
           const to = command.destination.kind === 'port' ? command.destination.port : null;
-          voyage = !atSea && to !== null ? { from: lastPort, to, step, lostCrew: false } : null;
+          voyage = fromPort && to !== null ? { from: lastPort, to, step, lostCrew: false } : null;
         } else if (command.type === 'buy') {
           const { good, quantity } = command;
-          for (const problem of checks.purchaseFault(world, lastPort, good)) fail(problem);
+          for (const problem of checks.purchaseFault(world, tradingAt(), good)) fail(problem);
           result.bought[good] = (result.bought[good] ?? 0) + quantity;
-          (lots[good] ??= []).push({ port: lastPort, units: quantity, unitCost: (silver - state.silver) / quantity });
+          (lots[good] ??= []).push({ port: tradingAt(), units: quantity, unitCost: (silver - state.silver) / quantity });
         } else if (command.type === 'sell') {
           const { good, quantity } = command;
           const price = (state.silver - silver) / quantity;
@@ -338,7 +389,7 @@ export function playCareer(world: World, settings: CareerRunsSettings, spec: Car
           spend(good, quantity, (lot, units) => {
             const gain = units * (price - lot.unitCost);
             result.profit[good] = (result.profit[good] ?? 0) + gain;
-            const route = `${lot.port}|${lastPort}`;
+            const route = `${lot.port}|${tradingAt()}`;
             result.trades[route] = (result.trades[route] ?? 0) + gain;
           });
         }

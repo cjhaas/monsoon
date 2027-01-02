@@ -28,5 +28,19 @@ export const goodName = (world: World, id: string) => world.goods.find((entry) =
 
 /** The names the news lines use. */
 export function namesOf(world: World) {
-  return { port: (id: string) => portName(world, id), good: (id: string) => goodName(world, id) };
+  return {
+    port: (id: string) => portName(world, id),
+    good: (id: string) => goodName(world, id),
+    settlement: (id: string) => settlementName(world, id),
+  };
+}
+
+export const settlementName = (world: World, id: string) => world.settlements.find((entry) => entry.id === id)!.name;
+
+/** The name of what a course is making for, or null when it is bound for a point at sea. */
+export function boundName(
+  world: World, course: { destinationPort: string | null; destinationSettlement?: string | undefined },
+): string | null {
+  if (course.destinationSettlement !== undefined) return settlementName(world, course.destinationSettlement);
+  return course.destinationPort === null ? null : portName(world, course.destinationPort);
 }

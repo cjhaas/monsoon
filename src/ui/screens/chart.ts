@@ -1,93 +1,42 @@
-// The sailing screen: the chart, the clock that runs while the ship is at sea, and the panel.
+// The planning chart: the whole ocean, to look over, and to propose and set a course on. The
+// clock runs here as it does in the sailing view, and the two share what they do (voyage.ts).
 // The game is changed only through app.act.
 
-import { createChart, type Chart } from '../../chart/chart.ts';
-import { paintScene, townAt, type Drawn } from '../../chart/scene.ts';
-import { MAP_HEIGHT, MAP_WIDTH, project, unproject, type Pixel, type View } from '../../chart/view.ts';
+import { createChart } from '../../chart/chart.ts';
+import { paintScene, settlementAt, townAt, type Drawn } from '../../chart/scene.ts';
+import { MAP_HEIGHT, MAP_WIDTH, unproject, type Pixel, type View } from '../../chart/view.ts';
 import {
-  careerOver, courseDaysLeft, dayNumber, distanceKm, estimateVoyage, foodDays, headingAlong, nextStepKm, pointAlong, shipPosition, shownVoyageDays,
-  shipType, timeInDays, voyageAtWorst, voyagePerils, waterDays, windAt, hullWorn,
-  type AtWorst, type Command, type Estimate, type GameState, type Peril, type Place, type Position, type SimEvent,
+  careerOver, crewSlowing, crewSpeedLoss, dayNumber, distanceKm, foodDays, inSight, nextStepKm, positionSeen, shipPosition, shipType, timeInDays,
+  waterDays, windAt, hullWorn, shownVoyageDays, knownSettlements, settlementHere, type Position, knownReefs, reefPosition,
 } from '../../sim/index.ts';
-import type { Screen } from '../app.ts';
+import { ashoreScreen, type Screen } from '../app.ts';
+import { keyed } from '../button-keys.ts';
 import { calendarView } from '../calendar-view.ts';
+import { focusCard, leaveFocusOnClick, spaceIsTheControls } from '../clock-keys.ts';
 import { overAtSeaWords } from '../career-words.ts';
+import { setHandle } from '../chart-debug.ts';
 import { favoursView } from '../favours-view.ts';
-import { tickClock } from '../clock.ts';
-import { button, element, overlay } from '../dom.ts';
-import { chartCrewWords } from '../port-words.ts';
+import { button, element } from '../dom.ts';
+import { LEDGER_WORDS } from '../ledger-words.ts';
+import { crewBoundsWords, crewRoomWords } from '../port-words.ts';
 import { loadView, saveView } from '../save-views.ts';
 import { GAME_KEYS, openHelp } from '../help.ts';
-import {
-  chartSupplyWarning, chartWorstWords, dayWords, eventWords, perilWarnings, windWords, wornHullWords, type LogEntry,
-} from '../sailing-words.ts';
-import { dateWords, owedWords, portName, silverWords, namesOf } from '../words.ts';
-
-declare global {
-  interface Window {
-    /** Only with `?debug=1`, for tests. */
-    monsoonChart?: Pick<Chart, 'view' | 'marks' | 'timings' | 'settling'> & {
-      project(position: Position): { x: number; y: number };
-      /** A copy of the game. */
-      state(): GameState;
-      /** Jumps a game not yet sailed to another day. */
-      setDay(day: number): void;
-      clock(): { speed: number; paused: boolean; following: boolean };
-      drawn(): Drawn | null;
-      /** Puts these in the panel's news. */
-      tell(log: LogEntry[]): void;
-    };
-  }
-}
+import { chartWorstWords, dayWords, eventWords, headingWords, seaWords, shortOfCrewAtSeaWords, windWords, wornHullWords, storesDaysWords } from '../sailing-words.ts';
+import { atWords, backToWords } from '../settlement-words.ts';
+import { boundName, dateWords, owedWords, portName, silverWords, namesOf } from '../words.ts';
+import { pointOnHeading } from '../steering.ts';
+import { watchWords } from '../meetings-words.ts';
+import { voyage } from '../voyage.ts';
 
 export const chartScreen: Screen = (root, app, show) => {
   const { world } = app;
   const state = app.state!;
   const { config } = world;
-  const rates = { secondsPerDay: config.secondsPerDayAt1x, stepsPerDay: config.stepsPerDay, mostSteps: config.maxStepsPerFrame };
-  const underWay = () => state.place.kind === 'sea' || state.course !== null;
+  const trip = voyage({ root, app, show, view: 'chart', refresh: () => refresh() });
+  const underWay = () => trip.underWay();
 
-  let speed = config.speedSettings[0]!;
-  let paused = app.openPaused;
-  app.openPaused = false;
   let following = false;
-  let carry = 0;
-  let message = '';
-  let proposal: { destination: Place; estimate: Estimate } | null = null;
-  let nextKm: number | null = null;
   let drawn: Drawn | null = null;
-  // The longer figure is reckoned once for each estimate, and kept with it: an estimate is made
-  // from where the ship lies when a course is proposed, and afresh each day it stays proposed.
-  const proposed = new WeakMap<Estimate, AtWorst>();
-  // Reckoned once for each estimate, as the longer figure is.
-  const expected = new WeakMap<Estimate, Peril[]>();
-  let underSail: { course: GameState['course']; day: number; arrival: number; turn: AtWorst['turn'] } | null = null;
-
-  function worstFor(estimate: Extract<Estimate, { ok: true }>): AtWorst {
-    let worst = proposed.get(estimate);
-    if (worst === undefined) proposed.set(estimate, (worst = voyageAtWorst(world, state, estimate.route)));
-    return worst;
-  }
-
-  function perilsFor(destination: Place, estimate: Extract<Estimate, { ok: true }>): Peril[] {
-    let perils = expected.get(estimate);
-    if (perils === undefined) {
-      expected.set(estimate, (perils = voyagePerils(world, state, estimate.route, destination.kind === 'port')));
-    }
-    return perils;
-  }
-
-  /** The days left at the worst on the course set, never fewer than by the usual winds. */
-  function worstLeft(left: number): AtWorst {
-    const course = state.course!;
-    const day = dayNumber(state, world);
-    const now = timeInDays(world, state);
-    if (underSail?.course !== course || underSail.day !== day) {
-      const worst = voyageAtWorst(world, state, course, course.sailedKm);
-      underSail = { course, day, arrival: now + worst.days, turn: worst.turn };
-    }
-    return { days: Math.max(left, underSail.arrival - now), turn: underSail.turn };
-  }
 
   // --- The panel ---
 
@@ -107,33 +56,40 @@ export const chartScreen: Screen = (root, app, show) => {
     return value;
   };
   const speedValue = fact('Speed', 'speed');
-  const foodValue = fact('Food', 'food');
-  const waterValue = fact('Water', 'water');
+  const crewShort = element('dd', { id: 'crew-short', className: 'fact-note warning' });
+  facts.append(crewShort);
+  const storesValue = fact('Food and water', 'food');
   const crewValue = fact('Crew', 'crew');
+  // What the ship needs and holds, on a line of its own under the number aboard.
+  const crewBounds = element('dd', { id: 'crew-bounds', className: 'fact-note' });
+  facts.append(crewBounds);
   const hullValue = fact('Hull', 'hull');
   const silverValue = fact('Silver', 'silver');
   const owed = element('p', { id: 'owed', className: 'loss' });
   const worn = line('worn-hull', 'warning');
 
-  const pause = button('Pause', () => setPaused(!paused), 'quiet');
-  const speeds = config.speedSettings.map((setting) => button(`${setting}×`, () => setSpeed(setting), 'quiet'));
-  const follow = button('Follow the ship', () => setFollowing(!following), 'quiet');
+  const pause = button('Pause', () => trip.setPaused(!app.clock.paused), 'quiet');
+  const speeds = config.speedSettings.map((setting) => button(`${setting}×`, () => trip.setSpeed(setting), 'quiet'));
+  const watch = element('p', { id: 'watch', className: 'warning', text: watchWords });
+  const follow = keyed(button('Follow the ship', () => setFollowing(!following), 'quiet'), 'follow');
 
   const proposalText = element('div', { id: 'proposal' });
-  const accept = button('Sail this course', () => acceptCourse());
-  const cancel = button('Cancel', () => cancelProposal(), 'quiet');
-  const drop = button('Drop the course', () => send({ type: 'clearCourse' }), 'quiet');
+  const accept = button('Sail this course', () => trip.accept());
+  const cancel = button('Cancel', () => trip.cancel(), 'quiet');
+  const drop = button(seaWords.heaveTo, () => trip.send({ type: 'clearCourse' }), 'quiet');
   const say = line('message', 'warning');
   say.setAttribute('role', 'status');
   const events = element('ul', { className: 'events' });
-  const back = button('Back to port', () => show('port'), 'quiet');
-  const calendar = button('Wind calendar', () => openCalendar(), 'quiet');
-  const favours = button('Favors', () => openFavours(), 'quiet');
-  const save = button('Save', () => openSave(), 'quiet');
-  const load = button('Load', () => openLoad(), 'quiet');
-  const help = button('Help (F1)', () => openHelp(root, app), 'quiet');
+  const ship = keyed(button(seaWords.backToShip, () => show('sea'), 'quiet'), 'back');
+  const ashore = () => show(ashoreScreen(state) ?? 'port');
+  const back = button(seaWords.backToPort, ashore, 'quiet');
+  const ledger = keyed(button(seaWords.ledger, () => trip.openLedger(ledger, LEDGER_WORDS.backToChart), 'quiet'), 'ledger');
+  const calendar = keyed(button('Wind calendar', () => openCalendar(), 'quiet'), 'calendar');
+  const favours = keyed(button('Favors', () => openFavours(), 'quiet'), 'favours');
+  const save = keyed(button('Save', () => openSave(), 'quiet'), 'save');
+  const load = keyed(button('Load', () => openLoad(), 'quiet'), 'load');
+  const help = keyed(button('Help', () => openHelp(root, app), 'quiet'), 'help');
   const problem = line('save-problem', 'warning');
-  let closeCover: (() => void) | null = null;
 
   const panel = element(
     'aside',
@@ -146,9 +102,10 @@ export const chartScreen: Screen = (root, app, show) => {
     facts,
     worn,
     owed,
-    pause,
-    element('div', { className: 'row' }, ...speeds),
-    element('div', { className: 'row' }, follow, calendar),
+    // Follow the ship, with its long cap, takes the wider share of a row beside Pause.
+    element('div', { className: 'row follow' }, follow, pause),
+    element('div', { className: 'row' }, watch, ...speeds),
+    element('div', { className: 'row' }, ledger, calendar),
     element('div', { className: 'row four' }, save, load, favours, help),
     problem,
     proposalText,
@@ -156,7 +113,7 @@ export const chartScreen: Screen = (root, app, show) => {
     drop,
     say,
     events,
-    back,
+    element('div', { className: 'row foot' }, ship, back),
   );
   const screen = element('div', { className: 'chart-screen' }, map, panel);
   root.append(screen);
@@ -164,43 +121,32 @@ export const chartScreen: Screen = (root, app, show) => {
   function pressed(control: HTMLButtonElement, on: boolean, label: string): void {
     control.setAttribute('aria-pressed', String(on));
     // A mark in the words, so that what is chosen is not told by colour alone.
-    control.textContent = on ? `✓ ${label}` : label;
+    // The key's cap, if it has one, stays.
+    control.replaceChildren(on ? `✓ ${label}` : label, ...control.querySelectorAll('.key-cap'));
   }
 
   function refreshProposal(): void {
-    const lines: HTMLElement[] = [];
-    if (proposal?.estimate.ok) {
-      const { destination, estimate } = proposal;
-      const name = destination.kind === 'port' ? portName(world, destination.port) : 'a point at sea';
-      const food = foodDays(world, state);
-      const water = waterDays(world, state);
-      lines.push(
-        element('p', { id: 'proposal-destination', text: `To ${name}` }),
-        element('p', { text: `${Math.round(estimate.route.lengthKm).toLocaleString('en-GB')} km, about ${dayWords(shownVoyageDays(estimate.days))} by the usual winds${chartWorstWords(world, estimate.days, worstFor(estimate))}` }),
-      );
-      const warning = chartSupplyWarning(world, estimate.days, worstFor(estimate), food, water);
-      if (warning !== null) lines.push(element('p', { id: 'supply-warning', className: 'warning', text: warning }));
-      for (const text of perilWarnings(world, perilsFor(destination, estimate), state.ship.hull)) {
-        lines.push(element('p', { className: 'warning peril-warning', text }));
-      }
-    }
+    const lines = trip.proposalLines();
     proposalText.replaceChildren(...lines);
-    accept.hidden = cancel.hidden = !proposal?.estimate.ok;
+    accept.hidden = cancel.hidden = lines.length === 0;
   }
 
   function refresh(): void {
     const day = dayNumber(state, world);
+    const proposal = trip.proposal();
     date.textContent = dateWords(world, day);
-    const bound = state.course?.destinationPort;
+    const here = settlementHere(world, state);
+    back.textContent = here === undefined ? seaWords.backToPort : backToWords(here.name);
     let short: string | null = null;
-    if (!underWay()) where.textContent = `In port at ${portName(world, state.place.kind === 'port' ? state.place.port : null)}`;
+    if (!underWay() && here !== undefined) where.textContent = atWords(here.name);
+    else if (!underWay()) where.textContent = `In port at ${portName(world, state.place.kind === 'port' ? state.place.port : null)}`;
+    else if (state.heading !== null) where.textContent = `At sea, holding ${headingWords(state.heading.degrees)}`;
     else if (state.course === null) where.textContent = 'At sea, no course';
     else {
-      const to = bound ? portName(world, bound) : 'a point at sea';
-      const left = courseDaysLeft(world, state)!;
-      const worst = worstLeft(left);
-      where.textContent = `At sea, bound for ${to}: about ${dayWords(shownVoyageDays(left))} by the usual winds${chartWorstWords(world, left, worst)}`;
-      short = chartSupplyWarning(world, left, worst, foodDays(world, state), waterDays(world, state));
+      const to = boundName(world, state.course) ?? 'a point at sea';
+      const { days, worst, short: stores } = trip.onCourse()!;
+      where.textContent = `At sea, bound for ${to}: about ${dayWords(shownVoyageDays(days))} by the usual winds${chartWorstWords(world, days, worst)}`;
+      short = stores;
     }
     over.textContent = underWay() && careerOver(world, state) ? overAtSeaWords(world.career.careerLastYear) : '';
     shortOnCourse.textContent = short ?? '';
@@ -210,14 +156,19 @@ export const chartScreen: Screen = (root, app, show) => {
     windArrow.style.transform = `rotate(${wind.toward}deg)`;
     windArrow.hidden = wind.name === 'calm';
 
-    nextKm = nextStepKm(world, state);
+    const nextKm = nextStepKm(world, state);
     speedValue.textContent = underWay() && nextKm !== null ? `${Math.round(nextKm * config.stepsPerDay)} km a day` : '—';
-    foodValue.textContent = dayWords(foodDays(world, state));
-    waterValue.textContent = dayWords(waterDays(world, state));
+    storesValue.textContent = storesDaysWords(Math.min(foodDays(world, state), waterDays(world, state)), state.food, state.water);
     const type = shipType(world, state.ship);
-    const shortOfCrew = state.ship.crew < type.crewNeeded;
-    crewValue.textContent = `${shortOfCrew ? '⚠ ' : ''}${chartCrewWords(state.ship.crew, type.crewNeeded, type.crewMaximum)}`;
-    crewValue.classList.toggle('warning', shortOfCrew);
+    // The want of crew is said once, under the speed: the number aboard is plain.
+    crewShort.hidden = crewSpeedLoss(world, state.ship) <= 0;
+    crewShort.textContent = crewShort.hidden ? '' : `⚠ ${shortOfCrewAtSeaWords(state.ship.crew, type.crewNeeded, crewSlowing(world, state))}`;
+    // While the line under the speed gives the crew and the number needed, the row gives only the rest.
+    const toldAbove = !crewShort.hidden;
+    crewValue.textContent = String(state.ship.crew);
+    crewValue.hidden = toldAbove;
+    crewBounds.textContent = toldAbove ? crewRoomWords(type.crewMaximum) : crewBoundsWords(type.crewNeeded, type.crewMaximum);
+    crewBounds.classList.toggle('in-row', toldAbove);
     const wornHull = hullWorn(world, state.ship);
     hullValue.textContent = `${wornHull ? '⚠ ' : ''}${Math.round((100 * state.ship.hull) / type.sturdiness)}%`;
     hullValue.classList.toggle('warning', wornHull);
@@ -228,12 +179,13 @@ export const chartScreen: Screen = (root, app, show) => {
     owed.textContent = owedWords(state.owed);
     owed.hidden = state.owed === 0;
 
+    const { paused } = app.clock;
     pressed(pause, paused, paused ? 'Paused' : 'Pause');
-    speeds.forEach((control, i) => pressed(control, config.speedSettings[i] === speed, `${config.speedSettings[i]}×`));
+    trip.showSpeeds(speeds, watch, (control, on, setting) => pressed(control, on, `${setting}×`));
     pressed(follow, following, 'Follow the ship');
-    drop.hidden = state.course === null;
+    drop.hidden = state.course === null && state.heading === null;
     back.hidden = underWay();
-    say.textContent = message;
+    say.textContent = trip.message();
     problem.textContent = app.saveProblem === null ? '' : `⚠ ${app.saveProblem}`;
     problem.title = app.saveProblem ?? '';
     events.replaceChildren(
@@ -246,7 +198,7 @@ export const chartScreen: Screen = (root, app, show) => {
     // A course being considered takes the place of what is said about the present one, and of
     // what a worn hull does: the panel has not the room, and the hull figure still warns.
     worn.hidden = worn.textContent === '' || proposal !== null;
-    if (proposal && state.course !== null) where.hidden = shortOnCourse.hidden = drop.hidden = true;
+    if (proposal && (state.course !== null || state.heading !== null)) where.hidden = shortOnCourse.hidden = drop.hidden = true;
     else where.hidden = false;
     // The panel never scrolls: the oldest news goes until the rest fits.
     while (events.firstElementChild && panel.scrollHeight > panel.clientHeight) events.firstElementChild.remove();
@@ -254,116 +206,36 @@ export const chartScreen: Screen = (root, app, show) => {
 
   // --- What the player does ---
 
-  function setPaused(to: boolean): void {
-    paused = to;
-    refresh();
-  }
-
-  function setSpeed(to: number): void {
-    speed = to;
-    refresh();
-  }
-
   function setFollowing(to: boolean): void {
     following = to;
     refresh();
   }
 
-  function propose(destination: Place): void {
-    const estimate = estimateVoyage(world, state, destination);
-    // The game's own reason for refusing; the course already set is left alone.
-    message = estimate.ok ? '' : estimate.reason;
-    proposal = estimate.ok ? { destination, estimate } : null;
-    refresh();
-    if (proposal) accept.focus();
-  }
-
-  function cancelProposal(): void {
-    proposal = null;
-    message = '';
-    refresh();
-  }
-
-  function send(command: Command): boolean {
-    const result = app.act(command);
-    message = result.ok ? '' : result.reason;
-    if (result.ok) heard(result.events);
-    if (result.ok && command.type !== 'advanceTime') refresh();
-    return result.ok;
-  }
-
-  function acceptCourse(): void {
-    if (proposal === null) return;
-    const { destination } = proposal;
-    proposal = null;
-    const leaving = state.place.kind === 'port';
-    if (send({ type: 'setCourse', destination })) {
-      // What happened before this voyage has been told.
-      if (leaving) app.log = [];
-      paused = false;
-      carry = 0;
-    }
-    refresh();
-  }
-
-  function heard(happened: readonly SimEvent[]): void {
-    for (const event of happened) {
-      if (event.type === 'reachedPoint') {
-        paused = true;
-        message = 'The ship has reached the point. The clock is paused.';
-      }
-    }
-  }
-
-  /** A screen laid over the chart, which keeps everything as it was but stands still. */
-  function openCover(
-    opener: HTMLButtonElement, content: HTMLElement, ready?: Promise<HTMLButtonElement | null>, look?: string,
-  ): void {
-    const was = paused;
-    setPaused(true);
-    const close = button('Back to the chart', () => closeCover?.(), look);
-    const take = overlay(root, () => closeCover?.(), content, close);
-    close.focus();
-    void ready?.then((first) => {
-      if (document.activeElement === close) first?.focus();
-    });
-    closeCover = () => {
-      closeCover = null;
-      take();
-      setPaused(was);
-      opener.focus();
-    };
+  function propose(destination: Parameters<typeof trip.propose>[0]): void {
+    trip.propose(destination);
+    // Only a click on the map proposes a course here.
+    if (trip.proposal()) focusCard(accept, false);
   }
 
   function openCalendar(): void {
-    openCover(calendar, calendarView(world, state));
+    trip.openCover(calendar, calendarView(world, state), 'Back to the chart');
   }
 
   function openFavours(): void {
-    openCover(favours, favoursView(world, state), undefined, 'look-quiet');
+    trip.openCover(favours, favoursView(world, state), 'Back to the chart', undefined, 'look-quiet');
   }
 
   function openSave(): void {
     const view = saveView(app);
-    openCover(save, element('div', { className: 'covered' }, element('h2', { text: 'Save' }), view.element), view.ready);
+    trip.openCover(save, element('div', { className: 'covered' }, element('h2', { text: 'Save' }), view.element), 'Back to the chart', view.ready);
   }
 
   function openLoad(): void {
     const view = loadView(app, root, show);
-    openCover(load, element('div', { className: 'covered' }, element('h2', { text: 'Load' }), view.element), view.ready);
+    trip.openCover(load, element('div', { className: 'covered' }, element('h2', { text: 'Load' }), view.element), 'Back to the chart', view.ready);
   }
 
   // --- The clock and the picture ---
-
-  /** Where the ship is drawn: part of the way to where the next step will put it. */
-  function drawnShip() {
-    const { course } = state;
-    if (course === null || nextKm === null) {
-      return { position: shipPosition(world, state), heading: 90, underWay: underWay(), sailed: 0 };
-    }
-    const sailed = Math.min(course.lengthKm, course.sailedKm + nextKm * carry);
-    return { position: pointAlong(course, sailed), heading: headingAlong(course.points, sailed), underWay: true, sailed };
-  }
 
   function centred(view: View, on: Position): View {
     const centre = unproject(view, { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 });
@@ -371,41 +243,20 @@ export const chartScreen: Screen = (root, app, show) => {
   }
 
   function onFrame(elapsed: number): void {
-    // Time stands still while anything is laid over the chart.
-    if (underWay() && !screen.inert) {
-      const ticked = tickClock(rates, elapsed, speed, carry, paused);
-      carry = ticked.carry;
-      if (ticked.steps > 0) {
-        const day = dayNumber(state, world);
-        const result = app.act({ type: 'advanceTime', steps: ticked.steps });
-        if (result.ok) {
-          heard(result.events);
-          if (result.events.some((event) => event.type === 'arrived')) {
-            show('port');
-            return;
-          }
-        } else message = result.reason;
-        // A proposal is looked at afresh each day: the wind, and the coasts, may have changed.
-        if (proposal && dayNumber(state, world) !== day) {
-          const estimate = estimateVoyage(world, state, proposal.destination);
-          if (estimate.ok) proposal.estimate = estimate;
-          else {
-            message = estimate.reason;
-            proposal = null;
-          }
-        }
-        refresh();
-      }
-    }
-    if (following) chart.followTo(centred(chart.view(), drawnShip().position));
+    if (trip.tick(elapsed, screen.inert)) return;
+    if (following) chart.followTo(centred(chart.view(), trip.drawnShip().position));
   }
 
   function onClick(at: Pixel): void {
     const view = chart.view();
-    const port = townAt(measure, world, view, at);
-    propose(port === null ? { kind: 'sea', position: unproject(view, at) } : { kind: 'port', port });
+    const sighted = knownSettlements(world, state).map((entry) => entry.id);
+    const port = townAt(measure, world, view, at, sighted);
+    if (port !== null) return propose({ kind: 'port', port });
+    const settlement = settlementAt(measure, world, view, at, sighted);
+    propose(settlement === null ? { kind: 'sea', position: unproject(view, at) } : { kind: 'settlement', settlement });
   }
 
+  const known = (at: Position) => inSight(world, state, at) || positionSeen(world, state, at);
   const measure = element('canvas').getContext('2d')!;
   const chart = createChart(map, world, {
     ...(app.chartView ? { view: app.chartView } : {}),
@@ -416,26 +267,37 @@ export const chartScreen: Screen = (root, app, show) => {
     onDrag: () => {
       if (following) setFollowing(false);
     },
+    fog: () => ({ seen: state.seen, ship: trip.drawnShip().position }),
     paint: (context, view, coast) => {
-      const ship = drawnShip();
+      const drawnShip = trip.drawnShip();
       const { course } = state;
+      const proposal = trip.proposal();
       let left: Position[] | null = null;
       if (course) {
         // The points not yet passed, after the ship itself.
         let along = 0;
         const ahead = course.points.findIndex((point, i) => {
           if (i > 0) along += distanceKm(course.points[i - 1]!, point);
-          return along > ship.sailed;
+          return along > drawnShip.sailed;
         });
-        left = [ship.position, ...course.points.slice(ahead === -1 ? course.points.length - 1 : ahead)];
+        left = [drawnShip.position, ...course.points.slice(ahead === -1 ? course.points.length - 1 : ahead)];
       }
       drawn = paintScene(context, world, coast, view, {
         seed: state.seed,
         day: dayNumber(state, world),
-        ship,
-        mooredAt: state.place.kind === 'port' && course === null ? state.place.port : null,
+        ship: drawnShip,
+        mooredAt: course !== null || state.place.kind === 'sea' ? null
+          : state.place.kind === 'port' ? state.place.port : state.place.settlement,
+        settlements: knownSettlements(world, state).map((entry) => entry.id),
         course: left,
         proposal: proposal?.estimate.ok ? proposal.estimate.route.points : null,
+        windShown: known,
+        known,
+        // Reefs found stay marked on the chart.
+        reefs: knownReefs(world, state).map((reef) => ({ ...reef, washed: !inSight(world, state, reefPosition(reef)) })),
+        heading: state.heading ? [drawnShip.position, pointOnHeading(drawnShip.position, state.heading, 100)] : null,
+        // Sails and squalls in sight, by the same marks as the sailing view, with no words.
+        things: trip.marks(trip.things()),
       });
     },
   });
@@ -448,50 +310,37 @@ export const chartScreen: Screen = (root, app, show) => {
   const { signal } = listening;
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const space = event.key === ' ';
+    if (space && spaceIsTheControls(event)) return;
     const setting = config.speedSettings[(GAME_KEYS.speeds as readonly string[]).indexOf(event.key)];
-    if (isKey(GAME_KEYS.pause, event)) setPaused(!paused);
-    else if (setting !== undefined) setSpeed(setting);
-    else if (isKey(GAME_KEYS.follow, event)) setFollowing(!following);
+    if (isKey(GAME_KEYS.pause, event)) trip.setPaused(!app.clock.paused);
+    else if (setting !== undefined) trip.setSpeed(setting);
+    // Escape closes a course card first, and with none open goes back to the ship.
     else if (isKey(GAME_KEYS.back, event)) {
-      if (proposal === null && message === '' && !underWay()) show('port');
-      else cancelProposal();
+      if (trip.proposal() === null) show('sea');
+      else trip.cancel();
     }
     // A focused button takes its own Enter.
-    else if (isKey(GAME_KEYS.sail, event) && !(event.target instanceof HTMLButtonElement)) acceptCourse();
+    else if (isKey(GAME_KEYS.sail, event) && !(event.target instanceof HTMLButtonElement)) trip.accept();
     else return;
     event.preventDefault();
   }, { signal });
-  // Space would otherwise also press whichever button has the focus.
-  window.addEventListener('keyup', (event) => event.key === ' ' && event.preventDefault(), { signal });
+  // A Space that was the clock's presses nothing when it comes up.
+  window.addEventListener('keyup', (event) => {
+    if (event.key === ' ' && !spaceIsTheControls(event)) event.preventDefault();
+  }, { signal });
+  leaveFocusOnClick(screen);
 
-  if (app.debug) {
-    const { view, marks, timings, settling } = chart;
-    window.monsoonChart = {
-      view,
-      marks,
-      timings,
-      settling,
-      project: (position) => project(view(), position),
-      state: () => structuredClone(state),
-      setDay(day) {
-        state.step = day * config.stepsPerDay;
-        refresh();
-      },
-      clock: () => ({ speed, paused: paused || screen.inert, following }),
-      drawn: () => drawn,
-      tell(log) {
-        app.log = log;
-        refresh();
-      },
-    };
-  }
+  setHandle({
+    app, world, chart, trip, drawn: () => drawn, following: () => following, covered: () => screen.inert, refresh,
+  });
   refresh();
   const stopListening = app.onSaveProblem(refresh);
 
   return () => {
     stopListening();
     delete window.monsoonChart;
-    closeCover?.();
+    trip.leave();
     listening.abort();
     chart.destroy();
     screen.remove();

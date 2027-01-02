@@ -11,6 +11,7 @@ import {
   PROPERTY_SCREEN, rowHeading, titleHeldWords, YIELD_LABEL, YIELD_NOTE,
 } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
+import { keyed } from '../button-keys.ts';
 import { openHelp } from '../help.ts';
 import { sidePanel, tile } from '../parts.ts';
 import { eventWords } from '../sailing-words.ts';
@@ -115,7 +116,7 @@ export const propertyScreen: Screen = (root, app, show) => {
       rows,
       result,
       message,
-      element('div', { className: 'row foot' }, back, button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'))),
+      element('div', { className: 'row foot' }, back, keyed(button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'), 'help'))),
   );
   refresh();
   // Not on a button that does something: a key struck twice must not buy.

@@ -1,6 +1,7 @@
 // Every shared part in every form, for tests to look over. It is reached only with
 // `?debug=1&screen=parts&page=1` (pages 1 to 5): the packaged game loads its page with no query.
 
+import { keyed } from '../button-keys.ts';
 import { button, counter, element, mount } from '../dom.ts';
 import { emblem, EMBLEM_NAMES } from '../emblems.ts';
 import { bar, noticeLine, placeCard, quotation, reasonLine, resultLine, sidePanel, tile } from '../parts.ts';
@@ -77,10 +78,11 @@ function beside(): Node[] {
 
 function buttons(): Node[] {
   const looks = [
-    ['look-main', 'Accept'], ['look-ordinary', 'Decline'], ['look-quiet', 'Retire (R)'], ['look-top', 'Wind calendar'],
+    ['look-main', 'Accept'], ['look-ordinary', 'Decline'], ['look-quiet', 'Retire'], ['look-top', 'Wind calendar'],
   ] as const;
   const pair = (refused: boolean) => row(...looks.map(([look, text]) => {
     const made = button(text, nothing, look);
+    if (text === 'Retire') keyed(made, 'retire');
     made.disabled = refused;
     return made;
   }));
@@ -98,10 +100,10 @@ function buttons(): Node[] {
       'div',
       { className: 'sheet-places' },
       placeCard({ name: 'Market', emblem: 'market' }, nothing),
-      placeCard({ name: 'Audience (A)', emblem: 'audience' }, nothing),
+      keyed(placeCard({ name: 'Audience', emblem: 'audience' }, nothing), 'audience'),
       placeCard({ name: 'Tavern', emblem: 'tavern' }, nothing),
       placeCard({ name: 'Shipyard', emblem: 'shipyard' }, nothing),
-      placeCard({ name: 'Favors (F)', emblem: 'favours' }, nothing),
+      keyed(placeCard({ name: 'Favors', emblem: 'favours' }, nothing), 'favours'),
       placeCard({ name: 'Set sail', emblem: 'sail', solid: true }, nothing),
       placeCard({ name: 'Sleep one day', emblem: 'sleep', note: 'costs 24 silver', small: true }, nothing),
       placeCard({ name: 'Wait for the wind', emblem: 'wait', note: 'turns in 14 to 17 weeks', small: true }, nothing),

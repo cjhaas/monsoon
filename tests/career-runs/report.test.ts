@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CareerResult, Voyage } from '../../tools/career-runs/career.ts';
+import { noSea, type CareerResult, type Voyage } from '../../tools/career-runs/career.ts';
 import { buildReport, spread } from '../../tools/career-runs/report.ts';
 import { testWorld } from '../rules/helpers';
 
@@ -7,10 +7,10 @@ const world = testWorld();
 
 const career = (changes: Partial<CareerResult>): CareerResult => ({
   seed: 1, player: 'ledger-trader', port: 'calicut', failures: [], failureCount: 0, finalHash: '', silver: 0, worth: 0,
-  daysAtSea: 0, daysInPort: 0, voyagesCompleted: 0, stakes: 0, hunger: 0, thirst: 0, deserted: 0, shipsBought: 0,
+  daysAtSea: 0, daysInPort: 0, voyagesCompleted: 0, stakes: 0, hunger: 0, thirst: 0, deserted: 0, shipsBought: 0, calls: 0,
   bought: {}, sold: {}, profit: {}, trades: {}, voyages: [], favours: {}, failReasons: {}, audiences: {}, standing: {},
   titles: [], property: [], propertySpent: 0, yearlyYield: 0, age: 0, score: 0, closingLine: 0, debtsBegun: 0,
-  owingAtEnd: 0, retired: true, mostSilver: 0, ...changes,
+  owingAtEnd: 0, retired: true, mostSilver: 0, sea: noSea(), ...changes,
 });
 
 const voyage = (from: string, to: string, month: number, date: number, days: number, lostCrew = false): Voyage =>
@@ -46,7 +46,7 @@ describe('the report of the simulated careers', () => {
     expect(spread([5, 1, 9])).toEqual(['1', '5', '9']);
     expect(spread([])).toEqual(['-', '-', '-']);
     expect(row('ledger-trader')).toBe(
-      '| ledger-trader | 2 | 100 / 100 / 500 | 200 / 200 / 900 | 15 / 20 | 4 | 1 (50% none) | 2 / 0.5 / 0 | 0 |',
+      '| ledger-trader | 2 | 100 / 100 / 500 | 200 / 200 / 900 | 15 / 20 | 4 | 1 (50% none) | 2 / 0.5 / 0 | 0 | 0 |',
     );
   });
 

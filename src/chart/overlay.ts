@@ -45,11 +45,13 @@ function grainTile(): HTMLCanvasElement {
   return canvas;
 }
 
-export function drawOverlay(context: CanvasRenderingContext2D, scale: number): void {
+export function drawOverlay(
+  context: CanvasRenderingContext2D, scale: number, size: { width: number; height: number }, framed: boolean,
+): void {
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, context.canvas.width, context.canvas.height);
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  frame(context);
+  if (framed) frame(context);
   context.fillStyle = context.createPattern(grainTile(), 'repeat')!;
-  context.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+  context.fillRect(0, 0, size.width, size.height);
 }

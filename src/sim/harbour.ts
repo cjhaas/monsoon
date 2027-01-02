@@ -159,18 +159,22 @@ export function closedSpans(world: World, state: GameState, zoneId: string): Clo
 
 // --- Commands in port ---
 
-// Time spent in port would carry off a ship with a course set, so it must be cleared first.
+// Time spent in port would carry off a ship with a course or a heading, so it must be dropped first.
 function stayRefusal(state: GameState, what: string): string | null {
   if (state.place.kind !== 'port') return `The ship is at sea: ${what} only in port.`;
   if (state.course !== null) return 'A course is set: clear it before staying in port.';
+  if (state.heading !== null) return 'A heading is held: drop it before staying in port.';
   return null;
 }
 
 export function sleepRefusal(state: GameState): string | null {
-  return stayRefusal(state, 'a day can be slept away');
+  // A day may be waited out at a settlement too, eating from the hold as at sea.
+  const there: GameState = state.place.kind === 'settlement' ? { ...state, place: { kind: 'port', port: '' } } : state;
+  return stayRefusal(there, 'a day can be slept away');
 }
 
 export function waitRefusal(world: World, state: GameState, change: string): string | null {
+  if (state.place.kind === 'settlement') return 'At a settlement the wind is waited for only a day at a time.';
   const reason = stayRefusal(state, 'you can wait for the wind');
   if (reason !== null) return reason;
   if (!comingChanges(world, state).some((entry) => entry.id === change)) {
@@ -197,6 +201,7 @@ export function repairQuote(world: World, state: GameState, points: number) {
 }
 
 export function repairRefusal(world: World, state: GameState, points: number): string | null {
+  if (state.place.kind === 'settlement') return 'A settlement has no shipyard.';
   const reason = stayRefusal(state, 'the hull can be repaired');
   if (reason !== null) return reason;
   const missing = shipType(world, state.ship).sturdiness - state.ship.hull;
@@ -219,6 +224,7 @@ export function shipQuote(world: World, state: GameState, type: string) {
 }
 
 export function buyShipRefusal(world: World, state: GameState, type: string): string | null {
+  if (state.place.kind === 'settlement') return 'A settlement has no shipyard.';
   if (state.place.kind !== 'port') return 'The ship is at sea: ships can be bought only in port.';
   const ship = world.ships.find((entry) => entry.id === type);
   if (ship === undefined) return `There is no ship called "${type}".`;

@@ -96,11 +96,12 @@ function playerSection(results: readonly CareerResult[]): string {
       `${mean((r) => r.stakes)} (${percent(own.filter((r) => r.stakes === 0).length, own.length)} none)`,
       `${mean((r) => r.hunger)} / ${mean((r) => r.thirst)} / ${mean((r) => r.deserted)}`,
       mean((r) => r.shipsBought),
+      mean((r) => r.calls),
     ]);
   }
   return table(
     ['Player', 'Careers', 'Final silver low / middle / high', 'Final worth, silver less debts, low / middle / high', 'Days at sea / in port',
-      'Voyages', 'Stakes (share with none)', 'Dead of hunger / thirst, deserted', 'Ships bought'],
+      'Voyages', 'Stakes (share with none)', 'Dead of hunger / thirst, deserted', 'Ships bought', 'Calls at settlements'],
     rows,
   );
 }
@@ -343,8 +344,22 @@ function findings(world: World, results: readonly CareerResult[], voyages: reado
   return found;
 }
 
+/** How often a career meets each thing at sea, is caught, and what is taken, by player. */
+function seaSection(results: readonly CareerResult[]): string[] {
+  const groups = [...groupBy(results, (result) => result.player), ['all', [...results]] as const];
+  const mean = (list: readonly CareerResult[], of: (result: CareerResult) => number) => oneDecimal(sum(list.map(of)) / list.length);
+  return ['', '## Meetings at sea (mean for a career)', '', table(
+    ['Player', 'Sails sighted', 'Known traders', 'Known pirates', 'Squalls', 'Reefs sighted', 'Reefs struck', 'Bore away', 'Gave up',
+      'Caught', 'Silver lost', 'Cargo units lost'],
+    groups.map(([player, list]) => [
+      player, ...(['sails', 'traders', 'pirates', 'squalls', 'reefsSighted', 'reefStrikes', 'bearAway', 'gaveUp', 'caught', 'silverLost', 'cargoLost'] as const)
+        .map((key) => mean(list, (result) => result.sea[key])),
+    ]),
+  )];
+}
+
 export function buildReport(world: World, results: readonly CareerResult[], info: RunInfo): string {
-  const names = new Map(world.ports.map((port) => [port.id, port.name]));
+  const names = new Map([...world.ports, ...world.settlements].map((place) => [place.id, place.name]));
   const name = (id: string) => names.get(id) ?? id;
   const route = (key: string) => key.split('|').map(name).join(' → ');
   const failures = results.flatMap((result) => result.failures);
@@ -397,6 +412,7 @@ export function buildReport(world: World, results: readonly CareerResult[], info
     ...standingSection(world, courtiers),
     ...propertySection(world, courtiers),
     ...retirementSection(world, results),
+    ...seaSection(results),
   );
 
   parts.push('', '## What looks wrong', '');

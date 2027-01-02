@@ -1,7 +1,7 @@
 // The rows of the save and load screens, which the chart also lays over itself.
 
 import { AUTOSAVE_SLOT, isRetiredSlot, slotNames } from '../shell/slots.ts';
-import { calendarYear, dayNumber, hashState, type GameState } from '../sim/index.ts';
+import { calendarYear, dayNumber, hashState, settlementHere, type GameState } from '../sim/index.ts';
 import type { App, Show } from './app.ts';
 import { AUTOSAVE_HOLDS_RETIRED, loadCareerLabel, retiredSlotWords } from './career-words.ts';
 import { button, element } from './dom.ts';
@@ -21,6 +21,8 @@ function summaryWords(app: App, state: GameState): string {
   const when = state.retired === null
     ? [portName(app.world, port), dateWords(app.world, dayNumber(state, app.world))]
     : [retiredSlotWords(calendarYear(app.world, state.retired.day)), portName(app.world, port)];
+  const here = settlementHere(app.world, state);
+  if (here !== undefined) when[0] = here.name;
   return [...when, silverWords(state.silver)].join(', ');
 }
 
@@ -62,6 +64,7 @@ export function loadView(app: App, root: HTMLElement, show: Show): SlotsView {
         offer();
         load.focus();
       }, 'quiet small');
+      no.dataset['escape'] = '';
       into.replaceChildren(
         element('p', { className: 'question warning', text: 'Load this save? Your present game since the last save will be lost.' }),
         yes, no);
@@ -150,6 +153,7 @@ export function saveView(app: App): SlotsView {
         offer();
         save.focus();
       }, 'quiet small');
+      no.dataset['escape'] = '';
       actions.replaceChildren(element('p', { className: 'question warning', text: question }), yes, no);
       no.focus();
     }

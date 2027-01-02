@@ -26,6 +26,7 @@ export const careerRunsSchema = z.strictObject({
     unknownPortValue: fromZero,
     upgradeSilverMultiple: z.number().positive(),
     waitSleepDays: count,
+    callDetour: fromZero.describe('share longer a way may be for a call at a settlement that should pay'),
     silverPerHeadHired: z.number().positive().describe('silver held for each of the crew hired up to'),
   }),
   seasonTrader: z.strictObject({

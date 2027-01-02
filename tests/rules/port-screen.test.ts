@@ -8,14 +8,14 @@ import { newState, testWorld } from './helpers';
 const world = testWorld();
 
 describe('since your last visit', () => {
-  it('says dearer, cheaper, the same or a first visit, with an arrow and a signed number', () => {
-    expect(sinceWords(120, 100)).toEqual({ text: '▲ +20, dearer', way: 'dearer' });
-    expect(sinceWords(93, 100)).toEqual({ text: '▼ −7, cheaper', way: 'cheaper' });
-    expect(sinceWords(100, 100)).toEqual({ text: '＝ 0, the same', way: null });
-    expect(sinceWords(100, undefined)).toEqual({ text: 'First visit', way: null });
-    // For a good not sold here it is what it fetches, and a rise is the captain's gain.
-    expect(fetchesWords(120, 100)).toEqual({ text: '▲ +20, fetches more', way: 'more' });
-    expect(fetchesWords(93, 100)).toEqual({ text: '▼ −7, fetches less', way: 'less' });
+  it('is an arrow and the size of the change, "same" or a first visit, and is named in words', () => {
+    expect(sinceWords(120, 100)).toEqual({ text: '▲ 20', way: 'dearer', said: 'up 20 since your last visit' });
+    expect(sinceWords(93, 100)).toEqual({ text: '▼ 7', way: 'cheaper', said: 'down 7 since your last visit' });
+    expect(sinceWords(100, 100)).toEqual({ text: 'same', way: null, said: 'no change since your last visit' });
+    expect(sinceWords(100, undefined)).toEqual({ text: 'First visit', way: null, said: null });
+    // For a good not sold here the mark reads the same, and a rise is the captain's gain.
+    expect(fetchesWords(120, 100)).toEqual({ text: '▲ 20', way: 'more', said: 'up 20 since your last visit' });
+    expect(fetchesWords(93, 100)).toEqual({ text: '▼ 7', way: 'less', said: 'down 7 since your last visit' });
     expect(fetchesWords(100, 100)).toEqual(sinceWords(100, 100));
     expect(fetchesWords(100, undefined)).toEqual(sinceWords(100, undefined));
   });

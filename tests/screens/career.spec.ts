@@ -8,6 +8,7 @@ import {
   beforeRetiringFullest, burdened, dayOn, loadSlot, middling, onDay, owning, poor, rich, richest,
 } from './career-states';
 import { expect, test, type Game } from './fixtures';
+import { chartFromSea } from './to-chart';
 import { button, captain, fits, holding, JOBS, offering, sized, stand, tokenColor, unbroken, world } from './patron-states';
 
 const QUERY = 'debug=1&seed=1';
@@ -22,7 +23,7 @@ async function at(open: (query: string) => Promise<Game>, state: GameState): Pro
 }
 
 async function toProperty(page: Page): Promise<void> {
-  await button(page, 'Audience (A)').click();
+  await button(page, 'Audience').click();
   await button(page, 'Property and title').click();
   await expect(heading(page, 'Property')).toBeVisible();
   await expect(page.locator('.side-port')).toHaveText('Calicut');
@@ -168,7 +169,7 @@ test.describe('property', () => {
     const state = captain();
     state.patrons['calicut']!.debt = 920;
     const page = await at(open, state);
-    await button(page, 'Audience (A)').click();
+    await button(page, 'Audience').click();
     await expect(page.locator('#debt')).toBeVisible();
     await expect(button(page, 'Property and title')).toBeHidden();
   });
@@ -197,7 +198,7 @@ test.describe('retiring', () => {
     const page = await at(open, burdened());
     const before = hashState(await stateOf(page));
     for (const goBack of [() => button(page, 'Not yet').click(), () => page.keyboard.press('Escape')]) {
-      await button(page, 'Retire (R)').click();
+      await button(page, 'Retire').click();
       await expect(heading(page, 'Retire from the sea?')).toBeVisible();
       await expect(heading(page, 'If you retire today')).toBeVisible();
       await expect(button(page, 'Not yet')).toBeFocused();
@@ -232,7 +233,7 @@ test.describe('retiring', () => {
 
   test('for good opens the summary, saves it, and leaves no way back into the game', async ({ open }) => {
     const page = await at(open, burdened());
-    await button(page, 'Retire (R)').click();
+    await button(page, 'Retire').click();
     await button(page, 'Retire for good').click();
     await expect(heading(page, 'The life of a captain')).toBeVisible();
     await expect(page.locator('#retired')).toHaveText('This captain has retired. The career cannot be played on.');
@@ -262,7 +263,7 @@ async function noWayBack(page: Page): Promise<void> {
     await page.keyboard.press(key);
     await expect(heading(page, 'The life of a captain')).toBeVisible();
   }
-  await expect(page.getByRole('button')).toHaveText(['Back to the title screen', 'Help (F1)']);
+  await expect(page.getByRole('button')).toHaveText(['Back to the title screen', 'HelpF1']);
   expect(hashState(await stateOf(page))).toBe(before);
 }
 
@@ -311,7 +312,7 @@ test.describe('the life summary', () => {
 
   test('the question of retiring fits with the fullest life', async ({ open }) => {
     const page = await at(open, beforeRetiringFullest());
-    await button(page, 'Retire (R)').click();
+    await button(page, 'Retire').click();
     await expect(page.locator('#consequences p')).toHaveCount(4);
     await expect(page.locator('.houses tbody tr')).toHaveCount(world.patrons.patrons.length);
     await fits(page);
@@ -394,7 +395,7 @@ test.describe('a retired career’s own save', () => {
     test(`outlasts a later game’s autosave, and opens on the summary, retired by ${how}`, async ({ open }) => {
       const page = await at(open, captain());
       if (how === 'mouse') {
-        await button(page, 'Retire (R)').click();
+        await button(page, 'Retire').click();
         await button(page, 'Retire for good').click();
       } else {
         await page.keyboard.press('r');
@@ -488,6 +489,7 @@ test('the chart and the favours list give one course the same days', async ({ op
   await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, state));
   await button(page, 'Load').click();
   await button(page, 'Load Slot 1').click();
+  await chartFromSea(page);
   const days = /about (\d+ days?)/i;
   await expect(page.getByText(/At sea, bound for Calicut: about/)).toBeVisible();
   const charted = days.exec((await page.getByText(/At sea, bound for Calicut/).textContent())!)![1];
@@ -511,8 +513,8 @@ test.describe('the end of the career', () => {
     const page = await at(open, state);
     await expect(page.locator('#career-over')).toContainText(
       'The year 1520 is past. Your sailing days are over: it is time to retire.');
-    await expect(menu(page)).toHaveText(['Favors (F)', 'Retire (R)']);
-    await expect(button(page, 'Retire (R)')).toBeFocused();
+    await expect(menu(page)).toHaveText(['FavorsF', 'RetireR']);
+    await expect(button(page, 'Retire')).toBeFocused();
     await fits(page);
     for (const key of ['a', ' ', '1', 'Escape']) {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -535,16 +537,20 @@ test.describe('the end of the career', () => {
     const page = await at(open, onDay(captain(), dayOn(1520, 12, 31)));
     await button(page, 'Sleep one day').click();
     await expect(page.locator('#career-over')).toBeVisible();
-    await expect(menu(page)).toHaveText(['Retire (R)']);
+    await expect(menu(page)).toHaveText(['RetireR']);
   });
 
   test('a ship at sea is told to make for a port, and sails on', async ({ open }) => {
     const state = onDay(captain(), dayOn(1521, 2, 1));
     state.place = { kind: 'sea', position: { longitude: 70, latitude: 6 } };
+    state.departed = { port: 'calicut', day: 0 };
     const page = await sized(await open(QUERY));
     await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, state));
     await button(page, 'Load').click();
     await button(page, 'Load Slot 1').click();
+    // Said once on the sailing view as it opens, and standing on the planning chart.
+    await expect(page.locator('#notice')).toContainText('The year 1520 is past: make for a port.');
+    await chartFromSea(page);
     await expect(page.locator('#career-over')).toHaveText('⚠ The year 1520 is past: make for a port.');
     await expect(page.locator('#message')).toHaveText('');
   });
@@ -557,12 +563,13 @@ test('no name on the cards of the fullest port menu wraps or spills over its edg
   await expect(menu(page)).toHaveCount(9);
   /** Each card’s name, or the whole of a button with none. */
   const badly = () => menu(page).evaluateAll((all) => all.filter((each) => {
-    const name = each.querySelector('.place-name') ?? each;
+    // Without the key's cap, which stands apart in the corner.
+    const name = each.querySelector('.place-name') ?? each.firstChild!;
     const words = document.createRange();
     words.selectNodeContents(name);
     const [box, card] = [words.getBoundingClientRect(), each.getBoundingClientRect()];
     return words.getClientRects().length > 1 || box.left < card.left || box.right > card.right || each.scrollWidth > each.clientWidth;
-  }).map((each) => (each.querySelector('.place-name') ?? each).textContent));
+  }).map((each) => (each.querySelector('.place-name') ?? each.firstChild!).textContent));
   expect(await badly()).toEqual([]);
   await fits(page);
   // And the look does find a name too long.

@@ -43,6 +43,8 @@ const favourSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...held, ...stayAway }),
 ]);
 
+const thing = { id: z.int(), position, sighted: z.boolean() };
+
 export const gameStateSchema = z.strictObject({
   seed: uint32,
   random: z.strictObject({ a: uint32, b: uint32, c: uint32, d: uint32 }),
@@ -87,6 +89,7 @@ export const gameStateSchema = z.strictObject({
   ship: z.strictObject({ type: z.string(), hull: z.number(), crew: z.number() }),
   place: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('port'), port: z.string() }),
+    z.strictObject({ kind: z.literal('settlement'), settlement: z.string() }),
     z.strictObject({ kind: z.literal('sea'), position }),
   ]),
   course: z
@@ -95,8 +98,30 @@ export const gameStateSchema = z.strictObject({
       lengthKm: z.number(),
       sailedKm: z.number(),
       destinationPort: z.string().nullable(),
+      destinationSettlement: z.string().optional(),
     })
     .nullable(),
+  heading: z.strictObject({ degrees: z.number(), latitude: z.number() }).nullable(),
+  departed: z.strictObject({ port: z.string(), day: z.int() }).nullable(),
+  departureUnknown: z.boolean(),
+  seen: z.array(z.string()),
+  meetings: z.strictObject({
+    next: z.int(),
+    things: z.array(z.discriminatedUnion('kind', [
+      z.strictObject({ ...thing, kind: z.literal('trader'), heading: z.number(), known: z.boolean() }),
+      z.strictObject({
+        ...thing, kind: z.literal('pirates'), heading: z.number(), known: z.boolean(), men: z.number(),
+        chasedFrom: z.int().nullable(), gaveUp: z.boolean(),
+      }),
+      z.strictObject({ ...thing, kind: z.literal('squall'), ends: z.int() }),
+    ])),
+    peaceUntil: z.int(),
+    caughtBy: z.int().nullable(),
+    squallWear: z.int(),
+  }),
+  settlements: z.record(z.string(), z.strictObject({
+    stock: z.number(), wants: byGood, restockOn: z.int().nullable(), wantsOn: byGood,
+  })),
 });
 
 export const summarySchema = z.strictObject({

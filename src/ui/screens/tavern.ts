@@ -12,6 +12,7 @@ import {
   tavernWindFacts,
 } from '../port-words.ts';
 import { portName, silverWords } from '../words.ts';
+import { keyed } from '../button-keys.ts';
 import { inPort } from './in-port.ts';
 
 export const tavernScreen: Screen = (root, app, show) => {
@@ -136,8 +137,9 @@ export const tavernScreen: Screen = (root, app, show) => {
     talk,
     part('A rumor', said),
   );
-  const screen = inPort(root, show, panel, content);
+  const screen = inPort(root, app, show, panel, content);
   screen.back.className = 'look-quiet tavern-back';
+  keyed(screen.back, 'back');
   content.append(screen.back);
   refresh();
   (hire.disabled ? screen.back : hire).focus();

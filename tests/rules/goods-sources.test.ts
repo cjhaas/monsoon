@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildWorld, checkInvariants, dispatch, favourRowProblems, fromSave, hashState, legalCommands, mostBuyable, offerFault,
   fairSuppliers, type GoodsAsk,
-  restingMarkets, rumourOrder, suppliers, tavernRumour, toSave, type Errand, type GameState, type World,
+  restingMarkets, freshMeetings, rumourOrder, suppliers, tavernRumour, toSave, type Errand, type GameState, type World,
 } from '../../src/sim';
 import { outsideOfferFault } from '../../tools/career-runs/checks';
-import { ledgerMarks } from '../../src/ui/ledger-marks';
+import { priceRanks } from '../../src/ui/ledger-marks';
 import { eventWords } from '../../src/ui/sailing-words';
 import { newState, rawData, travelled } from './helpers';
 import { fixedPatrons, fixedWorld } from './fixed-data';
@@ -71,8 +71,10 @@ describe('buying and selling', () => {
   it('marks as cheapest to buy only a port that sells the good', () => {
     const entry = (buy: number) => ({ arrived: 0, day: 0, before: null, prices: { ivory: { buy, sell: buy } } });
     const ledger = { aden: entry(10), kilwa: entry(90), mombasa: entry(80) };
-    expect(ledgerMarks(ledger, 'ivory', (port) => sells(world, port, 'ivory')).cheapest).toEqual(['mombasa']);
-    expect(ledgerMarks({ aden: entry(10), kilwa: entry(90) }, 'ivory', (port) => sells(world, port, 'ivory')).cheapest).toEqual([]);
+    const cheapest = (of: typeof ledger | { aden: ReturnType<typeof entry>; kilwa: ReturnType<typeof entry> }) =>
+      priceRanks(of, 'ivory', 'buy', null, (port) => sells(world, port, 'ivory')).filter((each) => each.best).map((each) => each.port);
+    expect(cheapest(ledger)).toEqual(['mombasa']);
+    expect(cheapest({ aden: entry(10), kilwa: entry(90) })).toEqual([]);
   });
 });
 
@@ -166,6 +168,10 @@ function loaded(text: string) {
   return result;
 }
 
+/** A game as the fixtures hold it, its four steps to a day made today's and nothing at sea. */
+const asNow = (old: GameState): GameState =>
+  Object.assign(structuredClone(old), { step: old.step * (world.config.stepsPerDay / 4), meetings: freshMeetings() });
+
 describe('a save written before goods had sources', () => {
   const written = (JSON.parse(OLD) as Document).state;
 
@@ -199,7 +205,7 @@ describe('a save written before goods had sources', () => {
     let kept: unknown;
     const text = altered((state) => {
       // An offer as the rules now make it, at Mombasa; and one of a good that Aden itself sells.
-      const there: GameState = Object.assign(structuredClone(state), { place: at('mombasa'), course: null });
+      const there: GameState = Object.assign(asNow(state), { place: at('mombasa'), course: null });
       expect(dispatch(there, { type: 'askAudience' }, world).ok).toBe(true);
       kept = there.patrons['mombasa']!.offer;
       expect(kept).not.toBeNull();
@@ -246,8 +252,8 @@ describe('a delivery that can no longer be done in time', () => {
       expect(sells(world, port, good)).toBe(false);
       expect(suppliers(world, { port }, good).length).toBeGreaterThanOrEqual(2);
     }
-    expect(held!.lastDay).toBeGreaterThanOrEqual(Math.floor(written.step / world.config.stepsPerDay));
-    expect(offerFault(world, structuredClone(written), offer)).toMatch(/reached and back in time/);
+    expect(held!.lastDay).toBeGreaterThanOrEqual(Math.floor(written.step / 4));
+    expect(offerFault(world, asNow(written), offer)).toMatch(/reached and back in time/);
   });
 
   it('is dropped or withdrawn from an old save, at no cost', () => {
@@ -298,7 +304,9 @@ describe('a save written under the rules of sources', () => {
 
   it('is loaded as it was left, a late delivery and a stale offer with it', () => {
     const written = (JSON.parse(TOO_FAR) as Document).state;
-    const late = structuredClone(written);
+    // What a save gained since the fixture was written, as loading it gives it.
+    const { heading, departed, departureUnknown, seen, settlements } = loaded(TOO_FAR).state;
+    const late = { ...asNow(written), heading, departed, departureUnknown, seen, settlements };
     const text = toSave(world, late);
     const { state, events } = loaded(text);
     expect(events).toEqual([]);

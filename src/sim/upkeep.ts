@@ -1,6 +1,7 @@
 // Supplies, hold space, wages and port charges. All amounts are whole numbers.
 
 import type { SimEvent } from './events.ts';
+import { settlementHere } from './settlements.ts';
 import type { Ship } from './schemas.ts';
 import { dayNumber, type GameState } from './state.ts';
 import type { World } from './world.ts';
@@ -63,7 +64,7 @@ export function holdParts(world: World, state: GameState): { cargo: number; food
 
 /** Silver that falls due for one day: wages, and in port the crew's keep as well. */
 export function dailyCost(world: World, state: GameState): number {
-  return crewCost(world, state.ship.crew, state.place.kind);
+  return crewCost(world, state.ship.crew, state.place.kind === 'port' ? 'port' : 'sea');
 }
 
 /** A day's cost of this many hands, lying in port or at sea. */
@@ -126,7 +127,8 @@ function advanceStake(world: World, state: GameState, events: SimEvent[]): void 
 
 /** The day's eating, charges and desertions. The ship counts as where it is as the day ends. */
 export function upkeepDayEnd(world: World, state: GameState, events: SimEvent[]): void {
-  const atSea = state.place.kind === 'sea';
+  // A ship at a settlement is at sea for all of this.
+  const atSea = state.place.kind !== 'port';
   if (atSea) eatAndDrink(world, state, events);
 
   state.owed += dailyCost(world, state);
@@ -149,9 +151,42 @@ export function purchaseCost(world: World, food: number, water: number): number 
   return Math.ceil((food * foodPricePer100) / 100) + Math.ceil((water * waterPricePer100) / 100);
 }
 
+/** What this food and water costs where the ship lies: dearer at a settlement. */
+export function suppliesCost(world: World, state: GameState, food: number, water: number): number {
+  const here = settlementHere(world, state);
+  if (here === undefined) return purchaseCost(world, food, water);
+  return Math.ceil((food * here.foodPricePer100) / 100) + Math.ceil((water * here.waterPricePer100) / 100);
+}
+
+/** Days of food and water aboard, a part day counted as one: the most that can be put ashore. */
+export function daysToPutAshore(world: World, state: GameState): number {
+  const aDay = seaRations(world, state);
+  return Math.max(Math.ceil(state.food / aDay.food), Math.ceil(state.water / aDay.water));
+}
+
+/**
+ * What putting `days` of food and water ashore would take from each, and the hold units it would
+ * free. Where one of the two runs out first, all that is left of it goes and no more.
+ */
+export function putAshoreAmounts(world: World, state: GameState, days: number): { food: number; water: number; room: number } {
+  const aDay = seaRations(world, state);
+  const food = Math.min(state.food, days * aDay.food);
+  const water = Math.min(state.water, days * aDay.water);
+  const room = supplySpace(world, state.food, state.water) - supplySpace(world, state.food - food, state.water - water);
+  return { food, water, room };
+}
+
+export function putAshoreRefusal(world: World, state: GameState, days: number): string | null {
+  if (state.place.kind === 'sea') return 'The ship is at sea: supplies can be put ashore only in port.';
+  if (days === 0) return 'Nothing was asked for.';
+  if (days > daysToPutAshore(world, state)) return 'There is not that much aboard.';
+  return null;
+}
+
 // Each of these says why a command in port would be refused, or null if it would be done.
 
 export function hireRefusal(world: World, state: GameState, count: number): string | null {
+  if (state.place.kind === 'settlement') return 'A settlement has no crew for hire.';
   if (state.place.kind !== 'port') return 'The ship is at sea: crew can be hired only in port.';
   if (state.owed > 0) return 'The crew will not sign on while wages are owed.';
   const { crewMaximum } = shipType(world, state.ship);
@@ -161,6 +196,7 @@ export function hireRefusal(world: World, state: GameState, count: number): stri
 }
 
 export function dismissRefusal(world: World, state: GameState, count: number): string | null {
+  if (state.place.kind === 'settlement') return 'Crew cannot be paid off at a settlement: only in port.';
   if (state.place.kind !== 'port') return 'The ship is at sea: crew can be dismissed only in port.';
   const { minimumCrew } = world.upkeep;
   if (state.ship.crew - count < minimumCrew) return `The ship cannot do with fewer than ${minimumCrew} crew.`;
@@ -168,9 +204,9 @@ export function dismissRefusal(world: World, state: GameState, count: number): s
 }
 
 export function suppliesRefusal(world: World, state: GameState, food: number, water: number): string | null {
-  if (state.place.kind !== 'port') return 'The ship is at sea: supplies can be bought only in port.';
+  if (state.place.kind === 'sea') return 'The ship is at sea: supplies can be bought only in port.';
   if (food === 0 && water === 0) return 'Nothing was asked for.';
-  if (purchaseCost(world, food, water) > state.silver) return 'There is not enough silver for these supplies.';
+  if (suppliesCost(world, state, food, water) > state.silver) return 'There is not enough silver for these supplies.';
   const needed = supplySpace(world, state.food + food, state.water + water) + cargoSpace(world, state) + envoySpace(world, state);
   if (needed > shipType(world, state.ship).holdSpace) {
     return 'There is not room in the hold for these supplies.';

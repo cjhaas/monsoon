@@ -6,6 +6,7 @@ import {
 import { chartWorstWords, dayWords } from '../../src/ui/sailing-words';
 import { newState, testWorld } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
+import { chartFromSea, openPlanningChart, sailAndReturn } from './to-chart';
 
 const world = testWorld();
 
@@ -23,8 +24,8 @@ async function ready(page: Page): Promise<void> {
 }
 
 /** A new game at Calicut, on the chart. */
-async function openChart(open: (query: string) => Promise<{ page: Page }>, view: 'whole' | 'close' = 'whole'): Promise<Page> {
-  const { page } = await open(`screen=chart&view=${view}&debug=1&seed=1`);
+async function openChart(open: (query: string) => Promise<{ page: Page }>, view: 'whole' | 'close' = 'whole', more = ''): Promise<Page> {
+  const { page } = await open(`screen=chart&view=${view}&debug=1&seed=1${more}`);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await ready(page);
   return page;
@@ -59,7 +60,7 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 
 async function sailTo(page: Page, id: string): Promise<void> {
   await clickPort(page, id);
-  await button(page, 'Sail this course').click();
+  await sailAndReturn(page);
 }
 
 test('from Calicut to Colombo at 8×: the port screen, and a date the estimate allows', async ({ open }) => {
@@ -73,7 +74,7 @@ test('from Calicut to Colombo at 8×: the port screen, and a date the estimate a
   await expect(page.locator('.chart-panel')).not.toContainText('Aboard:');
   await expect(page.locator('#where')).toHaveText('In port at Calicut');
   await button(page, '8×').click();
-  await button(page, 'Sail this course').click();
+  await sailAndReturn(page);
   await expect(page.locator('#where')).toHaveText(/^At sea, bound for Colombo: about \d+ days? by the usual winds$/);
   await expect(page.locator('#course-warning')).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Colombo' })).toBeVisible({ timeout: 20_000 });
@@ -117,7 +118,8 @@ const stepsPerSecond = (page: Page, ms: number) =>
 
 test('4× passes four times the days of 1×', async ({ open }) => {
   test.skip(test.info().project.name !== 'chromium', 'slow, and no different in Electron');
-  const page = await openChart(open);
+  // A sail in sight would slow the days.
+  const page = await openChart(open, 'whole', '&calm=1');
   await sailTo(page, 'kilwa');
   const slow = await stepsPerSecond(page, 6000);
   await button(page, '4×').click();
@@ -142,7 +144,7 @@ test('a course to Cambay from Aden on a closed day is refused', async ({ open })
   await button(page, 'New game').click();
   await page.getByText('Aden', { exact: true }).click();
   await button(page, 'Begin').click();
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await ready(page);
   await setDay(page, dayOf(7, 15));
   await clickPort(page, 'cambay');
@@ -155,6 +157,9 @@ for (const [month, closed, name] of [[7, true, 'july'], [1, false, 'january']] a
     const page = await openChart(open);
     const day = dayOf(month, 15);
     await setDay(page, day);
+    // Wind marks lie only on sea in sight or seen before, so the whole ocean is seen first.
+    await page.evaluate(() => window.monsoonChart!.seeAll());
+    await ready(page);
     const drawn = await drawnOf(page);
     expect(drawn.closedLine).toBe(closed);
     expect(drawn.closedPlate !== null).toBe(closed);
@@ -166,6 +171,10 @@ for (const [month, closed, name] of [[7, true, 'july'], [1, false, 'january']] a
         && plate.y < town.y + town.height && town.y < plate.y + plate.height,
     );
     expect(covered).toEqual([]);
+    // Nor over any sea's name.
+    const meets = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(plate === null ? [] : drawn.names.filter((each) => meets(plate, each.box)).map((each) => each.text)).toEqual([]);
     // No town's houses or name plate lie over another town's: each town gives two boxes in turn.
     const collisions = drawn.towns.flatMap((a, i) => drawn.towns.slice(i + 1).flatMap((b, j) => {
       const [first, second] = [Math.floor(i / 2), Math.floor((i + 1 + j) / 2)];
@@ -192,6 +201,17 @@ for (const [month, closed, name] of [[7, true, 'july'], [1, false, 'january']] a
   });
 }
 
+test('in July the closed coast’s plate covers no town on the close view either', async ({ open }) => {
+  const page = await openChart(open, 'close');
+  await setDay(page, dayOf(7, 15));
+  await page.evaluate(() => window.monsoonChart!.seeAll());
+  await ready(page);
+  const { closedPlate: plate, towns } = await drawnOf(page);
+  expect(plate).not.toBeNull();
+  expect(towns.filter((town) => plate!.x < town.x + town.width && town.x < plate!.x + plate!.width
+    && plate!.y < town.y + town.height && town.y < plate!.y + plate!.height)).toEqual([]);
+});
+
 test('a long voyage warns that the supplies will not last; a short one does not', async ({ open }) => {
   const page = await openChart(open);
   await clickPort(page, 'kilwa');
@@ -204,7 +224,7 @@ test('a long voyage warns that the supplies will not last; a short one does not'
   await expect(page.locator('#course-warning')).toBeHidden();
   await clickPort(page, 'kilwa');
   const said = (await page.locator('#supply-warning').textContent())!;
-  await button(page, 'Sail this course').click();
+  await sailAndReturn(page);
   await expect(page.locator('#course-warning')).toBeVisible();
   await expect(page.locator('#course-warning')).toHaveText(said);
   await expect(page.locator('#course-warning')).toHaveClass('warning');
@@ -223,6 +243,7 @@ test('at sea, a second proposal the same day is reckoned from where the ship the
   await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, out));
   await button(page, 'Load').click();
   await button(page, 'Load Slot 1').click();
+  await chartFromSea(page);
   await ready(page);
 
   /** What the two figures are for Aden from a position, as the chart words them. */
@@ -243,7 +264,7 @@ test('at sea, a second proposal the same day is reckoned from where the ship the
   await expect(page.locator('#proposal')).toContainText(words(figures(first)));
   await button(page, 'Cancel').click();
   await button(page, 'Paused').click();
-  await page.waitForFunction((from) => window.monsoonChart!.state().step >= from + 2, first.step);
+  await page.waitForFunction((from) => window.monsoonChart!.state().step >= from, first.step + world.config.stepsPerDay / 2);
   await button(page, 'Pause').click();
   const second = await propose();
   expect(Math.floor(second.step / world.config.stepsPerDay)).toBe(Math.floor(first.step / world.config.stepsPerDay));
@@ -251,6 +272,41 @@ test('at sea, a second proposal the same day is reckoned from where the ship the
   const now = figures(second);
   expect(words(now)).not.toBe(words({ usual: now.usual, worst: figures(first).worst }));
   await expect(page.locator('#proposal')).toContainText(words(now));
+});
+
+/** A game loaded from a save: west of Mogadishu's coast, a few days out, holding west. */
+async function openHeldHeading(open: (query: string) => Promise<{ page: Page }>): Promise<Page> {
+  const out = newState(world, 1);
+  out.place = { kind: 'sea', position: { longitude: 46.5, latitude: 2 } };
+  out.departed = { port: 'calicut', day: 0 };
+  expect(dispatch(out, { type: 'steer', heading: 270 }, world).ok).toBe(true);
+  const { page } = await open('debug=1&seed=1');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate((text) => window.monsoon!.saves.write('slot-1', text), toSave(world, out));
+  await button(page, 'Load').click();
+  await button(page, 'Load Slot 1').click();
+  await chartFromSea(page);
+  await ready(page);
+  await expect(page.locator('#where')).toHaveText('At sea, holding west');
+  return page;
+}
+
+test('a held heading is told in the panel, and "Heave to" drops it', async ({ open }) => {
+  const page = await openHeldHeading(open);
+  await button(page, 'Heave to').click();
+  await expect(page.locator('#where')).toHaveText('At sea, no course');
+  expect((await stateOf(page)).heading).toBeNull();
+  await expect(button(page, 'Heave to')).toBeHidden();
+});
+
+test('a ship that heaves to before land pauses the clock and says why', async ({ open }) => {
+  const page = await openHeldHeading(open);
+  await button(page, '8×').click();
+  await button(page, '✓ Paused').click();
+  await expect(page.locator('.events li', { hasText: 'Hove to: land ahead.' })).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator('#where')).toHaveText('At sea, no course');
+  expect((await clockOf(page)).paused).toBe(true);
+  expect((await stateOf(page)).heading).toBeNull();
 });
 
 test('the keys do what the buttons do, and a drag sets no course', async ({ open }) => {
@@ -269,6 +325,7 @@ test('the keys do what the buttons do, and a drag sets no course', async ({ open
   await clickMap(page, 73, 11);
   await page.keyboard.press('Enter');
   expect((await stateOf(page)).course).not.toBeNull();
+  await chartFromSea(page);
 
   for (const [i, speed] of world.config.speedSettings.entries()) {
     await page.keyboard.press(String(i + 1));
@@ -281,14 +338,18 @@ test('the keys do what the buttons do, and a drag sets no course', async ({ open
   await expect(button(page, '✓ Paused')).toBeVisible();
   await page.keyboard.press('Space');
   expect((await clockOf(page)).paused).toBe(false);
-  // With a button in focus, Space still only pauses.
+  // With a button in focus, Space presses it and leaves the clock running.
   await button(page, '1×').or(button(page, '✓ 1×')).focus();
   await page.keyboard.press('4');
   await page.keyboard.press('Space');
+  expect(await clockOf(page)).toMatchObject({ paused: false, speed: 1 });
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('4');
+  await page.keyboard.press('Space');
   expect(await clockOf(page)).toMatchObject({ paused: true, speed: 8 });
-  await page.keyboard.press('f');
+  await page.keyboard.press('Home');
   expect((await clockOf(page)).following).toBe(true);
-  await button(page, 'Drop the course').click();
+  await button(page, 'Heave to').click();
   expect((await stateOf(page)).course).toBeNull();
 });
 
@@ -376,7 +437,7 @@ test('reaching a point at sea pauses the clock and says so', async ({ open }) =>
   test.skip(test.info().project.name !== 'chromium', 'slow, and no different in Electron');
   const page = await openChart(open, 'close');
   await clickMap(page, 74.6, 11.2);
-  await button(page, 'Sail this course').click();
+  await sailAndReturn(page);
   await button(page, '8×').click();
   await expect(page.locator('#message')).toContainText('reached the point', { timeout: 15_000 });
   expect((await clockOf(page)).paused).toBe(true);

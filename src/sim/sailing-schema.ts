@@ -23,6 +23,8 @@ export const sailingSchema = z.strictObject({
   galeStrengthName: z.string().min(1).describe('the wind level that damages a ship at sea'),
   galeDamagePerDay: wholeFromZero.describe('hull points'),
   closedZoneDamagePerDay: wholeFromZero.describe('hull points, inside a closed zone'),
+  sightKm: z.number().positive().describe('how far the captain sees, the same in every weather'),
+  lowStoresDays: wholeFromZero.describe('food or water under this many days is shown in the warning look'),
 });
 
 export type SailingData = z.infer<typeof sailingSchema>;

@@ -3,19 +3,20 @@
 // changed only through app.act.
 
 import {
-  acceptRefusal, completeRefusal, dayNumber, favourDeadline, giftRefusal, offerLapse, patronAt, payDebtRefusal, standingBand,
+  acceptRefusal, coastInTheWay, completeRefusal, dayNumber, favourDeadline, giftRefusal, offerLapse, patronAt, payDebtRefusal, standingBand,
   standingOffer, standsAt,
   type Command, type Favour, type Offer, type Patron, type SimEvent,
 } from '../../sim/index.ts';
 import type { Screen } from '../app.ts';
 import {
-  ACCEPT, asksWords, BAR_MARK, byWords, closesWords, DEBT_HEADING, debtWords, DECLINE, DONE_RAISES, doneHeading,
+  ACCEPT, asksWords, BAR_MARK, byWords, closesWords, coastWords, DEBT_HEADING, debtWords, DECLINE, DONE_RAISES, doneHeading,
   dueLabelWords, FAIL_LOWERS, giftButtonWords, giftTakenWords, giftWords, GOODS_ABOARD, greatWords, HAND_IN, heldKicker, heldStateWords,
   HELP_BUTTON, howFarWords, inHandWords, lapseWords, MOST_STANDING, nextLevel, nothingWords, offerTerms, offerTiles,
   paidTile, payWords, PROPERTY_BUTTON, riskShown, shortMonth, spokenWords, standingHereWords, standingListWords, standingTile,
   taskWords, titleGivenWords, TODAY, unbrokenDates, type TileWords,
 } from '../audience-words.ts';
 import { button, element } from '../dom.ts';
+import { keyed } from '../button-keys.ts';
 import { openHelp } from '../help.ts';
 import { bar, quotation, sidePanel, tile } from '../parts.ts';
 import { eventWords } from '../sailing-words.ts';
@@ -246,6 +247,17 @@ export const audienceScreen: Screen = (root, app, show) => {
         () => send({ type: 'payDebt', patron: patron!.id }, 'pay-debt'), 'look-main'));
   }
 
+  /** The coasts already spoken of on the screen as it is now drawn: each is said once. */
+  const saidCoasts = new Set<string>();
+
+  /** The line for a closed coast in the way of an errand, or nothing if there is none or it is said. */
+  function coastLine(errand: Offer | Favour): HTMLElement[] {
+    const inTheWay = coastInTheWay(world, state, errand);
+    if (inTheWay === null || saidCoasts.has(inTheWay.coast)) return [];
+    saidCoasts.add(inTheWay.coast);
+    return [element('p', { className: 'notice-line coast-in-the-way', text: `\u26a0 ${coastWords(world, inTheWay)}` })];
+  }
+
   function offerCard(): HTMLElement | null {
     const today = dayNumber(state, world);
     const offer = standingOffer(world, state, patron!.id);
@@ -265,12 +277,15 @@ export const audienceScreen: Screen = (root, app, show) => {
         element('span', { className: 'fail', text: `▼ ${FAIL_LOWERS}` })));
     }
     const withdrawn = lapseWords(state, offer);
+    const coast = coastLine(offer);
+    if (coast[0] !== undefined) coast[0].id = 'coast-in-the-way';
     const [made, why] = accept.children;
     return element('section', { id: 'offer' },
       element('h3', { className: 'caps-label', text: asksWords(patron!.shownAs) }),
       ...(offer.great ? [element('p', { id: 'great', className: 'great', text: `★ ${greatWords(world)}` })] : []),
       quotation(spokenWords(world, offer)),
       element('div', { className: 'offer-tiles' }, ...offerTiles(world, state, offer).map((words) => tileOf(words))),
+      ...coast,
       strip(offer),
       terms,
       ...(withdrawn === null ? [] : [element('p', { id: 'lapse', text: withdrawn })]),
@@ -285,6 +300,7 @@ export const audienceScreen: Screen = (root, app, show) => {
         element('span', { className: 'caps-label', text: heldKicker(favour.great) }),
         element('span', { className: 'task-line', text: taskWords(world, favour) })),
       element('p', { className: 'held-by', text: byWords(world, state, favour) }),
+      ...coastLine(favour),
       ...(stands === null ? [] : [element('p', { className: 'held-state', text: stands })]),
       ...(label === null ? [] : [action(`hand-in-${favour.id}`, label, completeRefusal(world, state, favour.id),
         () => send({ type: 'completeFavour', favour: favour.id }, `hand-in-${favour.id}`), 'look-main')]));
@@ -303,6 +319,8 @@ export const audienceScreen: Screen = (root, app, show) => {
     const { debt } = entry();
     if (debt > 0) body.replaceChildren(debtCard(debt));
     else {
+      saidCoasts.clear();
+      // The offer's card is made first, so that where both meet a coast it is said there.
       const offer = offerCard();
       const held = state.favours.filter((favour) => favour.patron === patron!.id).map(heldCard);
       // What can be acted on first: a house whose favor is held makes no offer.
@@ -330,9 +348,9 @@ export const audienceScreen: Screen = (root, app, show) => {
     element('header', { className: 'audience-top' }, element('div', { className: 'audience-money' }, date, silver)),
     element('div', { className: 'audience-business' }, titleLine, result, message, body),
     foot);
-  const screen = inPort(root, show, panel, content);
+  const screen = inPort(root, app, show, panel, content);
   screen.back.className = 'look-quiet';
-  foot.append(screen.back, property, button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'));
+  foot.append(screen.back, property, keyed(button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'), 'help'));
   ask();
   refresh();
   // Not on a button that does something: a key struck twice must not accept or pay.

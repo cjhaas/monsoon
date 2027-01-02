@@ -8,6 +8,7 @@ import { addCargo, takeCargo } from './cargo.ts';
 import type { EconomyData, Market } from './economy-schema.ts';
 import { standsAt } from './patrons.ts';
 import { nextInt } from './random.ts';
+import { settlementBuy, settlementBuyRefusal, settlementMostBuyable, settlementSell, settlementSellRefusal } from './settlements.ts';
 import type { GameState, PortPrices } from './state.ts';
 import { holdFree } from './upkeep.ts';
 import type { World } from './world.ts';
@@ -133,6 +134,7 @@ const knownGood = (world: World, good: string) => world.goods.find((entry) => en
 
 /** The most units `buyRefusal` would let through; 0 when not even one. */
 export function mostBuyable(world: World, state: GameState, good: string): number {
+  if (state.place.kind === 'settlement') return settlementMostBuyable(world, state, good);
   if (state.place.kind !== 'port' || knownGood(world, good) === undefined) return 0;
   const { port } = state.place;
   const market = marketOf(world, port, good);
@@ -153,6 +155,7 @@ export function mostBuyable(world: World, state: GameState, good: string): numbe
 
 /** Why buying would be refused, or null if it would be done. */
 export function buyRefusal(world: World, state: GameState, good: string, quantity: number): string | null {
+  if (state.place.kind === 'settlement') return settlementBuyRefusal(world, state, good, quantity);
   if (state.place.kind !== 'port') return 'The ship is at sea: goods can be bought only in port.';
   const entry = knownGood(world, good);
   if (entry === undefined) return `There is no good called "${good}".`;
@@ -166,6 +169,7 @@ export function buyRefusal(world: World, state: GameState, good: string, quantit
 }
 
 export function sellRefusal(world: World, state: GameState, good: string, quantity: number): string | null {
+  if (state.place.kind === 'settlement') return settlementSellRefusal(world, state, good, quantity);
   if (state.place.kind !== 'port') return 'The ship is at sea: goods can be sold only in port.';
   if (knownGood(world, good) === undefined) return `There is no good called "${good}".`;
   const aboard = state.cargo[good] ?? 0;
@@ -182,6 +186,8 @@ function takeStock(state: GameState, port: string, good: string, quantity: numbe
 
 /** Call only when `buyRefusal` gives null. */
 export function buyGoods(world: World, state: GameState, good: string, quantity: number): void {
+  // No ledger entry and no trade noted: a settlement is no city.
+  if (state.place.kind === 'settlement') return settlementBuy(world, state, good, quantity);
   if (state.place.kind !== 'port') return;
   const { port } = state.place;
   state.silver -= buyCost(world, state, port, good, quantity);
@@ -193,6 +199,7 @@ export function buyGoods(world: World, state: GameState, good: string, quantity:
 
 /** Call only when `sellRefusal` gives null. */
 export function sellGoods(world: World, state: GameState, good: string, quantity: number): void {
+  if (state.place.kind === 'settlement') return settlementSell(world, state, good, quantity);
   if (state.place.kind !== 'port') return;
   const { port } = state.place;
   state.silver += sellIncome(world, state, port, good, quantity);

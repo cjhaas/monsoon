@@ -1,9 +1,7 @@
-// The line drawn offshore along a closed coast: the places in a closed zone that are a set
-// distance to seaward of the mainland.
+// The line drawn offshore along a closed coast: where the closed water of a zone ends, by
+// the same measure of the shore that the rules close it by.
 
-import type { Position, World } from '../sim/index.ts';
-import type { Land } from './coast.ts';
-import { coastIndex } from './marks.ts';
+import { closedness, coastDegrees, zoneOutline, type Position, type World } from '../sim/index.ts';
 import { CLOSED_LINE } from './style.ts';
 
 interface Field {
@@ -11,36 +9,27 @@ interface Field {
   south: number;
   columns: number;
   rows: number;
-  /** Degrees to the mainland coast, negative on land, NaN outside the zone. */
+  /** Degrees outside the closed water, negative within; NaN on land. */
   values: Float64Array;
 }
 
-const fields = new WeakMap<World, Map<string, Field>>();
 const lines = new WeakMap<World, Map<string, Position[][]>>();
 
-function inside(polygon: readonly (readonly [number, number])[], x: number, y: number): boolean {
-  let within = false;
-  polygon.forEach(([ax, ay], i) => {
-    const [bx, by] = polygon[(i + 1) % polygon.length]!;
-    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) within = !within;
-  });
-  return within;
-}
-
-function fieldOf(polygon: readonly (readonly [number, number])[], coast: readonly Land[]): Field {
-  const mainland = coast.reduce((largest, land) => (land.area > largest.area ? land : largest));
-  const { onLand, coastDistance } = coastIndex([mainland]);
-  const xs = polygon.map(([x]) => x);
-  const ys = polygon.map(([, y]) => y);
-  const [west, south] = [Math.min(...xs), Math.min(...ys)];
-  const columns = Math.ceil((Math.max(...xs) - west) / CLOSED_LINE.cell) + 1;
-  const rows = Math.ceil((Math.max(...ys) - south) / CLOSED_LINE.cell) + 1;
+function fieldOf(world: World, zone: World['wind']['closedZones'][number]): Field {
+  const outline = zoneOutline(zone);
+  const xs = outline.map(({ longitude }) => longitude);
+  const ys = outline.map(({ latitude }) => latitude);
+  const { cell } = CLOSED_LINE;
+  // A cell or two beyond the outline, so that its sides can be drawn.
+  const [west, south] = [Math.min(...xs) - 2 * cell, Math.min(...ys) - 2 * cell];
+  const columns = Math.ceil((Math.max(...xs) - west) / cell) + 3;
+  const rows = Math.ceil((Math.max(...ys) - south) / cell) + 3;
   const values = new Float64Array(columns * rows).fill(Number.NaN);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
-      const x = west + column * CLOSED_LINE.cell;
-      const y = south + row * CLOSED_LINE.cell;
-      if (inside(polygon, x, y)) values[row * columns + column] = (onLand(x, y) ? -1 : 1) * coastDistance(x, y);
+      const at = { longitude: west + column * cell, latitude: south + row * cell };
+      // A cell's width onto the land, so that the line comes down to the shore.
+      if (coastDegrees(world, at) >= -cell) values[row * columns + column] = closedness(world, zone, at);
     }
   }
   return { west, south, columns, rows, values };
@@ -94,23 +83,13 @@ function contour({ west, south, columns, rows, values }: Field, level: number): 
   return chains;
 }
 
-/** How far offshore the line lies at a zoom, in steps, so that few lines are ever made. */
-export function offshore(ppd: number): number {
-  const d = CLOSED_LINE.far * (23.9 / ppd) ** 0.575;
-  return Math.round(Math.min(CLOSED_LINE.far, Math.max(CLOSED_LINE.least, d)) / CLOSED_LINE.level) * CLOSED_LINE.level;
-}
-
-export function closedLine(world: World, coast: readonly Land[], zoneId: string, ppd: number): Position[][] {
+/** The edge of a zone\u2019s closed water, as chains of points; none for a zone closed all over. */
+export function closedLine(world: World, zoneId: string): Position[][] {
   const zone = world.wind.closedZones.find((entry) => entry.id === zoneId)!;
-  let ofZone = fields.get(world);
-  if (ofZone === undefined) fields.set(world, (ofZone = new Map()));
-  let field = ofZone.get(zoneId);
-  if (field === undefined) ofZone.set(zoneId, (field = fieldOf(zone.polygon, coast)));
+  if (zone.reachDegrees === undefined) return [];
   let made = lines.get(world);
   if (made === undefined) lines.set(world, (made = new Map()));
-  const distance = offshore(ppd);
-  const key = `${zoneId} ${distance.toFixed(2)}`;
-  let line = made.get(key);
-  if (line === undefined) made.set(key, (line = contour(field, distance)));
+  let line = made.get(zoneId);
+  if (line === undefined) made.set(zoneId, (line = contour(fieldOf(world, zone), 0)));
   return line;
 }

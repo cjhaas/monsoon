@@ -3,6 +3,7 @@
 import { fromDayNumber, MONTH_NAMES, shownVoyageDays, type AtWorst, type Peril, type SimEvent, type Wind, type World } from '../sim/index.ts';
 import { betweenWords } from './audience-words.ts';
 import { dateWords, silverWords } from './words.ts';
+import { sightedWords } from './settlement-words.ts';
 
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
 
@@ -12,6 +13,80 @@ export function compassWords(bearing: number): string {
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
+const HEADINGS = [
+  'north', 'north-north-east', 'north-east', 'east-north-east', 'east', 'east-south-east', 'south-east', 'south-south-east',
+  'south', 'south-south-west', 'south-west', 'west-south-west', 'west', 'west-north-west', 'north-west', 'north-north-west',
+] as const;
+
+/** The nearest of the sixteen points of the compass to a heading held. */
+export function headingWords(degrees: number): string {
+  return HEADINGS[Math.round((((degrees % 360) + 360) % 360) / 22.5) % 16]!;
+}
+
+export const steerWords = (degrees: number) => `Steer ${headingWords(degrees)}`;
+export const makeForWords = (port: string) => `Make for ${port}`;
+
+/** The words on the sailing view's buttons and rail, and those it shares with the planning chart. */
+export const seaWords = {
+  chart: 'Chart',
+  chartEnds: 'Here the chart ends',
+  ledger: 'Ledger',
+  windCalendar: 'Wind calendar',
+  favours: 'Favors',
+  save: 'Save',
+  load: 'Load',
+  help: 'Help',
+  backToPort: 'Back to port',
+  backToShip: 'Back to the ship',
+  sail: 'Sail this course',
+  cancel: 'Cancel',
+  courseProposed: 'Course proposed',
+  heaveTo: 'Heave to',
+  pause: 'Pause',
+  paused: 'Paused',
+  heading: 'Heading',
+  wind: 'Wind',
+  speed: 'Speed',
+  noSpeed: '\u2014',
+  stores: 'Food and water',
+  hull: 'Hull',
+  aPointAtSea: 'a point at sea',
+} as const;
+
+export const speedSettingWords = (setting: number) => `${setting}\u00d7`;
+export const kmADayWords = (km: number) => `${Math.round(km)} km a day`;
+/** `lost` is the share of speed the want of crew costs; where it costs nothing, none is named. */
+export function shortOfCrewAtSeaWords(crew: number, needed: number, lost: number): string {
+  const percent = Math.round(100 * lost);
+  return `Short of crew: ${crew} of ${needed}${percent === 0 ? '' : `, ${percent}% slower`}`;
+}
+export const hullShareWords = (percent: number) => `${percent}%`;
+/** A figure or a line marked as a warning. */
+export const warningWords = (text: string) => `\u26a0 ${text}`;
+export const proposedToWords = (name: string) => `To ${name}`;
+/** How far the course proposed runs and how long it takes; `after` is what may make it longer. */
+export const proposedDistanceWords = (km: number, days: number, after: string) =>
+  `${Math.round(km).toLocaleString('en-GB')} km, about ${dayWords(shownVoyageDays(days))} by the usual winds${after}`;
+
+/** The heading on the rail: the port made for, or the point of the compass, or neither. */
+export function railHeadingWords(degrees: number | null, port: string | null): string {
+  if (port !== null) return `For ${port}`;
+  return degrees === null ? 'Hove to' : capital(headingWords(degrees));
+}
+
+/** What the small compass says of itself. */
+export function compassLabel(heading: number | null, wind: Pick<Wind, 'name' | 'toward'>): string {
+  const held = heading === null ? 'Hove to' : `Heading ${headingWords(heading)}`;
+  return `Compass. ${held}. ${windWords(wind)}.`;
+}
+
+/** Under the compass's wind, while there is a red arc. */
+export const slowArcWords = 'Slow inside the red arc';
+
+export const daysOutWords = (day: number, port: string) => `Day ${day} out of ${port}`;
+export const inPortWords = (port: string) => `In port at ${port}`;
+export const reachedPointWords = 'The ship has reached the point. The clock is paused.';
+
 /** "Strong wind toward the north-east", from the wind data's own name for its strength. */
 export function windWords(wind: Pick<Wind, 'name' | 'toward'>): string {
   if (wind.name === 'calm') return 'Calm';
@@ -20,6 +95,13 @@ export function windWords(wind: Pick<Wind, 'name' | 'toward'>): string {
 }
 
 export const dayWords = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
+
+/**
+ * How long the food and water aboard will last, as port and sea give it: the lesser in whole days,
+ * or "under 1 day" while there is anything aboard and it comes to no whole day.
+ */
+export const storesDaysWords = (days: number, food: number, water: number) =>
+  (days === 0 && food + water > 0 ? 'under 1 day' : dayWords(days));
 
 /** A warning when the food or water aboard will not last a voyage of `days`, else null. */
 export function supplyWarning(days: number, foodDays: number, waterDays: number): string | null {
@@ -163,7 +245,7 @@ function joined(before: SimEvent, event: SimEvent): SimEvent {
  */
 export function addEvent(log: LogEntry[], day: number, event: SimEvent, since = day, keep = 12): void {
   // Arriving is seen, and an audience is not news: what it gives has lines of its own.
-  if (event.type === 'arrived' || event.type === 'reachedPoint' || event.type === 'audience') return;
+  if (event.type === 'arrived' || event.type === 'calledAt' || event.type === 'reachedPoint' || event.type === 'audience') return;
   const run = runOf(event);
   for (let i = log.length - 1; run !== null && i >= 0; i -= 1) {
     const entry = log[i]!;
@@ -187,10 +269,11 @@ export function addEvent(log: LogEntry[], day: number, event: SimEvent, since = 
 export interface Names {
   port(id: string): string;
   good(id: string): string;
+  settlement(id: string): string;
 }
 
 /** Their ids made readable, for want of the data. */
-const PLAIN: Names = { port: capital, good: (id) => id.replaceAll('-', ' ') };
+const PLAIN: Names = { port: capital, good: (id) => id.replaceAll('-', ' '), settlement: capital };
 
 /** Losses carry a sign as well as their colour. `days` is how long a run of them lasted. */
 export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { text: string; loss: boolean } {
@@ -208,8 +291,8 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
           : `Wages unpaid: ${silverWords(event.owed)} owed`,
       );
     case 'hullDamaged': {
-      const gale = event.cause === 'closed' ? '' : ' by a gale';
-      const coast = event.cause === 'gale' ? '' : ` on ${closedCoast(event.coast)}`;
+      const gale = event.cause === 'closed' ? '' : event.cause === 'squall' ? ' by a squall' : ' by a gale';
+      const coast = event.cause === 'gale' || event.cause === 'squall' ? '' : ` on ${closedCoast(event.coast)}`;
       return loss(`Hull damaged${gale}${coast}${over}: −${pointWords(event.points)}`);
     }
     case 'retired':
@@ -275,5 +358,37 @@ export function eventWords(event: SimEvent, days = 1, names: Names = PLAIN): { t
       return { text: 'Arrived in port', loss: false };
     case 'reachedPoint':
       return { text: 'Reached the point', loss: false };
+    case 'calledAt':
+      return { text: `Came to ${names.settlement(event.settlement)}`, loss: false };
+    case 'settlementSighted':
+      return { text: sightedWords, loss: false };
+    case 'hoveTo': {
+      if (event.why === 'reef') {
+        return event.points === 0
+          ? { text: 'Hove to: a reef lies that way.', loss: false }
+          : loss(`Hove to: struck a reef, \u2212${pointWords(event.points)} of hull.`);
+      }
+      const why = { land: 'land ahead', edge: 'the edge of the chart', closed: `the ${event.zone} is closed` }[event.why];
+      return { text: `Hove to: ${why}.`, loss: false };
+    }
+    case 'sighted':
+      return { text: `${{ sail: 'A sail', squall: 'A squall', reef: 'A reef' }[event.what]} to the ${compassWords(event.bearing)}`, loss: false };
+    case 'traderKnown':
+      return { text: 'The sail is a trader', loss: false };
+    case 'piratesKnown':
+      return loss('The sail is pirates');
+    case 'bearAway':
+      return { text: 'They count your hands and bear away.', loss: false };
+    case 'piratesGaveUp':
+      return { text: 'The pirates give up the chase', loss: false };
+    case 'inSquall':
+      return loss('Into a squall');
+    case 'caught':
+      return loss('Pirates alongside');
+    case 'taken': {
+      const goods = Object.entries(event.cargo).map(([good, units]) => `${units} ${names.good(good)}`).join(', ');
+      const took = goods !== '' ? goods : event.silver > 0 ? silverWords(event.silver) : 'nothing';
+      return loss(`Pirates took ${took}: ${dayWords(event.days)} lost`);
+    }
   }
 }

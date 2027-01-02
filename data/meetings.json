@@ -1,0 +1,27 @@
+{
+  "secondsPerDayOnWatch": 12,
+  "appearNearKm": 170,
+  "appearFarKm": 230,
+  "quietNearPortKm": 60,
+  "mostAtOnce": 3,
+  "coastKm": 100,
+  "placeTries": 8,
+  "forgetKm": 400,
+  "noPiratesBeforeDay": 60,
+  "peaceAfterCaughtDays": 20,
+  "knownAtKm": 90,
+  "holdingKmPerDay": 5,
+  "trader": { "coastChance": 0.08, "openChance": 0.08, "speedKmPerDay": 120 },
+  "pirates": {
+    "coastChance": 0.03, "openChance": 0.03,
+    "baseSpeed": 180, "windwardAbility": 0.4,
+    "chaseDays": 10, "lostAtKm": 200, "catchKm": 10, "men": [8, 26]
+  },
+  "squall": {
+    "coastChance": 0.04, "openChance": 0.04,
+    "radiusKm": 40, "driftKmPerDay": 120, "days": [2, 4], "speedFactor": 0.5, "damagePerDay": 4
+  },
+  "caught": { "silverShare": 0.25, "leastSilver": 100, "mostSilver": 1500, "cargoShare": 0.3, "crewRelief": 0.5, "daysLost": 2 },
+  "clearOfReefKm": 30,
+  "reefDamage": 8
+}

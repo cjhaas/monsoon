@@ -15,10 +15,29 @@ export function rawData(): RawFiles {
   return Object.fromEntries(DATA_FILES.map((file) => [file, readData(file)]));
 }
 
-export function testWorld(): World {
+/** The real data, with everything that appears at sea. */
+export function realWorld(): World {
   const result = readWorld(dataDir);
   if (!result.ok) throw new Error(result.problems.join('\n'));
   return result.world;
+}
+
+/**
+ * This world with nothing at sea, no reefs among it, so that a test of something else is not
+ * stopped by a sail, a pirate or a reef coming into sight.
+ */
+export function calm(world: World): World {
+  const { trader, pirates, squall } = world.meetings;
+  const none = { coastChance: 0, openChance: 0 };
+  return {
+    ...world,
+    reefs: [],
+    meetings: { ...world.meetings, trader: { ...trader, ...none }, pirates: { ...pirates, ...none }, squall: { ...squall, ...none } },
+  };
+}
+
+export function testWorld(): World {
+  return calm(realWorld());
 }
 
 /**

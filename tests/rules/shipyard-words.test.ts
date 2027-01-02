@@ -14,13 +14,20 @@ const yours = ship({});
 const compared = (its: Ship) => shipRows(its, yours).map((row) => [row.comparison!.text, row.comparison!.way]);
 
 describe('the shipyard\u2019s facts of a ship', () => {
-  it('are five, and set against nothing on your own card', () => {
+  it('are four on your own card, set against nothing, the hull being said under them', () => {
     const rows = shipRows(yours);
     expect(rows.map((row) => [row.label, row.figure])).toEqual([
       ['Hold', '60 units'], ['With a fair wind', '200 km a day'], ['Into the wind', 'about a quarter of that'],
-      ['Crew', 'needs 12, holds 20'], ['Sturdiness', '100 points'],
+      ['Crew', 'needs 12, holds 20'],
     ]);
     expect(rows.some((row) => 'comparison' in row)).toBe(false);
+  });
+
+  it('give the hull as one row named "Hull" on a ship for sale, and no "Sturdiness"', () => {
+    const rows = shipRows(ship({ sturdiness: 160 }), yours);
+    expect(rows.map((row) => row.label)).toEqual(['Hold', 'With a fair wind', 'Into the wind', 'Crew', 'Hull']);
+    expect(rows[4]).toMatchObject({ figure: '160 points', comparison: { text: '▲ 60 more than yours', way: 'better' } });
+    expect(JSON.stringify([rows, shipRows(yours)])).not.toContain('Sturdiness');
   });
 
   it('say fewer and slower of a lesser ship', () => {

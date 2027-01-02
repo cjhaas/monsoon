@@ -24,7 +24,7 @@ export const waitScreen: Screen = (root, app, show) => {
     date: dateWords(world, dayNumber(state, world)),
     silver: state.silver.toLocaleString('en-GB'),
   });
-  const screen = inPort(root, show, panel, content);
+  const screen = inPort(root, app, show, panel, content);
   screen.back.className = 'look-quiet wait-back';
   content.append(screen.back);
 
@@ -90,7 +90,7 @@ export const waitScreen: Screen = (root, app, show) => {
     const result = app.act({ type: 'waitForWind', change: entry.id });
     if (!result.ok) {
       const no = button('Not now', list, 'look-quiet');
-      const drop = state!.course === null ? null : button('Drop the course', () => {
+      const drop = state!.course === null && state!.heading === null ? null : button('Drop the course', () => {
         app.act({ type: 'clearCourse' });
         ask(entry);
       }, 'look-main');

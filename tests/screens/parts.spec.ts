@@ -126,8 +126,8 @@ test('the bars are drawn where their numbers say, beside the side panel', async 
   await page.getByRole('button', { name: 'One more: hands' }).click();
   await expect(box).toHaveValue('2');
   await page.getByRole('button', { name: 'One less: hands' }).click();
-  await page.getByRole('button', { name: 'One less: hands' }).click();
   await expect(box).toHaveValue('1');
+  await expect(page.getByRole('button', { name: 'One less: hands' })).toBeDisabled();
   await box.fill('36');
   await expect(box).toHaveValue('36');
   await fits(page);

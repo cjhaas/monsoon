@@ -3,8 +3,9 @@
 // The answer is that of the route search in routes.ts: the same eight steps, no cutting a
 // land corner, and no entering a closed zone from outside it.
 
-import { isSea, tileCentre, type Position, type Tile } from './grid.ts';
-import { insidePolygon } from './routes.ts';
+import { isSea, type Tile } from './grid.ts';
+import { reefTouches } from './routes.ts';
+import { closedTiles } from './closed-water.ts';
 import type { World } from './world.ts';
 
 interface Areas {
@@ -19,15 +20,16 @@ const STEPS = [
   [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1],
 ] as const;
 
-function label(world: World, zones: readonly (readonly Position[])[]): Areas {
+function label(world: World, zoneIds: readonly string[]): Areas {
   const { grid } = world;
   const { columns, rows } = grid;
   const area = new Int32Array(columns * rows).fill(-1);
   const closed = new Uint8Array(columns * rows);
+  const coasts = closedTiles(world, zoneIds);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
-      const centre = tileCentre(grid, column, row);
-      closed[row * columns + column] = zones.some((zone) => insidePolygon(zone, centre)) ? 1 : 0;
+      closed[row * columns + column] = coasts[row * columns + column]
+        || world.reefs.some((reef) => reefTouches(grid, reef, column, row)) ? 1 : 0;
     }
   }
 
@@ -73,18 +75,13 @@ const cache = new WeakMap<World, Map<string, Areas>>();
 
 /** `zoneIds` are the closed zones of world.wind that are closed just now. */
 export function canReach(world: World, zoneIds: readonly string[], from: Tile, to: Tile): boolean {
-  const { grid, wind } = world;
+  const { grid } = world;
   if (!isSea(grid, from.column, from.row) || !isSea(grid, to.column, to.row)) return false;
   let byZones = cache.get(world);
   if (byZones === undefined) cache.set(world, (byZones = new Map()));
   const key = zoneIds.join(' ');
   let areas = byZones.get(key);
-  if (areas === undefined) {
-    const zones = wind.closedZones
-      .filter((zone) => zoneIds.includes(zone.id))
-      .map((zone) => zone.polygon.map(([longitude, latitude]) => ({ longitude, latitude })));
-    byZones.set(key, (areas = label(world, zones)));
-  }
+  if (areas === undefined) byZones.set(key, (areas = label(world, zoneIds)));
   const start = from.row * grid.columns + from.column;
   const goal = to.row * grid.columns + to.column;
   const startArea = areas.area[start] as number;

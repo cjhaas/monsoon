@@ -16,4 +16,6 @@ export const CHART_COLOURS = {
   hull: '#7A5230',
   white: '#FAF7EE',
   lapis: '#1F3F8F',
+  wash: '#D8D0BC',
+  margin: '#241D17',
 } as const;

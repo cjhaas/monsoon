@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
+import { closedSpans,
   buildWorld, checkInvariants, closedSeason, comingChanges, deadlineFor, dispatch, estimateVoyage, fairSuppliers,
   fromDayNumber, fromSave, hashState, legalCommands, offerFault, standingBand, standingOffer, supplyCap, toDayNumber,
   suppliers, tileAt, toSave, turnDays, type Command, type Favour, type GameState, type Offer as AnyOffer, type SimEvent, type World,
@@ -258,20 +258,24 @@ describe('the last day', () => {
  * with the goods and the food and water of the crew the ship needs for the leg home in the
  * hold together. Worked without the generator's own functions.
  */
-function outsideFair(w: World, state: GameState, offer: Offer, limit: number): number[] {
+function outsideFair(w: World, state: GameState, offer: Offer, limit: number, known = state): number[] {
   const day = today(state);
   const patron = w.patrons.patrons.find((entry) => entry.id === offer.patron)!;
   const rows = w.economy.markets.filter((row) => row.good === offer.good);
   const home = rows.find((row) => row.port === patron.port)!.price;
   const supplying = rows.filter((row) => row.sells && row.port !== patron.port && row.price < home);
 
-  // The chart's own estimate, with no coast closed to the routes; the usual season by its dates.
+  // The chart's own estimate, with no coast closed to the routes. A closed coast is waited for
+  // until the latest day it is forecast to open, by what is forecast on the day of the offer.
   const open: World = { ...w, wind: { ...w.wind, closedZones: [], maxShiftDays: 0 } };
   const westIndia = ['cambay', 'goa', 'calicut', 'cochin'];
-  const shut = (port: string, time: number) => {
-    const { month, day: date } = fromDayNumber(Math.floor(time), startDate);
-    const order = month * 100 + date;
-    return westIndia.includes(port) && order >= 601 && order < 825;
+  const spans = w.wind.closedZones.length === 0 ? [] : closedSpans(w, known, 'west-india');
+  const opened = (port: string, time: number) => {
+    let at = time;
+    for (const span of westIndia.includes(port) ? spans : []) {
+      if (span.from <= Math.floor(at) && Math.floor(at) < span.to) at = span.to;
+    }
+    return at;
   };
   const type = w.ships.find((ship) => ship.id === state.ship.type)!;
   const size = w.goods.find((good) => good.id === offer.good)!.holdSpace;
@@ -293,11 +297,13 @@ function outsideFair(w: World, state: GameState, offer: Offer, limit: number): n
   for (const { port, price } of supplying.sort((a, b) => a.price - b.price)) {
     if (fair.length >= 2) break;
     const fits = starts.some((start) => {
-      if (shut(here, start)) return false;
-      const a = start + days(here, port, start);
-      if (Math.floor(a) > limit || shut(port, a)) return false;
-      const b = a + days(port, patron.port, a);
-      return Math.floor(b) <= limit && !shut(patron.port, b) && offer.units * size <= room(b - a);
+      const leaves = opened(here, start);
+      if (leaves >= limit + 1) return false;
+      const out = days(here, port, leaves);
+      const there = opened(port, leaves + out);
+      if (Math.floor(there) > limit) return false;
+      const back = days(port, patron.port, there);
+      return Math.floor(opened(patron.port, there + back)) <= limit && offer.units * size <= room(back);
     });
     if (fits) fair.push(price);
   }
@@ -326,9 +332,9 @@ function outsideFaults(w: World, state: GameState, offer: Offer): string[] {
   const top = Math.min(day + 29, offer.lastDay - 10);
   if (offer.acceptBy < day || offer.acceptBy > top) faults.push(`accept by ${offer.acceptBy}, today ${day}, latest ${top}`);
   const on = (date: number) => ({ ...state, step: date === day ? state.step : date * stepsPerDay });
-  if (outsideFair(w, on(offer.acceptBy), offer, offer.lastDay - 10).length < 2) faults.push(`accept by ${offer.acceptBy}: too late`);
+  if (outsideFair(w, on(offer.acceptBy), offer, offer.lastDay - 10, state).length < 2) faults.push(`accept by ${offer.acceptBy}: too late`);
   for (let later = offer.acceptBy + 1; later <= top; later += 1) {
-    if (outsideFair(w, on(later), offer, offer.lastDay - 10).length >= 2) faults.push(`still fair on ${later}, after ${offer.acceptBy}`);
+    if (outsideFair(w, on(later), offer, offer.lastDay - 10, state).length >= 2) faults.push(`still fair on ${later}, after ${offer.acceptBy}`);
   }
   return faults;
 }

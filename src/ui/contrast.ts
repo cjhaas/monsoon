@@ -28,6 +28,19 @@ export const TEXT_PAIRS: readonly (readonly [text: string, background: string])[
   ['lapis', 'white'],
   ['profit', 'white'],
   ['loss', 'white'],
+  // The ink round the light lines of a map, on blank paper and on what washes the seen sea.
+  ['ink', 'land'],
+  ['ink', 'wash'],
+  // The ledger's tinted cells, and its dark tags and pressed buttons.
+  ['ink', 'sell-tint-1'],
+  ['ink', 'sell-tint-2'],
+  ['ink', 'sell-tint-3'],
+  ['ink', 'buy-tint-1'],
+  ['ink', 'buy-tint-2'],
+  ['ink', 'buy-tint-3'],
+  ['panel', 'ink'],
+  // The lettering on the margin past the chart's edge.
+  ['paper', 'margin'],
 ];
 
 function luminance(hex: string): number {

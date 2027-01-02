@@ -13,6 +13,7 @@ import {
   repairedWords, repairTimeWords, shipRows, soundWords, type Sum,
 } from '../shipyard-words.ts';
 import { dateWords, portName } from '../words.ts';
+import { keyed } from '../button-keys.ts';
 import { inPort } from './in-port.ts';
 
 export const shipyardScreen: Screen = (root, app, show) => {
@@ -173,8 +174,9 @@ export const shipyardScreen: Screen = (root, app, show) => {
   const foot = element('div', { className: 'yard-foot' });
   const content = element('div', { className: 'side-content yard' },
     element('div', { className: 'yard-ships' }, own, sales), foot);
-  const screen = inPort(root, show, panel, content);
+  const screen = inPort(root, app, show, panel, content);
   screen.back.className = 'look-quiet';
+  keyed(screen.back, 'back');
   foot.append(screen.back, element('div', { className: 'yard-said' }, favoured, message));
   refresh();
   (work.hidden || repair.disabled ? screen.back : repair).focus();

@@ -38,6 +38,7 @@ export function noteVoyage(state: GameState): void {
 
 export function retireRefusal(state: GameState): string | null {
   if (state.retired !== null) return RETIRED_REFUSAL;
+  if (state.place.kind === 'settlement') return 'You can retire only in a city, not at a settlement.';
   if (state.place.kind !== 'port') return 'The ship is at sea: you can retire only in port.';
   return null;
 }
@@ -57,6 +58,7 @@ export function retire(world: World, state: GameState): SimEvent[] {
   state.favours = [];
   for (const entry of Object.values(state.patrons)) entry.offer = null;
   state.course = null;
+  state.heading = null;
   state.retired = { day: dayNumber(state, world) };
   events.push({ type: 'retired' });
   return events;

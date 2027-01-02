@@ -18,6 +18,7 @@
     "unknownPortValue": 100,
     "upgradeSilverMultiple": 1.5,
     "waitSleepDays": 10,
+    "callDetour": 0.15,
     "silverPerHeadHired": 300
   },
   "seasonTrader": { "slowestAccepted": 2.4, "shortVoyageDays": 15, "closingMarginFraction": 0.2 },

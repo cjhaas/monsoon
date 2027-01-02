@@ -161,7 +161,7 @@ summary { cursor: pointer; }
 .card.help { padding-bottom: var(--space-medium); }
 .help-note { margin-top: var(--space-small); }
 /* The column with the entry on wages is wider, so that the card stays on the stage. */
-.help-groups section:has(.help-owed) { width: 480px; }
+.help-groups section:has(.help-owed) { width: 560px; }
 .help-owed { margin-top: var(--space-medium); }
 .help-owed p + p { margin-top: var(--space-small); }
 .help-groups { display: flex; gap: var(--space-large); align-items: flex-start; }
@@ -171,6 +171,9 @@ summary { cursor: pointer; }
 /* In port, with its line on where goods are sold: wide enough that the column is not the tallest. */
 .help-groups section:nth-child(2):has(.help-note) { width: 480px; }
 .help-groups section:first-child dl { columns: 2; }
+/* The other columns are lists of keys: each on one line with what it does, so that all stand on the stage. */
+.help-groups section:not(:first-child) dl { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 4px var(--space-small); margin-block: var(--space-small); }
+.help-groups section:not(:first-child) dt { margin-top: 0; }
 .help dt { break-after: avoid; }
 .help dd { break-inside: avoid; }
 .help dt { font-weight: 600; margin-top: var(--space-small); }
@@ -221,6 +224,7 @@ summary { cursor: pointer; }
 
 .chart-panel .row { gap: var(--space-small); }
 .chart-panel .row > * { flex: 1; }
+.chart-panel .row > #watch { flex: none; align-self: center; font-weight: 600; }
 .chart-panel [hidden] { display: none; }
 /* A line with nothing to say takes no room. */
 .chart-panel > p:empty, .chart-panel .events:empty, .chart-panel #proposal:empty { display: none; }
@@ -261,6 +265,13 @@ summary { cursor: pointer; }
 }
 .facts dt { color: var(--colour-secondary); }
 .facts dd { margin: 0; text-align: right; }
+/* A note under the value before it, across both columns. */
+.facts dd.fact-note { grid-column: 1 / -1; font-size: var(--type-note); line-height: 1.3; color: var(--colour-secondary); }
+.facts dd.fact-note.warning { color: var(--colour-warning); }
+.facts dd.fact-note.in-row { grid-column: auto; align-self: end; }
+
+/* With both warnings of the way, closer still: gales outside a closed coast and inside it. */
+.chart-panel:has(.peril-warning ~ .peril-warning) { gap: 5px; }
 
 /* Never squeezed: the screen drops the oldest lines when the panel is full. */
 .chart-panel .events { flex: none; }
@@ -273,8 +284,8 @@ summary { cursor: pointer; }
 }
 .loss { color: var(--colour-loss); }
 
-/* Back to port stays at the foot. */
-.chart-panel > button:last-child { margin-top: auto; }
+/* The ways out stay at the foot. */
+.chart-panel > .row.foot { margin-top: auto; }
 
 h3 { margin: 0; font: 600 var(--type-body) var(--font-heading); }
 
@@ -302,6 +313,8 @@ button.small {
   object-fit: cover;
   object-position: 50% 50%;
 }
+/* The settlement's picture has no painted border to keep out of sight. */
+.port-picture.of-settlement { object-view-box: none; }
 
 .port-top {
   position: absolute;
@@ -399,7 +412,7 @@ h3.caps-label { font-family: var(--font-body); }
 .port-cards button.place:disabled .medallion { width: 56px; height: 56px; }
 
 .port-foot { display: flex; align-items: stretch; justify-content: center; gap: 16px; }
-.port-tiles { display: grid; flex: 1; grid-template-columns: 1.5fr repeat(5, minmax(0, 1fr)); gap: 16px; }
+.port-tiles { display: grid; flex: 1; grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr)); gap: 16px; }
 .port-foot button.retire { flex: none; min-height: 0; }
 .port-passing { display: flex; justify-content: center; gap: var(--space-large); font-size: var(--type-small); }
 
@@ -430,12 +443,11 @@ h3.caps-label { font-family: var(--font-body); }
 .market-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 520px;
-  grid-template-rows: max-content max-content;
+  /* Room the counter needs beyond the table and the supplies goes under them, not into their rows. */
+  grid-template-rows: max-content 1fr;
   grid-template-areas: 'goods counter' 'supplies counter';
   gap: 12px var(--space-medium);
 }
-/* The ledger's table is a `.goods` table too: these are its rules, and the market's are limited
-   to the market. */
 .goods {
   border-collapse: collapse;
   background: var(--colour-panel);
@@ -459,7 +471,7 @@ h3.caps-label { font-family: var(--font-body); }
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-[data-screen='market'] .goods tbody tr { height: 56px; cursor: pointer; }
+[data-screen='market'] .goods tbody tr { height: 52px; cursor: pointer; }
 [data-screen='market'] .goods tbody th { font-weight: 600; }
 [data-screen='market'] .goods tbody tr[aria-selected='true'] { background: var(--colour-white); outline: 3px solid var(--colour-lapis); outline-offset: -3px; }
 [data-screen='market'] .goods tbody tr:focus-visible { outline: var(--focus-line) solid var(--colour-vermilion); outline-offset: -4px; }
@@ -499,8 +511,9 @@ h3.caps-label { font-family: var(--font-body); }
 
 .supplies {
   grid-area: supplies;
+  align-self: start;
   display: grid;
-  grid-template-columns: 320px repeat(3, minmax(0, 1fr));
+  grid-template-columns: 280px repeat(3, minmax(0, 1fr));
   align-content: start;
   gap: 4px var(--space-small);
   padding: 10px var(--space-medium);
@@ -509,6 +522,16 @@ h3.caps-label { font-family: var(--font-body); }
 .supplies .offer { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .supplies .offer button { padding: 0 var(--space-small); white-space: nowrap; }
 .supplies .why-line { line-height: 1.3; }
+.supplies > #why-supplies-shared { grid-column: 2 / -1; text-align: center; }
+/* Putting ashore is a group of its own across the box: its label, then its buttons. */
+.supplies-ashore { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-small); }
+.supplies-ashore > .caps-label { flex: 0 0 180px; text-wrap: balance; }
+/* Why a button to put ashore is dead, once, at the end of the row, or in place of the buttons. */
+.supplies-ashore > .why-line { flex: 0 1 170px; font-size: var(--type-note); line-height: 1.25; }
+.supplies-ashore > .why-line.alone { flex-basis: auto; }
+.supplies-ashore > .offer { flex: 1 1 0; min-width: 0; }
+.supplies-ashore > .offer[hidden] { display: none; }
+.supplies .offer.ashore button { min-height: 48px; }
 #voyage-days { grid-column: 1 / -1; font-size: var(--type-small); }
 
 .market-foot { display: flex; align-items: center; gap: var(--space-medium); margin-top: auto; min-height: 56px; }
@@ -704,12 +727,6 @@ p#hull { display: flex; align-items: baseline; gap: 6px 14px; }
 .calendar .today { stroke: var(--colour-ink); stroke-width: 4; }
 .legend { display: flex; align-items: center; gap: var(--space-medium); }
 .key { display: inline-flex; align-items: center; gap: 4px; }
-
-.ledger-scroll { max-width: 1880px; max-height: 820px; overflow: auto; }
-.goods.ledger tbody tr { height: auto; }
-.goods.ledger th, .goods.ledger td { padding: 2px 8px; vertical-align: top; }
-.goods.ledger .number { text-align: right; }
-.goods.ledger .mark { min-height: 1.3em; font-weight: 600; }
 
 /* --- Audiences and favours --- */
 
@@ -1048,6 +1065,19 @@ p#hull { display: flex; align-items: baseline; gap: 6px 14px; }
 .bar-start { left: 0; }
 .bar-end { right: 0; }
 .bar-mark-label { font-weight: 600; color: var(--colour-ink); }
+.bar-after { font-weight: 600; white-space: pre; }
+/* What a trade being considered would take or free: hatched, so that it reads without its tint. */
+.bar-preview { position: absolute; top: 0; bottom: 0; }
+.bar-preview.preview-buy {
+  background: repeating-linear-gradient(45deg, var(--colour-lapis) 0 4px, var(--colour-panel) 4px 9px);
+  box-shadow: inset 0 0 0 2px var(--colour-lapis);
+}
+.bar-preview.preview-sell {
+  background: repeating-linear-gradient(-45deg, var(--colour-panel) 0 5px, var(--colour-lapis) 5px 9px);
+  box-shadow: inset 0 0 0 2px var(--colour-ink);
+}
+/* Controls taken away where there is nothing for them to do. */
+.counter-trade > [hidden], .counter-fill > [hidden], .counter-many[hidden], .counter-deal[hidden] { display: none; }
 .bar-legend { display: flex; flex-wrap: wrap; gap: 0 30px; margin: 0; padding: 0; list-style: none; font-size: var(--type-note); }
 .bar-number { font-weight: 600; }
 .bar-swatch {
@@ -1198,6 +1228,39 @@ button.place:disabled .place-note { font-size: var(--type-small); }
 .result-line { font-size: var(--type-body); }
 .quotation { margin: 0; font: italic 500 48px / 1.1 var(--font-heading); }
 
+/* A button's key, in its corner. A small button keeps the room for it beside its words. */
+button[data-key] { position: relative; }
+.key-cap {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 12px;
+  padding: 0 3px;
+  border: 1px solid var(--colour-secondary);
+  border-radius: 4px;
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  font: 600 var(--type-label) / 1.2 var(--font-body);
+  letter-spacing: 0;
+  text-align: center;
+  pointer-events: none;
+}
+/* A small button's cap stands clear inside its edge and clear of its words. */
+#stage button[data-key]:not(.place) { padding-right: 46px; }
+#stage button[data-key='follow'] { padding-right: 68px; }
+#stage button[data-key='back']:not(.place) { padding-right: 60px; }
+#stage .chart-panel .row.foot > button[data-key='back'] { flex: 1.5; padding-left: 4px; padding-right: 48px; }
+#stage .caught-card button[data-key='goOn'] { padding-right: 68px; }
+#stage button[data-key]:not(.place) .key-cap { top: 50%; right: 8px; translate: 0 -50%; }
+/* Four in a row: each gives its cap just the room it takes, and the words little more. */
+#stage .chart-panel .row.four { gap: 4px; }
+#stage .chart-panel .row.four > button[data-key] { padding-left: 2px; padding-right: 31px; }
+#stage .chart-panel .row.four > button:is([data-key='save'], [data-key='load']) { padding-right: 38px; }
+#stage .chart-panel .row.four > button[data-key='help'] { padding-right: 35px; }
+#stage .chart-panel .row.four > button[data-key] .key-cap { right: 5px; }
+#stage .chart-panel .row.follow > button:first-child { flex: 1.6; padding-left: 4px; }
+#stage button.place .key-cap { top: 8px; right: 8px; min-width: 18px; }
+
 /* Several parts set their own `display`, which would otherwise undo `hidden`. */
 #stage :is(.tile, .bar, .place, .side-panel, .side-content, .medallion, .large-count, .caps-label, .notice-line, .why-line, .result-line, .quotation)[hidden] {
   display: none;
@@ -1208,3 +1271,309 @@ button.place:disabled .place-note { font-size: var(--type-small); }
 .sheet-seal { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 300px; }
 .on-lapis-strip { padding: var(--space-medium) var(--space-large); background: var(--colour-lapis); gap: var(--space-large); }
 .sheet-places { display: grid; grid-template-columns: repeat(5, 300px); gap: 16px; }
+
+/* --- The sailing view: the map above the rail, and what lies over it --- */
+
+.sea-screen { position: relative; width: 100%; height: 100%; overflow: clip; font-variant-numeric: tabular-nums; }
+.sea-screen [hidden] { display: none; }
+.sea-map { width: var(--stage-width); height: calc(var(--stage-height) - var(--rail-height)); cursor: crosshair; }
+.sea-map:active { cursor: crosshair; }
+
+/* Laid over the map without taking the pointer from it, but for the city names. */
+.sea-places { position: absolute; inset: 0 0 var(--rail-height) 0; overflow: clip; pointer-events: none; }
+button.sea-city {
+  position: absolute;
+  pointer-events: auto;
+  min-width: 0;
+  padding: 2px 12px;
+  border: 1px solid var(--colour-vermilion);
+  border-radius: 0;
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  font: 600 var(--type-body) / 1.25 var(--font-heading);
+  white-space: nowrap;
+}
+.sea-make { display: none; color: var(--colour-lapis); }
+button.sea-city.sea-settlement { border-color: var(--colour-ink); padding: 0 8px; font: 500 var(--type-small) / 1.25 var(--font-heading); }
+button.sea-city.sea-settlement[hidden] { display: none; }
+button.sea-city:hover, button.sea-city:focus-visible { border-color: var(--colour-lapis); z-index: 1; }
+button.sea-city:hover .sea-make, button.sea-city:focus-visible .sea-make { display: inline; }
+button.sea-city:hover .sea-city-name, button.sea-city:focus-visible .sea-city-name { display: none; }
+
+.sea-steer, .sea-at-ship, .sea-notice {
+  position: absolute;
+  margin: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  border: 1px solid var(--colour-edge);
+  border-radius: var(--corner);
+}
+.sea-steer { padding: 2px 12px; border-color: var(--colour-lapis); font-size: var(--type-small); }
+
+/* What is said of a thing on the water, beside its mark. */
+.sea-things { position: absolute; inset: 0 0 var(--rail-height) 0; overflow: clip; pointer-events: none; }
+.sea-thing {
+  position: absolute;
+  margin: 0;
+  padding: 2px 10px;
+  white-space: nowrap;
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  border: 1px solid var(--colour-ink);
+  border-radius: var(--corner);
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+.sea-thing[data-look='pirates'] { border: 3px solid var(--colour-vermilion); }
+
+/* Outweighs `.sea-card`, which comes after; no z-index, so that the help lies over it. */
+.sea-card.caught-card { border-color: var(--colour-vermilion); border-width: 3px; }
+.caught-card h2 { margin: 0; }
+.caught-card p { margin: 0; }
+.caught-answers { display: flex; flex-direction: column; gap: var(--space-small); }
+.caught-answer { display: flex; align-items: center; gap: var(--space-medium); }
+.caught-answer[hidden] { display: none; }
+.sea-at-ship { padding: 4px 14px; border-color: var(--colour-vermilion); font-size: var(--type-small); }
+.sea-notice {
+  left: 50%;
+  bottom: calc(var(--rail-height) + var(--space-medium));
+  transform: translateX(-50%);
+  padding: 10px 22px;
+  border-left: 8px solid var(--colour-vermilion);
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+.sea-notice.loss { color: var(--colour-loss); }
+
+.sea-top {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-small);
+}
+.sea-buttons, #save-problem:not(:empty) {
+  padding: 8px 10px;
+  background: var(--colour-panel);
+  border: 1px solid var(--colour-edge);
+  border-radius: var(--corner);
+}
+.sea-buttons { display: flex; gap: 6px; }
+.sea-top #save-problem { max-width: 640px; font-size: var(--type-small); overflow-wrap: anywhere; }
+.sea-top #save-problem:empty { display: none; }
+
+.sea-card {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  width: 560px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+  padding: var(--space-medium);
+  background: var(--colour-panel);
+  border: var(--line) solid var(--colour-lapis);
+  border-radius: var(--corner);
+  font-size: var(--type-small);
+}
+.sea-card #proposal { display: flex; flex-direction: column; gap: 6px; }
+
+.rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--rail-height);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--colour-panel);
+  border-top: 4px solid var(--colour-gold);
+  white-space: nowrap;
+}
+.rail p { margin: 0; }
+.rail-cell { display: flex; flex-direction: column; }
+.rail-figure { font: 600 var(--type-body) / 1.15 var(--font-heading); }
+.rail-figure.warning { color: var(--colour-warning); }
+.rail-note { font-size: var(--type-label); line-height: 1.3; color: var(--colour-secondary); }
+.rail-note.warning { color: var(--colour-warning); white-space: nowrap; }
+.rail-rule { width: 1px; height: 60px; background: var(--colour-edge); }
+.rail-compass-cell { display: flex; align-items: center; gap: 10px; }
+.rail-compass-cell .rail-cell { min-width: 172px; }
+.rail-clock { display: flex; gap: 4px; margin-left: auto; }
+.rail-clock button { min-width: 48px; padding-inline: 10px; }
+.rail-clock #watch { align-self: center; margin: 0 var(--space-small) 0 0; font-size: var(--type-small); font-weight: 600; }
+.rail-clock button[aria-pressed='true'] { background: var(--colour-lapis); color: var(--colour-panel); }
+
+.rail-compass { flex: none; }
+.compass-face { fill: var(--colour-white); stroke: var(--colour-ink); stroke-width: 3; }
+.compass-arc { fill: none; stroke: var(--colour-loss); stroke-width: 22; }
+.compass-tick { fill: none; stroke: var(--colour-ink); stroke-width: 3; }
+.compass-wind-shaft { fill: none; stroke: var(--colour-warning); stroke-width: 9; }
+.compass-wind-case { fill: none; stroke: var(--colour-white); stroke-width: 17; }
+.compass-wind-head { fill: var(--colour-warning); stroke: var(--colour-white); stroke-width: 4; }
+.compass-north { fill: var(--colour-lapis); stroke: var(--colour-ink); stroke-width: 2; }
+.compass-tail { fill: var(--colour-panel); stroke: var(--colour-ink); stroke-width: 2; }
+.compass-pin { fill: var(--colour-gold); stroke: var(--colour-ink); stroke-width: 2; }
+
+/* --- The ledger: a screen from the port, and a cover over the sailing view and the chart --- */
+
+[data-screen='ledger'] .screen { justify-content: flex-start; align-items: stretch; }
+.overlay:has(> .ledger-view) { justify-content: flex-start; align-items: stretch; background: var(--colour-background); }
+.ledger-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  padding: 24px 32px;
+  box-sizing: border-box;
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}
+.ledger-head { display: flex; align-items: baseline; gap: var(--space-medium); }
+.ledger-head h2 { font-size: 48px; line-height: 1.25; }
+.ledger-head button { margin-left: auto; align-self: center; }
+.ledger-body { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; }
+.ledger-choose { display: flex; align-items: center; gap: var(--space-medium); }
+.ledger-switch { display: flex; flex: none; overflow: clip; border: 2px solid var(--colour-ink); border-radius: 8px; }
+button.ledger-way {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 0;
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  font-size: var(--type-small);
+}
+button.ledger-way[aria-pressed='true'] { background: var(--colour-ink); color: var(--colour-panel); }
+.ledger-switch button:focus-visible { outline-offset: calc(-1 * var(--focus-line) - 2px); }
+/* The headings stick within the box and no higher, so that the help lies over them. */
+.ledger-scroll {
+  isolation: isolate;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--colour-edge);
+  border-radius: 8px;
+  background: var(--colour-panel);
+  /* A row brought into view by the keys is not left under the headings. */
+  scroll-padding-top: 56px;
+}
+table.ledger { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.ledger th, .ledger td { height: 54px; padding: 0 10px; border-bottom: 1px solid var(--colour-rule); text-align: left; white-space: nowrap; }
+.ledger thead th { position: sticky; top: 0; z-index: 1; background: var(--colour-background); font-weight: 600; }
+.ledger thead th.number { padding: 0 4px; }
+/* The game's focus ring on a box that takes the keys, outside its edge. */
+.ledger-scroll:focus-visible, .ledger-list ol:focus-visible { outline: var(--focus-line) solid var(--colour-vermilion); outline-offset: 2px; }
+.ledger thead th:nth-child(1) { width: 13%; }
+.ledger thead th:nth-child(2) { width: 13%; }
+.ledger tbody tr:last-child > * { border-bottom: 0; }
+.ledger .number { text-align: right; }
+.ledger td.best { font-weight: 700; }
+button.ledger-good-head {
+  min-width: 0;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--colour-lapis);
+  font-size: var(--type-note);
+  text-align: right;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ledger-good-head:focus-visible { outline-offset: 0; }
+.tint-sell-1 { background: var(--colour-sell-tint-1); }
+.tint-sell-2 { background: var(--colour-sell-tint-2); }
+.tint-sell-3 { background: var(--colour-sell-tint-3); }
+.tint-buy-1 { background: var(--colour-buy-tint-1); }
+.tint-buy-2 { background: var(--colour-buy-tint-2); }
+.tint-buy-3 { background: var(--colour-buy-tint-3); }
+.ledger .not-sold { display: inline-block; width: 24px; height: 24px; vertical-align: middle; }
+.ledger-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--colour-secondary);
+  border-radius: 4px;
+  color: var(--colour-secondary);
+  font-size: var(--type-label);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.ledger-tag.here { border-color: var(--colour-ink); background: var(--colour-ink); color: var(--colour-panel); }
+
+.ledger-page { display: grid; flex: 1; grid-template-columns: 320px minmax(0, 1fr); gap: var(--space-medium); min-height: 0; }
+/* The padding holds the focus rings inside the box; drawn back by it, the column lines up with the title. */
+.ledger-goods { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; margin-left: -8px; padding: 8px; }
+.ledger-goods > button.look-ordinary { margin-bottom: 10px; }
+.ledger-goods > * { flex: none; }
+button.ledger-choice {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 68px;
+  justify-content: center;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--colour-ink);
+  font-size: var(--type-small);
+  text-align: left;
+}
+.ledger-note { color: var(--colour-secondary); font-size: var(--type-label); font-weight: 400; }
+button.ledger-choice[aria-pressed='true'] { background: var(--colour-ink); color: var(--colour-panel); }
+.ledger-choice[aria-pressed='true'] .ledger-note { color: var(--colour-panel); }
+.ledger-good {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: var(--space-medium);
+  border: 1px solid var(--colour-edge);
+  border-radius: 8px;
+  background: var(--colour-panel);
+}
+.ledger-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-small) var(--space-medium); }
+.ledger-title h3 { font-size: 48px; line-height: 1.25; }
+#ledger-run { padding: 8px 14px; border-radius: var(--corner); background: var(--colour-background); }
+.ledger-lists { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-large); min-height: 0; }
+.ledger-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.ledger-list h4 { margin: 0; }
+.ledger-list ol { min-height: 0; margin: 0 6px 6px; padding: 0; overflow: auto; list-style: none; }
+.ledger-list li {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 100px 200px;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  border-bottom: 1px solid var(--colour-rule);
+  white-space: nowrap;
+}
+.ledger-list li.best .ledger-port, .ledger-list li.best .ledger-price { font-weight: 700; }
+.ledger-price { text-align: right; }
+.ledger-seen { font-size: var(--type-note); }
+.ledger-bar { height: 12px; border-radius: 2px; }
+.ledger-bar > span { display: block; height: 100%; border-radius: 2px; }
+.ledger-bar.sell { background: var(--colour-sell-track); }
+.ledger-bar.sell > span { background: var(--colour-sell-bar); }
+.ledger-bar.buy { background: var(--colour-buy-track); }
+.ledger-bar.buy > span { background: var(--colour-lapis); }
+
+/* --- A settlement, on the port screen --- */
+
+/* The line under the name stands clear of the letters that hang below it. */
+.nameplate-lies { margin-top: 18px; font-size: var(--type-small); }
+/* What the place lacks: unseen, unread and out of reach, the room kept. */
+#stage :is(button, h3).absent { visibility: hidden; }

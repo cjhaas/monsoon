@@ -50,7 +50,8 @@ function refused(state: GameState, command: unknown, w = world): string {
 /** One of every command there is. */
 const EVERY: Command[] = [
   { type: 'advanceTime', steps: 1 }, { type: 'setCourse', destination: at('aden') }, { type: 'clearCourse' },
-  { type: 'hireCrew', count: 1 }, { type: 'dismissCrew', count: 1 }, { type: 'buySupplies', food: 1, water: 1 },
+  { type: 'steer', heading: 90 },
+  { type: 'hireCrew', count: 1 }, { type: 'dismissCrew', count: 1 }, { type: 'buySupplies', food: 1, water: 1 }, { type: 'putAshore', days: 1 },
   { type: 'buy', good: 'rice', quantity: 1 }, { type: 'sell', good: 'rice', quantity: 1 }, { type: 'sleep' },
   { type: 'waitForWind', change: 'spring-turn' }, { type: 'repair', points: 1 }, { type: 'buyShip', ship: 'mtepe' },
   { type: 'giveGift', patron: 'calicut' }, { type: 'askAudience' }, { type: 'acceptFavour' }, { type: 'declineFavour' },
@@ -407,7 +408,7 @@ describe('a retired career saved', () => {
     const loaded = fromSave(world, text);
     expect(loaded.ok ? loaded.state : loaded.reason).toEqual(state);
     expect(readSummary(text)).toEqual({ ok: true, summary: { port: 'aden', day: on(1493, 5, 2), silver: 100_000, retired: 1493 } });
-    expect(SAVE_VERSION).toBe(9);
+    expect(SAVE_VERSION).toBe(12);
   });
 });
 

@@ -16,17 +16,21 @@ import {
   buyShipRefusal, comingChanges, repairQuote, repairRefusal, shipQuote, sleepRefusal, waitRefusal,
 } from './harbour.ts';
 import { tileAt, tileCentre } from './grid.ts';
+import { giveRefusal, payRefusal, settleCaught } from './meetings.ts';
 import { giftRefusal, giveGift, patronAt } from './patrons.ts';
 import { PROPERTY_TIERS } from './patrons-schema.ts';
-import { canSetCourseToPort, routeTo, setCourseTo, shipPosition } from './sailing.ts';
+import { canSetCourseToPort, canSetCourseToSettlement, closedHarbourRefusal, holdHeading, routeTo, setCourseTo, shipPosition } from './sailing.ts';
 import type { GameState, Place } from './state.ts';
 import { passTime } from './time.ts';
 import { buyGoods, buyRefusal, recordPrices, sellGoods, sellRefusal } from './trade.ts';
-import { dismissRefusal, hireRefusal, purchaseCost, shipType, suppliesRefusal } from './upkeep.ts';
+import {
+  dismissRefusal, hireRefusal, suppliesCost, putAshoreAmounts, putAshoreRefusal, shipType, suppliesRefusal,
+} from './upkeep.ts';
 import type { World } from './world.ts';
 
 const destinationSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('port'), port: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('settlement'), settlement: z.string().min(1) }),
   z.strictObject({
     kind: z.literal('sea'),
     position: z.strictObject({ longitude: z.number(), latitude: z.number() }),
@@ -37,9 +41,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('advanceTime'), steps: z.int().positive() }),
   z.strictObject({ type: z.literal('setCourse'), destination: destinationSchema }),
   z.strictObject({ type: z.literal('clearCourse') }),
+  z.strictObject({ type: z.literal('steer'), heading: z.number().min(0).lt(360) }),
   z.strictObject({ type: z.literal('hireCrew'), count: z.int().positive() }),
   z.strictObject({ type: z.literal('dismissCrew'), count: z.int().positive() }),
   z.strictObject({ type: z.literal('buySupplies'), food: z.int().nonnegative(), water: z.int().nonnegative() }),
+  z.strictObject({ type: z.literal('putAshore'), days: z.int().nonnegative() }),
   z.strictObject({ type: z.literal('buy'), good: z.string().min(1), quantity: z.int().positive() }),
   z.strictObject({ type: z.literal('sell'), good: z.string().min(1), quantity: z.int().positive() }),
   z.strictObject({ type: z.literal('sleep') }),
@@ -54,6 +60,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('payDebt'), patron: z.string().min(1) }),
   z.strictObject({ type: z.literal('buyProperty'), patron: z.string().min(1), tier: z.enum(PROPERTY_TIERS) }),
   z.strictObject({ type: z.literal('retire') }),
+  z.strictObject({ type: z.literal('payPirates') }),
+  z.strictObject({ type: z.literal('giveCargo') }),
 ]);
 
 export type Command = z.infer<typeof commandSchema>;
@@ -62,11 +70,25 @@ export type DispatchResult =
   /** `steps` is the time that passed; `events` is what happened in it. */
   { ok: true; steps: number; events: SimEvent[] } | { ok: false; reason: string };
 
+export const CAUGHT_REFUSAL = 'Pirates are alongside: pay them or give up cargo.';
+
 function refuse(reason: string): DispatchResult {
   return { ok: false, reason };
 }
 
 const done = (): DispatchResult => ({ ok: true, steps: 0, events: [] });
+
+// A held heading never makes port, so it is not taken up once the career is over, even at sea.
+function steerRefusal(world: World, state: GameState): string | null {
+  return careerOver(world, state) ? CAREER_OVER_REFUSAL : closedHarbourRefusal(world, state);
+}
+
+// After the last year a ship at a settlement sails on to port: there she may take on food and
+// water, or put it ashore, and no more.
+const ENDED_AT_A_SETTLEMENT: readonly Command['type'][] = ['buy', 'sell', 'sleep'];
+
+const endedAtSettlement = (world: World, state: GameState, type: Command['type']) =>
+  state.place.kind === 'settlement' && ENDED_AT_A_SETTLEMENT.includes(type) && careerOver(world, state);
 
 /** `command` is checked at run time, so it may come from anywhere. */
 export function dispatch(state: GameState, command: unknown, world: World): DispatchResult {
@@ -79,12 +101,27 @@ export function dispatch(state: GameState, command: unknown, world: World): Disp
   }
 
   if (state.retired !== null) return refuse(RETIRED_REFUSAL);
+  const answer = parsed.data.type === 'payPirates' || parsed.data.type === 'giveCargo';
+  if (state.meetings.caughtBy !== null && !answer) return refuse(CAUGHT_REFUSAL);
   // At sea the ship sails on to port; there, nothing is left but to retire.
   if (parsed.data.type !== 'retire' && state.place.kind === 'port' && careerOver(world, state)) {
     return refuse(CAREER_OVER_REFUSAL);
   }
 
+  if (endedAtSettlement(world, state, parsed.data.type)) return refuse(CAREER_OVER_REFUSAL);
+
   switch (parsed.data.type) {
+    case 'payPirates':
+    case 'giveCargo': {
+      const pay = parsed.data.type === 'payPirates';
+      const reason = (pay ? payRefusal : giveRefusal)(world, state);
+      if (reason !== null) return refuse(reason);
+      const events: SimEvent[] = [];
+      settleCaught(world, state, pay ? 'pay' : 'give', events);
+      // The ship lies where she is for the days lost, at sea for all of it.
+      const passed = passTime(world, state, world.meetings.caught.daysLost * world.config.stepsPerDay, true);
+      return { ok: true, steps: passed.steps, events: [...events, ...passed.events] };
+    }
     case 'retire': {
       const reason = retireRefusal(state);
       if (reason !== null) return refuse(reason);
@@ -106,9 +143,17 @@ export function dispatch(state: GameState, command: unknown, world: World): Disp
       return done();
     }
     case 'clearCourse':
-      if (state.course === null) return refuse('No course is set.');
+      // Drops whichever is set.
+      if (state.course === null && state.heading === null) return refuse('No course is set.');
       state.course = null;
+      state.heading = null;
       return done();
+    case 'steer': {
+      const reason = steerRefusal(world, state);
+      if (reason !== null) return refuse(reason);
+      holdHeading(world, state, parsed.data.heading);
+      return done();
+    }
     case 'hireCrew': {
       const { count } = parsed.data;
       const reason = hireRefusal(world, state, count);
@@ -128,9 +173,19 @@ export function dispatch(state: GameState, command: unknown, world: World): Disp
       const { food, water } = parsed.data;
       const reason = suppliesRefusal(world, state, food, water);
       if (reason !== null) return refuse(reason);
-      state.silver -= purchaseCost(world, food, water);
+      state.silver -= suppliesCost(world, state, food, water);
       state.food += food;
       state.water += water;
+      return done();
+    }
+    case 'putAshore': {
+      const { days } = parsed.data;
+      const reason = putAshoreRefusal(world, state, days);
+      if (reason !== null) return refuse(reason);
+      // Nothing is paid back.
+      const { food, water } = putAshoreAmounts(world, state, days);
+      state.food -= food;
+      state.water -= water;
       return done();
     }
     case 'buy': {
@@ -241,25 +296,39 @@ function nearbySeaCourse(world: World, state: GameState): Command | undefined {
 /** One ready-to-send example of each command that is allowed now; a course to each port open to us. */
 export function legalCommands(state: GameState, world: World): Command[] {
   if (state.retired !== null) return [];
+  if (state.meetings.caughtBy !== null) {
+    return [
+      ...(payRefusal(world, state) === null ? [{ type: 'payPirates' } as const] : []),
+      ...(giveRefusal(world, state) === null ? [{ type: 'giveCargo' } as const] : []),
+    ];
+  }
   if (state.place.kind === 'port' && careerOver(world, state)) return [{ type: 'retire' }];
   const commands: Command[] = [{ type: 'advanceTime', steps: 1 }];
-  if (state.course !== null) commands.push({ type: 'clearCourse' });
+  if (state.course !== null || state.heading !== null) commands.push({ type: 'clearCourse' });
+  if (steerRefusal(world, state) === null) commands.push({ type: 'steer', heading: 0 });
   const courses: Command[] = world.ports
     .filter((port) => canSetCourseToPort(world, state, port.id))
     .map((port) => ({ type: 'setCourse', destination: { kind: 'port', port: port.id } }));
   const spot = courses.length === 0 ? nearbySeaCourse(world, state) : undefined;
-  commands.push(...courses, ...(spot === undefined ? [] : [spot]));
+  const small: Command[] = world.settlements
+    .filter((entry) => canSetCourseToSettlement(world, state, entry.id))
+    .map((entry) => ({ type: 'setCourse', destination: { kind: 'settlement', settlement: entry.id } }));
+  // The ports first: the first course listed is taken by those who only want to be going.
+  commands.push(...courses, ...(spot === undefined ? [] : [spot]), ...small);
   if (hireRefusal(world, state, 1) === null) commands.push({ type: 'hireCrew', count: 1 });
   if (dismissRefusal(world, state, 1) === null) commands.push({ type: 'dismissCrew', count: 1 });
   const ration = [[1, 0], [0, 1]].find(([food = 0, water = 0]) => suppliesRefusal(world, state, food, water) === null);
   if (ration) commands.push({ type: 'buySupplies', food: ration[0] ?? 0, water: ration[1] ?? 0 });
+  if (putAshoreRefusal(world, state, 1) === null) commands.push({ type: 'putAshore', days: 1 });
   for (const { id } of world.goods) {
     if (buyRefusal(world, state, id, 1) === null) commands.push({ type: 'buy', good: id, quantity: 1 });
     if (sellRefusal(world, state, id, 1) === null) commands.push({ type: 'sell', good: id, quantity: 1 });
   }
   if (sleepRefusal(state) === null) {
     commands.push({ type: 'sleep' });
-    for (const { id } of comingChanges(world, state)) commands.push({ type: 'waitForWind', change: id });
+    for (const { id } of comingChanges(world, state)) {
+      if (waitRefusal(world, state, id) === null) commands.push({ type: 'waitForWind', change: id });
+    }
   }
   if (repairRefusal(world, state, 1) === null) commands.push({ type: 'repair', points: 1 });
   for (const { id } of world.ships) {
@@ -286,5 +355,5 @@ export function legalCommands(state: GameState, world: World): Command[] {
     if (completeRefusal(world, state, id) === null) commands.push({ type: 'completeFavour', favour: id });
   }
   if (retireRefusal(state) === null) commands.push({ type: 'retire' });
-  return commands;
+  return commands.filter((command) => !endedAtSettlement(world, state, command.type));
 }

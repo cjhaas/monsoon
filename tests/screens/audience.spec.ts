@@ -3,19 +3,20 @@
 import type { Locator, Page } from '@playwright/test';
 import { MAP_WIDTH } from '../../src/chart/view';
 import { dayOfYear, STRIP, xOfDay } from '../../src/ui/calendar-geometry';
-import { dispatch, favourVoyage, formatDate, fromDayNumber, toDayNumber, type GameState } from '../../src/sim';
+import { dayNumber, dispatch, favourVoyage, formatDate, fromDayNumber, toDayNumber, type GameState } from '../../src/sim';
 import { eventWords } from '../../src/ui/sailing-words';
 import { dateWords, namesOf } from '../../src/ui/words';
-import { expect, test } from './fixtures';
+import { expect, screenshot, test } from './fixtures';
 import {
   button, captain, carrying, AFTER_TURN, doneThenOffer, fits, fullest, holding, JOBS, known, load, mostNews, offering, sized, stand, world, threeAndADebt, threeAndSixDebts, tokenColor, unbroken,
 } from './patron-states';
 import { PATRON_SEALS } from '../../src/ui/seals';
 import { holdTextFloor } from './text-floor';
+import { openPlanningChart } from './to-chart';
 
 const QUERY = 'debug=1&seed=1';
 const stateOf = async (page: Page): Promise<GameState> => (await page.evaluate(() => window.monsoonGame!.state()))!;
-const audience = (page: Page) => button(page, 'Audience (A)');
+const audience = (page: Page) => button(page, 'Audience');
 const lately = (page: Page) => page.locator('#lately');
 
 /** What the captain reads as a sentence on this screen: none of it under 22px. */
@@ -68,10 +69,47 @@ async function at(open: (query: string) => Promise<{ page: Page; app: unknown }>
   return page;
 }
 
+test('a house asking for goods behind a closed coast says so once, with when it opens', async ({ open }) => {
+  const state = Object.assign(captain('hormuz'), { step: toDayNumber({ year: 1482, month: 6, day: 22 }, world.config.startDate) * world.config.stepsPerDay });
+  const today = dayNumber(state, world);
+  offering(state, { ...JOBS.deliver, good: 'pepper', deadline: 'thisSeason', days: { firstDay: null, lastDay: today + 145, change: 'autumn-turn' } }, 'hormuz');
+  const page = await at(open, state);
+  const words = /^⚠ The west coast of India is closed: it should open between \d+(\s(August|September))? and \d+\s(August|September)\.$/;
+  await expect(page.locator('#coast-in-the-way')).toHaveText(words);
+  expect((await page.locator('#stage').innerText()).match(/should open/g)).toHaveLength(1);
+  await screenshot(page, 'audience-coast-closed');
+});
+
+test('a favor held behind a closed coast says so once on the favors list and at the audience, until it opens', async ({ open }) => {
+  const on = (month: number) => toDayNumber({ year: 1482, month, day: 22 }, world.config.startDate) * world.config.stepsPerDay;
+  const state = Object.assign(captain('hormuz'), { step: on(6) });
+  const job = (at: number) => ({
+    ...JOBS.deliver, good: 'pepper', deadline: 'thisSeason' as const,
+    days: { firstDay: null, lastDay: at + 145, change: 'autumn-turn' as const },
+  });
+  holding(state, 'hormuz', job(dayNumber(state, world)));
+  const page = await at(open, state);
+  await expect(page.locator('.coast-in-the-way')).toHaveCount(1);
+  await expect(page.locator('.held .coast-in-the-way')).toContainText('should open between');
+  await screenshot(page, 'audience-held-coast-closed');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('f');
+  await expect(page.locator('.favours-view .coast-in-the-way')).toHaveCount(1);
+  await screenshot(page, 'favours-coast-closed');
+
+  const winter = Object.assign(captain('hormuz'), { step: on(1) });
+  holding(winter, 'hormuz', job(dayNumber(winter, world)));
+  await page.keyboard.press('Escape');
+  await load(page, winter);
+  await page.keyboard.press('f');
+  await expect(page.locator('.favours-view .held-card')).toHaveCount(1);
+  await expect(page.locator('.coast-in-the-way')).toHaveCount(0);
+});
+
 test.describe('the port menu', () => {
   test('has an audience by the office where there is a ruler, and no list with nothing to list', async ({ open }) => {
     const page = await at(open, captain(), false);
-    await expect(audience(page)).toHaveText('Audience (A)');
+    await expect(audience(page)).toHaveAccessibleName('Audience');
     await expect(button(page, /^Favors/)).toHaveCount(0);
     await page.keyboard.press('f');
     await expect(page.locator('.port-menu')).toBeVisible();
@@ -355,11 +393,11 @@ test.describe('the audience', () => {
     [0, 'Stranger', null, 'At Known you get', ['Envoy errands to carry'], null],
     [25, 'Known', null, 'At Trusted you get', ['House goods on trust', 'Better prices here', 'The right to buy a house'], null],
     [45, 'Trusted', ['better prices'], 'At Favored you get',
-      ['A title', 'Cheaper repairs and ships', 'Great favors may be asked', 'The right to buy a compound'],
+      ['A title', 'Repairs and ships for less', 'Great favors may be asked', 'The right to buy a compound'],
       null],
-    [65, 'Favored', ['better prices', 'cheaper repairs and ships', `the title ${title}`], 'Next, Of the house',
+    [65, 'Favored', ['better prices', 'repairs and ships for less', `the title ${title}`], 'Next, Of the house',
       ['You may buy land, once you have done a great favor here'], null],
-    [90, 'Of the house', ['better prices', 'cheaper repairs and ships', `the title ${title}`], 'The highest standing',
+    [90, 'Of the house', ['better prices', 'repairs and ships for less', `the title ${title}`], 'The highest standing',
       [], 'Stay away more than a year and it will begin to slip.'],
   ] as const) {
     test(`shows the standing of ${band}, and how far through it`, async ({ open }) => {
@@ -556,7 +594,7 @@ test.describe('the audience', () => {
 
   test('has help of its own', async ({ open }) => {
     const page = await at(open, offering(captain(), null));
-    for (const openIt of [() => page.keyboard.press('F1'), () => button(page, 'Help (F1)').click()]) {
+    for (const openIt of [() => page.keyboard.press('F1'), () => button(page, 'Help').click()]) {
       await openIt();
       const help = page.getByRole('dialog', { name: 'Patrons and favors' });
       await expect(help).toContainText('You may hold 3 favors at once');
@@ -586,6 +624,7 @@ async function sail(page: Page, how: 'mouse' | 'keys', id: string): Promise<void
   const press = HOW[how](page);
   const port = world.ports.find((entry) => entry.id === id)!;
   await press(button(page, 'Set sail'));
+  await press(page.getByRole('button', { name: 'Chart', exact: true }));
   await page.waitForFunction(() => window.monsoonChart?.drawn() != null && !window.monsoonChart.settling());
   const point = await page.evaluate((position) => window.monsoonChart!.project(position), port);
   const box = (await page.locator('.chart-map').boundingBox())!;
@@ -743,12 +782,14 @@ test.describe('the favours list', () => {
     await expect(cards.nth(2).locator('.caps-label').filter({ hasText: 'Stay away from' })).toHaveCount(1);
     await fits(page);
     await button(page, 'Back to port').click();
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await page.keyboard.press('Escape');
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     const map = page.locator('.chart-map');
     await expect(map).toBeVisible();
-    await button(page, 'Favors').click();
+    // Opened by the keys, so that the focus has a button to come back to.
+    await button(page, 'Favors').focus();
+    await page.keyboard.press('Enter');
     await expect(cards).toHaveCount(3);
     await fits(page);
     await page.keyboard.press('F1');
@@ -762,7 +803,7 @@ test.describe('the favours list', () => {
 
   test('over the chart leaves a course being planned as it was', async ({ open }) => {
     const page = await at(open, captain(), false);
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await page.waitForFunction(() => window.monsoonChart?.drawn() != null && !window.monsoonChart.settling());
     const colombo = world.ports.find((port) => port.id === 'colombo')!;
     const point = await page.evaluate((position) => window.monsoonChart!.project(position), colombo);
@@ -778,7 +819,7 @@ test.describe('the favours list', () => {
     const state = holding(captain('kilwa'), 'aden', { ...JOBS.deliver, deadline: 'thisSeason' });
     state.patrons['calicut']!.debt = 920;
     const page = await at(open, state, false);
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await expect(page.locator('#debts')).toContainText('⚠ You owe the Shahbandar of Calicut 920 silver. It can be paid only in Calicut.');
     await expect(page.locator('.voyage')).toContainText('it can no longer be done in time');
     await fits(page);
@@ -793,7 +834,7 @@ test.describe('the favours list', () => {
     while (day < favour.lastDay && favourVoyage(world, on(day), favour)!.fit !== 'maybe') day += 1;
     expect(favourVoyage(world, on(day), favour)!.fit).toBe('maybe');
     const page = await at(open, state, false);
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await expect(page.locator('.voyage')).toContainText('it may not be done in time.');
   });
 
@@ -815,7 +856,7 @@ test.describe('the favours list', () => {
     expect(await list.evaluate((each) => each.scrollHeight - each.clientHeight)).toBeLessThanOrEqual(0);
     const inPort = await top();
     await button(page, 'Back to port').click();
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await button(page, 'Favors').click();
     await fits(page);
     expect(await top()).toBeCloseTo(inPort, 0);
@@ -842,13 +883,13 @@ test.describe('the favours list', () => {
       await page.keyboard.press('Tab');
       await expect(button(page, back)).toBeFocused();
     };
-    await button(page, 'Favors (F)').click();
-    await expect(button(page, 'Help (F1)')).toBeInViewport();
+    await button(page, 'Favors').click();
+    await expect(button(page, 'Help')).toBeInViewport();
     await reach('Back to port');
     await page.keyboard.press('Tab');
-    await expect(button(page, 'Help (F1)')).toBeFocused();
+    await expect(button(page, 'Help')).toBeFocused();
     await page.keyboard.press('Escape');
-    await button(page, 'Set sail').click();
+    await openPlanningChart(page);
     await button(page, 'Favors').click();
     await reach('Back to the chart');
   });
@@ -857,7 +898,7 @@ test.describe('the favours list', () => {
     const state = captain();
     state.patrons['aden']!.debt = 100;
     const page = await at(open, state, false);
-    await button(page, 'Favors (F)').click();
+    await button(page, 'Favors').click();
     await expect(page.locator('#no-favours')).toBeVisible();
     await expect(page.locator('#debts')).toContainText('100 silver');
   });

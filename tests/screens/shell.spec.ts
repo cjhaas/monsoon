@@ -24,7 +24,7 @@ test('the title, a new game at Aden, and back', async ({ open }) => {
   await expect(page.getByRole('heading', { name: 'Monsoon' })).toBeVisible();
   await expect(page.getByText('The Indian Ocean, 1480')).toBeVisible();
   await expect(page.getByRole('button')).toHaveText(
-    app ? ['New game', 'Continue', 'Load', 'Help (F1)', 'Quit'] : ['New game', 'Continue', 'Load', 'Help (F1)'],
+    app ? ['New game', 'Continue', 'LoadF9', 'HelpF1', 'Quit'] : ['New game', 'Continue', 'LoadF9', 'HelpF1'],
   );
   await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
   await expect(page.getByText('There is no saved game yet.')).toBeVisible();

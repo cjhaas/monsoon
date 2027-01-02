@@ -4,19 +4,21 @@
 import type { Locator, Page } from '@playwright/test';
 import { MAP_WIDTH } from '../../src/chart/view';
 import {
-  buyRefusal, courseDaysLeft, holdUsed, mostBuyable, seaRations, sellRefusal, shipType, suppliesRefusal, voyageAtWorst,
+  buyRefusal, courseDaysLeft, daysToPutAshore, holdUsed, mostBuyable, putAshoreAmounts, seaRations, sellRefusal, shipType, suppliesRefusal, voyageAtWorst, foodDays, waterDays,
   type GameState,
 } from '../../src/sim';
 import { marketVoyageWords } from '../../src/ui/sailing-words';
 import { newState } from '../rules/helpers';
 import { loadSlot } from './career-states';
 import { expect, screenshot, test, type Game } from './fixtures';
+import { loadGame, ready, underHeading } from './sea-states';
 import {
   beforeAnEarlyTurn, boundFor, freshStart, fullestMarket, fullHold, littleSilver, noSilverForSupplies, oneEnvoy,
   stayAway, threeWords, twoAboard, visitedBefore,
 } from './market-states';
 import { button, captain, fits, sized, world } from './patron-states';
 import { holdTextFloor } from './text-floor';
+import { openPlanningChart } from './to-chart';
 
 const QUERY = 'debug=1&seed=1';
 const stateOf = async (page: Page): Promise<GameState> => (await page.evaluate(() => window.monsoonGame!.state()))!;
@@ -42,7 +44,7 @@ const shownSum = async (control: Locator) =>
   Number(/: ([\d,]+) silver/.exec((await control.textContent())!)![1]!.replaceAll(',', ''));
 /** Each part of the hold’s legend with its number, the free room last. */
 const legend = async (page: Page) => (await page.locator('.market-hold .bar-legend li').allTextContents())
-  .map((entry) => /^(.*) (\d+)$/.exec(entry)!.slice(1) as [string, string])
+  .map((entry) => /^(.*?) (\d+)(?:, .*)?$/.exec(entry)!.slice(1, 3) as [string, string])
   .map(([name, value]) => [name, Number(value)] as const);
 
 /** A port with this state loaded, and then its market. */
@@ -106,11 +108,10 @@ test('a good not sold here has no buying price, cannot be bought, and can be sol
   await expect(row(page, 'pepper').locator('.price')).toHaveText(/^[\d,]+$/);
   await chosenIs(page, 'pearls');
   await expect(page.locator('.counter-prices .tile:visible')).toHaveCount(1);
-  await expect(buy(page)).toBeDisabled();
-  await expect(buy(page)).toHaveText('Buy 1');
-  await expect(page.locator('#why-buy')).toHaveText('This port does not sell pearls.');
-  await expect(most(page)).toHaveText('Most I can buy: 0');
-  await expect(most(page)).toBeDisabled();
+  // No buying controls, and nothing repeats what the table says.
+  for (const gone of [buy(page), page.locator('#why-buy'), most(page)]) await expect(gone).toBeHidden();
+  await expect(page.locator('#counter')).not.toContainText('does not sell');
+  await expect(counted(page)).toBeVisible();
   await expect(sell(page)).toBeEnabled();
   await sound(page, 'market, a good not sold here');
   await screenshot(page, 'market-not-sold-here');
@@ -146,16 +147,17 @@ test('a row is chosen by mouse or by the arrows, and keeps the count asked for i
   for (let step = 0; step < ids.length; step += 1) await page.keyboard.press('ArrowDown');
   await chosenIs(page, ids.at(-1)!);
   // One stop for Tab: the row chosen, and then the counter. From a row with others below it.
-  await row(page, 'ivory').click();
+  await row(page, 'pepper').click();
   await page.keyboard.press('Tab');
-  await expect(counted(page).locator('xpath=..').locator('button').first()).toBeFocused();
+  // At 1 the minus button is dead, so the counter's first stop is the number.
+  await expect(counted(page)).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(row(page, 'ivory')).toBeFocused();
+  await expect(row(page, 'pepper')).toBeFocused();
   // In the count box the arrows are the box’s own.
   await counted(page).focus();
   for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp']) {
     await page.keyboard.press(key);
-    await chosenIs(page, 'ivory');
+    await chosenIs(page, 'pepper');
     await expect(counted(page)).toBeFocused();
   }
 
@@ -204,7 +206,7 @@ test('the count is changed by the buttons, and typed; nothing is below one', asy
   await expect(counted(page)).toHaveValue('3');
   await button(page, 'One less Cinnamon').click();
   await expect(counted(page)).toHaveValue('2');
-  await expect(allAboard(page)).toHaveText('All aboard: 2');
+  await expect(allAboard(page)).toHaveText('All aboard');
   await expect(most(page)).toHaveText(`Most I can buy: ${mostBuyable(world, state, 'cinnamon')}`);
   await most(page).click();
   await expect(counted(page)).toHaveValue(String(mostBuyable(world, state, 'cinnamon')));
@@ -232,7 +234,6 @@ for (const good of ['cinnamon', 'pepper']) {
 
 test('each reason buying or selling is refused stands at the counter', async ({ open }) => {
   const page = await at(open, freshStart());
-  const start = newState(world, 1);
   const refused = async (control: Locator, id: string, words: string) => {
     await expect(control).toBeDisabled();
     await expect(page.locator(`#${id}`)).toHaveText(words);
@@ -242,31 +243,14 @@ test('each reason buying or selling is refused stands at the counter', async ({ 
     expect(gap, `${id} under its button`).toBeGreaterThanOrEqual(0);
     expect(gap, `${id} under its button`).toBeLessThan(12);
   };
-  await refused(sell(page), 'why-sell', 'There is none aboard to sell.');
   await expect(buy(page)).toBeEnabled();
   await expect(page.locator('#why-buy')).toHaveText('');
-
-  await row(page, 'cinnamon').click();
-  const over = mostBuyable(world, start, 'cinnamon') + 1;
-  const silver = buyRefusal(world, start, 'cinnamon', over)!;
-  expect(silver).toContain('silver');
-  await counted(page).fill(String(over));
-  await refused(buy(page), 'why-buy', silver);
-  await sound(page, 'market, not enough silver');
-
-  // Past what the market holds there is no price on the button.
-  await row(page, 'rice').click();
-  await counted(page).fill('100000');
-  const market = buyRefusal(world, start, 'rice', 100_000)!;
-  expect(market).toMatch(/^The market has only \d+ to sell\.$/);
-  await refused(buy(page), 'why-buy', market);
-  await expect(buy(page)).toHaveText('Buy 100,000');
-  await sound(page, 'market, more than the market holds');
 
   await enter(page, fullHold());
   await refused(buy(page), 'why-buy', 'There is not room in the hold for that.');
   await sound(page, 'market, no room');
 
+  // More than is aboard can be chosen only where more can be bought.
   for (const [aboard, words] of [[1, 'There is only 1 aboard to sell.'], [3, 'There are only 3 aboard to sell.']] as const) {
     const state = captain();
     state.cargo['pepper'] = aboard;
@@ -279,28 +263,42 @@ test('each reason buying or selling is refused stands at the counter', async ({ 
   }
   await enter(page, littleSilver());
   await chosenIs(page, 'rice');
-  await refused(buy(page), 'why-buy', 'There is not enough silver to buy that.');
-  await expect(sell(page)).toBeEnabled();
+  // Nothing of this can be bought with so little: the count goes as far as what is aboard.
+  await row(page, 'cinnamon').click();
+  await refused(buy(page), 'why-buy', buyRefusal(world, littleSilver(), 'cinnamon', 1)!);
+  await expect(page.locator('#why-buy')).toContainText('silver');
+  await sound(page, 'market, not enough silver');
 });
 
-test('Most and All aboard are refused at nothing, the reason standing under Buy or Sell', async ({ open }) => {
+test('with none aboard there is one line and no selling controls; Most goes where nothing can be bought', async ({ open }) => {
   const page = await at(open, freshStart());
-  await expect(allAboard(page)).toHaveText('All aboard: 0');
-  await expect(allAboard(page)).toBeDisabled();
-  await expect(most(page)).toBeEnabled();
+  const none = page.locator('#none-aboard');
+  await expect(none).toHaveText('None aboard to sell.');
+  await expect(sell(page)).toBeHidden();
+  await expect(allAboard(page)).toBeHidden();
+  await expect(page.locator('.counter-facts p').first()).toBeHidden();
+  await expect(most(page)).toBeVisible();
+  // Said once in the whole counter.
+  expect((await page.locator('#counter').innerText()).match(/aboard/gi)).toHaveLength(1);
+  await buy(page).click();
+  await expect(none).toBeHidden();
+  await expect(sell(page)).toBeVisible();
+  await expect(allAboard(page)).toHaveText('All aboard');
+  await expect(page.locator('.counter-facts p').first()).toHaveText('Aboard 1');
+
   await enter(page, fullHold());
-  await expect(most(page)).toHaveText('Most I can buy: 0');
-  await expect(most(page)).toBeDisabled();
-  await expect(allAboard(page)).toBeEnabled();
+  await expect(most(page)).toBeHidden();
+  await expect(allAboard(page)).toBeVisible();
+  await expect(page.locator('#why-buy')).toHaveText('There is not room in the hold for that.');
 });
 
-test('food and water are each told on their own line', async ({ open }) => {
+test('food and water are one figure in days, the lesser of the two', async ({ open }) => {
   const state = captain();
   const aDay = seaRations(world, state);
   Object.assign(state, { food: 12 * aDay.food, water: 3 * aDay.water });
   const page = await at(open, state);
-  await expect(page.locator('#food')).toHaveText(`Food: ${state.food.toLocaleString('en-GB')} rations, 12 days`);
-  await expect(page.locator('#water')).toHaveText(`Water: ${state.water.toLocaleString('en-GB')} rations, 3 days`);
+  await expect(page.locator('#food')).toHaveText('3 days');
+  await expect(page.locator('.supplies-aboard p:not(.why-line)')).toHaveText(['Food and water', '3 days']);
 });
 
 test('the ledger’s table is not dressed as the market’s', async ({ open }) => {
@@ -308,46 +306,47 @@ test('the ledger’s table is not dressed as the market’s', async ({ open }) =
   await expect(page.locator('.goods thead th').first()).toHaveCSS('font-weight', '600');
   await button(page, 'Back to port').click();
   await button(page, 'Ledger').click();
-  const heading = page.locator('.goods.ledger thead th').first();
+  const heading = page.locator('.ledger thead th').first();
   await expect(heading).toHaveCSS('font-size', '22px');
   await expect(heading).toHaveCSS('text-transform', 'none');
-  await expect(page.locator('.goods.ledger tbody tr').first()).toHaveCSS('cursor', 'auto');
-  const cell = page.locator('.goods.ledger tbody td').first();
-  await expect(cell).toHaveCSS('font-variant-numeric', 'tabular-nums');
-  await expect(cell).toHaveCSS('white-space', 'normal');
+  await expect(page.locator('.ledger tbody tr').first()).toHaveCSS('cursor', 'auto');
+  await expect(page.locator('.ledger tbody td').first()).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  await expect(page.locator('.goods')).toHaveCount(0);
 });
 
-test('prices since the visit before are told by arrow, sign and word', async ({ open }) => {
+test('prices since the visit before are told by arrow and size, and named in words', async ({ open }) => {
   const page = await at(open, visitedBefore());
-  await expect(row(page, 'pepper').locator('.since')).toHaveText('▲ +12, dearer');
+  await expect(row(page, 'pepper').locator('.since')).toHaveText('▲ 12');
+  await expect(row(page, 'pepper').getByRole('img', { name: 'up 12 since your last visit' })).toHaveText('▲ 12');
   await expect(row(page, 'pepper').locator('.since')).toHaveCSS('color', 'rgb(163, 40, 26)');
-  // Calicut sells neither gold nor ivory: the words and colors are for what they fetch.
-  await expect(row(page, 'gold').locator('.since')).toHaveText('▼ −30, fetches less');
+  // Calicut sells neither gold nor ivory: the colors are for what they fetch.
+  await expect(row(page, 'gold').locator('.since')).toHaveText('▼ 30');
   await expect(row(page, 'gold').locator('.since')).toHaveCSS('color', 'rgb(163, 40, 26)');
-  await expect(row(page, 'ivory').locator('.since')).toHaveText('▲ +7, fetches more');
+  await expect(row(page, 'ivory').locator('.since')).toHaveText('▲ 7');
   await expect(row(page, 'ivory').locator('.since')).toHaveCSS('color', 'rgb(31, 107, 74)');
-  await expect(row(page, 'rice').locator('.since')).toHaveText('＝ 0, the same');
-  await expect(page.locator('.counter-facts .since')).toHaveText('▲ +12, dearer');
+  await expect(row(page, 'rice').locator('.since')).toHaveText('same');
+  await expect(page.locator('.counter-facts .since')).toHaveText('▲ 12');
+  await expect(page.locator('.counter-facts .since')).toHaveAttribute('aria-label', 'up 12 since your last visit');
   await expect(page.locator('.counter-facts p').last().locator('span').first()).toBeVisible();
   // The last of them on one line.
   expect((await page.locator('.counter-facts p').last().boundingBox())!.height).toBeLessThan(40);
   await sound(page, 'market, visited before');
 });
 
-test('the hold is shown part by part, with food and water apart', async ({ open }) => {
+test('the hold is shown part by part, with food and water as one', async ({ open }) => {
   const page = await at(open, twoAboard());
   const state = await stateOf(page);
   const space = shipType(world, state.ship).holdSpace;
   await expect(page.locator('#hold')).toHaveText(`${holdUsed(world, state)} of ${space}`);
   let parts = await legend(page);
-  expect(parts.map(([name]) => name)).toEqual(['Cargo', 'Food', 'Water', 'Free']);
+  expect(parts.map(([name]) => name)).toEqual(['Cargo', 'Food and water', 'Free']);
   expect(parts.reduce((sum, [, value]) => sum + value, 0)).toBe(space);
-  await expect(page.locator('.market-hold .bar-part')).toHaveCount(3);
+  await expect(page.locator('.market-hold .bar-part')).toHaveCount(2);
 
   await enter(page, oneEnvoy());
   parts = await legend(page);
-  expect(parts.map(([name]) => name)).toEqual(['Cargo', 'Food', 'Water', 'Envoy’s party', 'Free']);
-  expect(parts[3]![1]).toBe(world.patrons.envoyHoldUnits);
+  expect(parts.map(([name]) => name)).toEqual(['Cargo', 'Food and water', 'Envoy’s party', 'Free']);
+  expect(parts[2]![1]).toBe(world.patrons.envoyHoldUnits);
   expect(parts.reduce((sum, [, value]) => sum + value, 0)).toBe(space);
   await expect(page.locator('.market-hold [data-part="Envoy’s party"]')).toHaveCount(1);
   await sound(page, 'market, envoy aboard');
@@ -355,26 +354,28 @@ test('the hold is shown part by part, with food and water apart', async ({ open 
 
 test('ten days of supplies raise food and water by ten days, at the cost shown', async ({ open }) => {
   const page = await at(open, freshStart());
-  const days = async (id: string) => Number(/, (\d+) days/.exec((await page.locator(id).textContent())!)![1]);
-  const [food, water, silver] = [await days('#food'), await days('#water'), await figure(page, '#silver')];
+  const [days, silver] = [await figure(page, '#food'), await figure(page, '#silver')];
   const ten = supply(page, 10);
   const cost = await shownSum(ten);
   await ten.focus();
   await page.keyboard.press('Enter');
-  expect(await days('#food')).toBe(food + 10);
-  expect(await days('#water')).toBe(water + 10);
+  expect(await figure(page, '#food')).toBe(days + 10);
+  const after = await stateOf(page);
+  expect([foodDays(world, after), waterDays(world, after)]).toEqual([days + 10, days + 10]);
   expect(await figure(page, '#silver')).toBe(silver - cost);
   await expect(ten).toBeFocused();
 });
 
-test('each length of supplies says beside itself why it is refused', async ({ open }) => {
+test('a reason that stops every length of supplies is written once, for the row', async ({ open }) => {
   const page = await at(open, noSilverForSupplies());
   const none = 'There is not enough silver for these supplies.';
   for (const days of world.upkeep.supplyDaysOffered) {
     await expect(supply(page, days)).toBeDisabled();
-    await expect(page.locator(`#why-supplies-${days}`)).toHaveText(none);
-    await expect(supply(page, days)).toHaveAttribute('aria-describedby', `why-supplies-${days}`);
+    await expect(page.locator(`#why-supplies-${days}`)).toHaveText('');
+    await expect(supply(page, days)).toHaveAttribute('aria-describedby', 'why-supplies-shared');
   }
+  await expect(page.locator('#why-supplies-shared')).toHaveText(none);
+  expect((await page.locator('.supplies').innerText()).match(/not enough silver/g)).toHaveLength(1);
   await sound(page, 'market, no silver for supplies');
 
   // Fill the hold with supplies, the largest lots first, until the last press refuses itself.
@@ -389,9 +390,8 @@ test('each length of supplies says beside itself why it is refused', async ({ op
   }
   const state = await stateOf(page);
   expect(suppliesRefusal(world, state, state.ship.crew, state.ship.crew)).toContain('room');
-  for (const days of world.upkeep.supplyDaysOffered) {
-    await expect(page.locator(`#why-supplies-${days}`)).toHaveText('There is not room in the hold for these supplies.');
-  }
+  await expect(page.locator('#why-supplies-shared')).toHaveText('There is not room in the hold for these supplies.');
+  expect((await page.locator('.supplies').innerText()).match(/not room in the hold/g)).toHaveLength(1);
   await sound(page, 'market, no room for supplies');
 });
 
@@ -443,14 +443,11 @@ test('prices are remembered from the visit before', async ({ open }) => {
   await button(page, 'Market').click();
   await expect(since).toHaveText(world.goods.map(() => 'First visit'));
   await button(page, 'Back to port').click();
-  await button(page, 'Set sail').click();
+  await openPlanningChart(page);
   await sailTo('calicut');
   await button(page, 'Market').click();
-  // Where Calicut sells the good the change is in what it costs, and elsewhere in what it fetches.
-  await expect(since).toHaveText(world.goods.map((good) =>
-    (world.economy.markets.find((each) => each.port === 'calicut' && each.good === good.id)!.sells
-      ? /^(▲ \+\d+, dearer|▼ −\d+, cheaper|＝ 0, the same)$/
-      : /^(▲ \+\d+, fetches more|▼ −\d+, fetches less|＝ 0, the same)$/)));
+  // Sold here or not, the mark reads the same way.
+  await expect(since).toHaveText(world.goods.map(() => /^(▲ \d+|▼ \d+|same)$/));
 });
 
 test('the market’s supply buttons are the data’s list and nothing else', async ({ open, context }) => {
@@ -466,7 +463,9 @@ test('the market’s supply buttons are the data’s list and nothing else', asy
   });
   const page = await sized(await open(`screen=market&${QUERY}`));
   expect(altered).toBe(1);
-  await expect(page.locator('.supplies .offer button')).toHaveText([/^2 days more: /, /^7 days more: /]);
+  // Bought, and then put ashore, by the same lengths.
+  await expect(page.locator('.supplies .offer button'))
+    .toHaveText([/^2 days more: /, /^7 days more: /, /^2 days/, /^7 days/, /^All: /]);
 });
 
 test('with an envoy’s party aboard, days of supplies are bought for it too', async ({ open }) => {
@@ -474,8 +473,7 @@ test('with an envoy’s party aboard, days of supplies are bought for it too', a
   Object.assign(state, { food: 0, water: 0, silver: 10_000 });
   const page = await at(open, state);
   await supply(page, 10).click();
-  await expect(page.locator('#food')).toContainText('10 days');
-  await expect(page.locator('#water')).toContainText('10 days');
+  await expect(page.locator('#food')).toHaveText('10 days');
   await screenshot(page, 'market-with-envoy');
 });
 
@@ -605,7 +603,7 @@ test('typing a count, Most, All aboard and a click on a row each put the questio
     ['typing', () => counted(page).fill('2')],
     ['Most', () => most(page).click()],
     ['All aboard', () => allAboard(page).click()],
-    ['a row', () => row(page, 'pepper').click()],
+    ['a row', () => row(page, 'cinnamon').click()],
   ];
   for (const [way, act] of ways) {
     // One, which may be sold, whatever the last way left in the box.
@@ -614,7 +612,7 @@ test('typing a count, Most, All aboard and a click on a row each put the questio
     await expect(question, way).toBeVisible();
     await act();
     await expect(question, way).toHaveCount(0);
-    await expect(sell(page), way).toBeVisible();
+    await expect(buy(page), way).toBeVisible();
   }
   expect((await stateOf(page)).cargo['rice']).toBe(2);
 });
@@ -659,7 +657,7 @@ test('the fullest market fits, with the question open', async ({ open }) => {
   await chosenIs(page, 'cinnamon');
   await expect(page.locator('#why-buy')).toHaveText('There is not room in the hold for that.');
   expect(await legend(page)).toContainEqual(['Envoy’s party', world.patrons.envoyHoldUnits]);
-  for (const days of world.upkeep.supplyDaysOffered) await expect(page.locator(`#why-supplies-${days}`)).not.toHaveText('');
+  await expect(page.locator('#why-supplies-shared')).not.toHaveText('');
   await sound(page, 'the fullest market');
   const earlier = [(await buy(page).boundingBox())!, (await sell(page).boundingBox())!];
   await sell(page).click();
@@ -674,7 +672,10 @@ test('the fullest market fits, with the question open', async ({ open }) => {
 });
 
 test('three words broken at once: the question and the news fit', async ({ open }) => {
-  const page = await at(open, threeWords());
+  const state = threeWords();
+  state.cargo['rice'] = 1;
+  state.cargoFrom['rice'] = { colombo: 1 };
+  const page = await at(open, state);
   await row(page, 'rice').click();
   const earlier = [(await buy(page).boundingBox())!, (await sell(page).boundingBox())!];
   await buy(page).click();
@@ -687,3 +688,156 @@ test('three words broken at once: the question and the news fit', async ({ open 
   await sound(page, 'three words broken');
 });
 
+
+const ashore = (page: Page, days: number) => button(page, new RegExp(`^Put ashore ${days} days?(: |$)`));
+
+const allAshore = (page: Page) => page.locator('#put-ashore-all');
+/** What stands on a button of the data's length: the room it frees if any, or that there is not so much. */
+const ashoreSays = (days: number, room: number | null) =>
+  `${days} ${days === 1 ? 'day' : 'days'}${room === null || room === 0 ? '' : `: frees ${room}`}`;
+
+test('food and water are put ashore for nothing, and the hold is the freer', async ({ open }) => {
+  const page = await at(open, freshStart());
+  const before = await stateOf(page);
+  const aDay = seaRations(world, before);
+  const offered = world.upkeep.supplyDaysOffered;
+  for (const days of offered) {
+    const { room } = putAshoreAmounts(world, before, days);
+    await expect(ashore(page, days)).toHaveText(ashoreSays(days, room));
+    await expect(ashore(page, days)).toHaveAccessibleName(`Put ashore ${ashoreSays(days, room)}`);
+    await expect(ashore(page, days)).toHaveAttribute('aria-describedby', 'ashore-label');
+  }
+  // The buttons are a group under a label of their own, which stands on their line.
+  const group = page.getByRole('group', { name: 'Put ashore, no silver back' });
+  await expect(group.locator('button')).toHaveCount(offered.length + 1);
+  const label = (await page.locator('#ashore-label').boundingBox())!;
+  const first = (await ashore(page, offered[0]!).boundingBox())!;
+  expect(label.x + label.width).toBeLessThanOrEqual(first.x);
+  expect(Math.abs(label.y + label.height / 2 - (first.y + first.height / 2))).toBeLessThan(4);
+  // Each button's words on one line.
+  expect(await group.locator('button').evaluateAll((all) => Math.max(...all.map((each) => {
+    const words = document.createRange();
+    words.selectNodeContents(each);
+    return new Set([...words.getClientRects()].map((found) => Math.round(found.top))).size;
+  })))).toBe(1);
+  await sound(page, 'market, food and water to put ashore');
+
+  const most = offered.at(-1)!;
+  const freed = putAshoreAmounts(world, before, most).room;
+  await ashore(page, most).click();
+  await expect(ashore(page, most)).toBeFocused();
+  // With twenty days aboard a day frees no room, and the button says nothing of it.
+  expect(putAshoreAmounts(world, await stateOf(page), 1).room).toBe(0);
+  await expect(ashore(page, 1)).toHaveText('1 day');
+  const after = await stateOf(page);
+  expect([after.food, after.water, after.silver]).toEqual([before.food - most * aDay.food, before.water - most * aDay.water, before.silver]);
+  await expect(page.locator('#food')).toHaveText(`${foodDays(world, after)} days`);
+  const space = shipType(world, after.ship).holdSpace;
+  const used = holdUsed(world, before) - freed;
+  expect(holdUsed(world, after)).toBe(used);
+  await expect(page.locator('#hold')).toHaveText(`${used} of ${space}`);
+  expect(await legend(page)).toEqual([['Cargo', 0], ['Food and water', used], ['Free', space - used]]);
+  await screenshot(page, 'market-food-put-ashore');
+
+  // Down to nothing: the buttons go, and one line says why.
+  const live = async (days: number) => (await ashore(page, days).isVisible()) && ashore(page, days).isEnabled();
+  while (await live(most)) await ashore(page, most).click();
+  while (await live(offered[0]!)) await ashore(page, offered[0]!).click();
+  const empty = await stateOf(page);
+  expect([empty.food, empty.water, empty.silver]).toEqual([0, 0, before.silver]);
+  for (const days of offered) await expect(ashore(page, days)).toBeHidden();
+  await expect(page.locator('#why-ashore')).toHaveText('Nothing aboard to put ashore.');
+  await expect(allAshore(page)).toBeHidden();
+  await expect(button(page, 'Back to port')).toBeFocused();
+  await sound(page, 'market, nothing to put ashore');
+});
+
+test('all the food and water is put ashore at a press, and the button is gone with it', async ({ open }) => {
+  const page = await at(open, freshStart());
+  const before = await stateOf(page);
+  const { room } = putAshoreAmounts(world, before, daysToPutAshore(world, before));
+  await expect(allAshore(page)).toHaveText(`All: frees ${room}`);
+  await expect(allAshore(page)).toHaveAccessibleName(`Put ashore All: frees ${room}`);
+  await expect(page.locator('.supplies-ashore button').last()).toHaveAttribute('id', 'put-ashore-all');
+  await sound(page, 'market, all to put ashore');
+  await screenshot(page, 'market-put-ashore-all');
+  await allAshore(page).focus();
+  await page.keyboard.press('Enter');
+  const after = await stateOf(page);
+  expect([after.food, after.water, after.silver, holdUsed(world, after)]).toEqual([0, 0, before.silver, holdUsed(world, before) - room]);
+  await expect(allAshore(page)).toBeHidden();
+  await expect(supply(page, world.upkeep.supplyDaysOffered[0]!)).toBeFocused();
+});
+
+/** With so many days of food and water for those aboard. */
+function stocked(days: number, silver = 5000): GameState {
+  const state = captain('calicut', silver);
+  state.food = state.water = days * state.ship.crew;
+  return state;
+}
+
+for (const key of ['Enter', 'Space']) {
+  test(`a button to put ashore pressed by ${key} that goes dead gives the focus to the nearest live one`, async ({ open }) => {
+    const [one, five, ten] = world.upkeep.supplyDaysOffered as [number, number, number];
+    const page = await at(open, stocked(25));
+    const press = async (days: number) => {
+      await ashore(page, days).focus();
+      await page.keyboard.press(key);
+    };
+    // Still live, it keeps the focus.
+    await press(ten);
+    await expect(ashore(page, ten)).toBeFocused();
+    // Five days left: ten goes dead, and five and all are as near, so the shorter.
+    await press(ten);
+    await expect(ashore(page, ten)).toBeDisabled();
+    await expect(ashore(page, ten)).toHaveText(`${ten} days`);
+    await expect(page.locator('#why-ashore')).toHaveText('Not that much aboard.');
+    await expect(ashore(page, ten)).toHaveAttribute('aria-describedby', 'ashore-label why-ashore');
+    await expect(ashore(page, five)).toBeFocused();
+    // Nothing left: every one of them is dead or gone, so the first to buy with.
+    await press(five);
+    await expect(supply(page, one)).toBeFocused();
+
+    // Three days left of eight: the nearest live is the shorter one.
+    await enter(page, stocked(8));
+    await press(five);
+    await expect(ashore(page, one)).toBeFocused();
+  });
+}
+
+test('with nothing to put ashore and nothing to buy with, the focus goes to the good chosen', async ({ open }) => {
+  const page = await at(open, stocked(3, 0));
+  await allAshore(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.goods tbody tr[aria-selected="true"]')).toBeFocused();
+});
+
+test('food and water that come to no whole day are given as under 1 day, in port and at sea', async ({ open }) => {
+  const state = captain();
+  Object.assign(state, { food: 5, water: 5 });
+  const page = await at(open, state);
+  await expect(page.locator('#food')).toHaveText('under 1 day');
+  await button(page, 'Back to port').click();
+  await expect(page.locator('#food')).toHaveText('under 1 day');
+  const atSea = underHeading(68, 11, 250);
+  Object.assign(atSea, { food: 5, water: 5 });
+  await loadGame(page, atSea);
+  await ready(page);
+  await expect(page.locator('#food')).toHaveText('\u26a0 under 1 day');
+  await button(page, 'Chart').click();
+  await ready(page);
+  await expect(page.locator('#food')).toHaveText('under 1 day');
+});
+
+test('the words of every button to put ashore stand inside it, at the fullest market', async ({ open }) => {
+  const page = await at(open, fullestMarket());
+  await expect(page.locator('#why-ashore')).toHaveText('Not that much aboard.');
+  const tight = await page.locator('.supplies-ashore button:visible').evaluateAll((all) => all.map((each) => {
+    const words = document.createRange();
+    words.selectNodeContents(each);
+    const box = each.getBoundingClientRect();
+    const found = words.getBoundingClientRect();
+    return { text: each.textContent, room: Math.min(found.left - box.left, box.right - found.right) };
+  }).filter((each) => each.room < 4));
+  expect(tight, 'buttons whose words touch their edges').toEqual([]);
+});

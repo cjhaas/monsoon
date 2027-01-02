@@ -10,7 +10,11 @@ import type { SimEvent } from './events.ts';
 import { canStillDeliver, offerFault } from './favours.ts';
 import { canonicalJson, hashState } from './hash.ts';
 import { checkInvariants } from './invariants.ts';
+import { freshMeetings } from './meetings.ts';
 import { newStandings, raiseHighestBands } from './patrons.ts';
+import { anchorageOf } from './sailing.ts';
+import { fitSettlements, freshSettlements } from './settlements.ts';
+import { see, unseenSea } from './sight.ts';
 import { gameStateSchema, summarySchema, type SaveSummary } from './save-schema.ts';
 import { dayNumber, type GameState } from './state.ts';
 import { restingMarkets, sellsGood } from './trade.ts';
@@ -18,7 +22,10 @@ import type { World } from './world.ts';
 
 export const SAVE_FORMAT = 'monsoon-save';
 /** Raise this, and add a step to MIGRATIONS, whenever the shape of a save changes. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 12;
+
+/** Steps to a day in every save before version 12. */
+const OLD_STEPS_PER_DAY = 4;
 
 /** The parts of a save that a step between versions may change. */
 export interface SaveBody {
@@ -56,7 +63,7 @@ export const MIGRATIONS: Migrations = {
   3: ({ summary, state }, world) => {
     if (world === null) return { summary, state };
     const old = state as { step: number; ledger: Partial<Record<string, { day: number }>> };
-    const patrons = newStandings(world, Math.floor(old.step / world.config.stepsPerDay));
+    const patrons = newStandings(world, Math.floor(old.step / OLD_STEPS_PER_DAY));
     for (const { id, port } of world.patrons.patrons) {
       const seen = old.ledger[port];
       if (seen !== undefined) patrons[id]!.lastCallDay = seen.day;
@@ -119,6 +126,32 @@ export const MIGRATIONS: Migrations = {
     const portsCalled = world.ports.map((port) => port.id).filter((id) => old.ledger[id] !== undefined);
     const visits = portsCalled.reduce((sum, id) => sum + (old.ledger[id]!.before === null ? 1 : 2), 0);
     return { summary, state: { ...old, portsCalled, voyages: Math.max(0, visits - 1), retired: null } };
+  },
+  // 10: steering and sight. No heading is held, and when a ship at sea left port is not
+  // known. Seen is what is in sight from where the ship lies and from each port called at.
+  9: ({ summary, state }, world) => {
+    if (world === null) return { summary, state };
+    const old = state as { place: GameState['place']; portsCalled: string[] };
+    const seen = unseenSea(world.grid);
+    if (old.place.kind === 'sea') see(world, seen, old.place.position);
+    for (const port of [...old.portsCalled, ...(old.place.kind === 'port' ? [old.place.port] : [])]) {
+      see(world, seen, anchorageOf(world, port));
+    }
+    const departureUnknown = old.place.kind === 'sea';
+    return { summary, state: { ...old, heading: null, departed: null, departureUnknown, seen } };
+  },
+  // 11: settlements. Each has its full stock and wants all it ever takes. Those whose anchorage
+  // the seen sea holds are known from it.
+  10: ({ summary, state }, world) => {
+    if (world === null) return { summary, state };
+    return { summary, state: { ...(state as object), settlements: freshSettlements(world) } };
+  },
+  // 12: finer steps and things at sea. The same moment in the same day; nothing is near.
+  11: ({ summary, state }, world) => {
+    if (world === null) return { summary, state };
+    const old = state as { step: number };
+    const step = old.step * (world.config.stepsPerDay / OLD_STEPS_PER_DAY);
+    return { summary, state: { ...old, step, meetings: freshMeetings() } };
   },
 };
 
@@ -240,7 +273,7 @@ function withdrawLapsed(world: World, state: GameState): SimEvent[] {
   for (const [id, entry] of Object.entries(state.patrons)) {
     if (entry.offer === null) continue;
     // An offer is taken up in its patron\u2019s port, so it is judged from there.
-    const there: GameState = { ...state, place: { kind: 'port', port: patronOf(id).port }, course: null };
+    const there: GameState = { ...state, place: { kind: 'port', port: patronOf(id).port }, course: null, heading: null };
     if (offerFault(world, there, entry.offer) !== null) Object.assign(entry, { offer: null, offerUntil: null });
   }
   return events;
@@ -262,6 +295,7 @@ export function fromSave(
     }
     const state: GameState = parsed.data;
     raiseHighestBands(world, state);
+    fitSettlements(world, state);
     const problems = checkInvariants(world, state);
     if (problems.length > 0) return refuse(`This save holds a game that breaks the rules. ${problems[0]}`);
     if (opened.goodsSources) return { ok: true as const, state, events: [] };

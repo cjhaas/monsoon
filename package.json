@@ -13,6 +13,7 @@
     "dev": "npm run build && electron .",
     "build:map": "node tools/build-map.ts",
     "build:icon": "node tools/build-icon.ts",
+    "build:ships": "node tools/build-ships.ts",
     "report:routes": "node tools/draw-routes.ts",
     "report:wind": "node tools/draw-wind.ts",
     "test:screens": "npm run build && env -u WAYLAND_DISPLAY xvfb-run -a -s \"-screen 0 1920x1200x24\" playwright test",

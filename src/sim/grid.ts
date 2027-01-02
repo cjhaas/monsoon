@@ -39,6 +39,11 @@ export interface Position {
   latitude: number;
 }
 
+/** The ground the grid covers, which is the ground a ship can lie on and the chart shows. */
+export function gridBounds({ origin, tileSize, columns, rows }: Grid): { west: number; east: number; north: number; south: number } {
+  return { west: origin.longitude, east: origin.longitude + columns * tileSize, north: origin.latitude, south: origin.latitude - rows * tileSize };
+}
+
 /** The centre of a tile. */
 export function tileCentre(grid: Grid, column: number, row: number): Position {
   return {

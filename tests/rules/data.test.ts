@@ -85,11 +85,6 @@ describe('broken data is refused, naming the file and field', () => {
       /^ships\.json, row 2 \(id "mtepe"\), field soldAt\[1\]: unknown port id "kilwaa"$/,
     ],
     [
-      'a duplicate id',
-      broken('goods.json', 1, (good) => (good.id = 'pepper')),
-      /^goods\.json, row 2 \(id "pepper"\), field id: duplicate id "pepper"$/,
-    ],
-    [
       'an out-of-range latitude',
       broken('ports.json', adenAt, (port) => (port.latitude = 91)),
       new RegExp(`^ports\\.json, row ${adenAt + 1} \\(id "aden"\\), field latitude: `),
@@ -106,6 +101,12 @@ describe('broken data is refused, naming the file and field', () => {
     ],
   ])('%s', (_name, files, message) => {
     expect(problemsOf(files)).toEqual([expect.stringMatching(message)]);
+  });
+
+  // Not the only problem: what names the good that was renamed now names none.
+  it('a duplicate id', () => {
+    expect(problemsOf(broken('goods.json', 1, (good) => (good.id = 'pepper'))))
+      .toContain('goods.json, row 2 (id "pepper"), field id: duplicate id "pepper"');
   });
 
   it('an unknown good id', () => {

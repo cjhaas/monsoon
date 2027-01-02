@@ -3,6 +3,7 @@ import { CHART_COLOURS } from '../../src/chart/palette';
 import { MAP_HEIGHT, MAP_WIDTH, unproject, type View } from '../../src/chart/view';
 import { testWorld } from '../rules/helpers';
 import { expect, screenshot, test } from './fixtures';
+import { openPlanningChart } from './to-chart';
 
 const { chart } = testWorld();
 
@@ -58,14 +59,25 @@ async function expectColour(page: Page, [longitude, latitude]: readonly [number,
   expect(worst, `${longitude}E ${latitude}N is ${found.join(', ')}, wanted ${wanted.join(', ')}`).toBeLessThanOrEqual(TOLERANCE);
 }
 
-for (const [view, sea, land] of [
-  ['whole', [64, 15], [48.5, 20.5]],
-  ['close', [74.2, 10], [78.3, 11.8]],
+/** The sea seen before: the wash over the deep sea, at its share. */
+const WASHED = `#${[1, 3, 5].map((i) => Math.round(
+  Number.parseInt(CHART_COLOURS.wash.slice(i, i + 2), 16) * chart.seaWashShare
+  + Number.parseInt(CHART_COLOURS.deepSea.slice(i, i + 2), 16) * (1 - chart.seaWashShare),
+).toString(16).padStart(2, '0')).join('')}`;
+
+// From a new game the whole ocean has next to no open sea in sight, so it is seen first there.
+for (const [view, sea, land, seeAll] of [
+  ['whole', [64, 15], [48.5, 20.5], true],
+  ['close', [74.6, 11], [78.3, 11.8], false],
 ] as const) {
-  test(`the ${view} view has deep sea and land where they should be`, async ({ open }) => {
+  test(`the ${view} view has deep sea ${seeAll ? 'seen before' : 'in sight'} and land where they should be`, async ({ open }) => {
     const page = await openChart(open, view);
+    if (seeAll) {
+      await page.evaluate(() => window.monsoonChart!.seeAll());
+      await page.waitForFunction(() => !window.monsoonChart!.settling());
+    }
     await screenshot(page, `chart-${view}`);
-    await expectColour(page, sea, CHART_COLOURS.deepSea);
+    await expectColour(page, sea, seeAll ? WASHED : CHART_COLOURS.deepSea);
     await expectColour(page, land, CHART_COLOURS.land);
     const build = await page.evaluate(() => window.monsoonChart!.timings().build);
     console.log(`${test.info().project.name}, ${view} view: map layers drawn in ${build.toFixed(0)} ms`);
@@ -113,7 +125,7 @@ test('a palm stays at its place on the map as the view changes, and is drawn the
   await drawnAtPlace();
 });
 
-test('wheel and drag stay inside the bounds, and Home shows the whole map', async ({ open }) => {
+test('wheel and drag stay inside the bounds, and 0 shows the whole map', async ({ open }) => {
   const page = await openChart(open, 'whole');
   const whole = await viewOf(page);
   const box = (await page.locator('.chart-map').boundingBox())!;
@@ -152,7 +164,7 @@ test('wheel and drag stay inside the bounds, and Home shows the whole map', asyn
     if (y === -1) expect(corner.latitude).toBeCloseTo(chart.bounds.south, 6);
   }
 
-  await page.keyboard.press('Home');
+  await page.keyboard.press('0');
   await settled(page);
   expect(await viewOf(page)).toEqual(whole);
 });
@@ -175,11 +187,14 @@ test('a frame of a drag is drawn from the cached map in under 16 ms', async ({ o
   expect(average).toBeLessThan(16);
 });
 
-test('the port screen opens the chart, and the chart goes back', async ({ open }) => {
+test('the port screen opens the sailing view, that the planning chart, and both go back', async ({ open }) => {
   const { page } = await open();
   await page.getByRole('button', { name: 'New game' }).click();
   await page.getByRole('button', { name: 'Begin' }).click();
   await page.getByRole('button', { name: 'Set sail' }).click();
+  await expect(page.locator('.sea-map canvas')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Back to port' }).click();
+  await openPlanningChart(page);
   await expect(page.locator('.chart-map canvas')).toHaveCount(3);
   await page.getByRole('button', { name: 'Back to port' }).click();
   await expect(page.getByRole('heading', { name: 'Calicut' })).toBeVisible();

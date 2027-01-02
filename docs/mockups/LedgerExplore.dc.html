@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ledger, grid with good detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#24408E}a:hover{color:#16285E}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;table-layout:fixed;font-variant-numeric:tabular-nums}
+.t thead th{position:sticky;top:0;z-index:2;background:#F3E7C9}
+.t thead th:first-child{left:0;z-index:3}
+.t tbody th{position:sticky;left:0;z-index:1;background:#FAF5E8}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+.seg{all:unset;box-sizing:border-box;min-height:44px;padding:10px 18px;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.h{all:unset;box-sizing:border-box;display:block;width:100%;min-height:44px;padding:11px 8px;font:600 13px Inter,system-ui,sans-serif;color:#24408E;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:inherit;white-space:nowrap}
+.h:hover{background:#EBDCB6;color:#16285E}
+.good{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:100%;min-height:52px;padding:8px 12px;border-radius:6px;cursor:pointer;font-family:Inter,system-ui,sans-serif}
+.back{all:unset;box-sizing:border-box;min-height:44px;padding:10px 12px;margin-bottom:6px;border:2px solid #24408E;border-radius:6px;background:#FAF5E8;color:#24408E;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.seg:focus-visible,.h:focus-visible,.good:focus-visible,.back:focus-visible{outline:2px solid #24408E;outline-offset:2px}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 560px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 28px 32px 18px; background: #F1EADA; color: #1E1B18; font-family: Inter, system-ui, sans-serif; font-size: 15px; font-variant-numeric: tabular-nums">
+  <header style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px">
+    <h1 style="margin: 0; font-family: 'EB Garamond', Georgia, serif; font-weight: 600; font-size: 40px; line-height: 1">Ledger</h1>
+    <p style="margin: 0; color: #3B352D">Prices as they were when each port was last seen, not as they are today.</p>
+    <a href="#top" style="margin-left: auto; padding: 10px 16px; border: 2px solid #24408E; border-radius: 6px; font-weight: 600; text-decoration: none; background: #FAF5E8">Back to port</a>
+  </header>
+
+  <sc-if value="{{ isGrid }}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px">
+    <div role="group" aria-label="Which prices to show" style="display: flex; border: 2px solid #1E1B18; border-radius: 8px; overflow: hidden; background: #FAF5E8">
+      <button class="seg" onClick="{{ showSell }}" aria-pressed="{{ sellOn }}" style="background: {{ sellBg }}; color: {{ sellFg }}">I'm selling</button>
+      <button class="seg" onClick="{{ showBuy }}" aria-pressed="{{ buyOn }}" style="background: {{ buyBg }}; color: {{ buyFg }}">I'm buying</button>
+    </div>
+    <p style="margin: 0; font-size: 13px; color: #3B352D">{{ hint }}</p>
+  </div>
+
+  <div style="flex: 1; min-height: 0; overflow: auto; border: 1px solid #C9AD8A; border-radius: 6px; background: #FAF5E8">
+    <table class="t" style="width: 100%; min-width: 1040px">
+      <thead>
+        <tr>
+          <th scope="col" style="width: 14%; padding: 11px 8px 11px 14px; text-align: left; font-size: 13px; font-weight: 600; border-bottom: 1px solid #C9AD8A">Port</th>
+          <th scope="col" style="width: 16%; padding: 11px 8px; text-align: left; font-size: 13px; font-weight: 600; border-bottom: 1px solid #C9AD8A">Last seen</th>
+          <th scope="col" style="width: 7%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open0 }}">Pepper</button></th>
+          <th scope="col" style="width: 8%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open1 }}">Cinnamon</button></th>
+          <th scope="col" style="width: 7%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open2 }}">Gold</button></th>
+          <th scope="col" style="width: 7%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open3 }}">Ivory</button></th>
+          <th scope="col" style="width: 7%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open4 }}">Horses</button></th>
+          <th scope="col" style="width: 9%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open5 }}">Cotton cloth</button></th>
+          <th scope="col" style="width: 7%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open6 }}">Pearls</button></th>
+          <th scope="col" style="width: 10%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open7 }}">Frankincense</button></th>
+          <th scope="col" style="width: 8%; padding: 0; text-align: right; border-bottom: 1px solid #C9AD8A"><button class="h" onClick="{{ open8 }}" style="padding-right: 14px">Rice</button></th>
+        </tr>
+      </thead>
+      <tbody>
+        <sc-for list="{{ rows }}" as="row" hint-placeholder-count="10">
+        <tr>
+          <th scope="row" style="padding: 0; text-align: left; font-weight: 600; border-bottom: 1px solid #E6D6BC">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 9px 8px 9px 14px">
+              <span>{{ row.name }}</span>
+              <sc-if value="{{ row.here }}" hint-placeholder-val="{{ false }}"><span style="padding: 1px 6px; border-radius: 4px; background: #1E1B18; color: #FAF5E8; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase">here</span></sc-if>
+            </div>
+          </th>
+          <td style="padding: 0; text-align: left; border-bottom: 1px solid #E6D6BC">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 9px 8px">
+              <span style="white-space: nowrap">{{ row.ago }}</span>
+              <sc-if value="{{ row.old }}" hint-placeholder-val="{{ false }}"><span style="padding: 0 6px; border: 1px solid #5A5145; border-radius: 4px; color: #5A5145; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase">old</span></sc-if>
+            </div>
+          </td>
+          <sc-for list="{{ row.cells }}" as="c" hint-placeholder-count="9">
+          <td style="padding: 0; text-align: right; border-bottom: 1px solid #E6D6BC">
+            <div style="padding: 9px 10px; min-height: 20px; background: {{ c.bg }}; font-weight: {{ c.weight }}">{{ c.text }}</div>
+          </td>
+          </sc-for>
+        </tr>
+        </sc-for>
+      </tbody>
+    </table>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ isGood }}" hint-placeholder-val="{{ false }}">
+  <div style="flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 20px; overflow: auto">
+    <nav aria-label="Goods" style="flex: 1 1 230px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+      <button class="back" onClick="{{ close }}">← All prices</button>
+      <sc-for list="{{ goods }}" as="g" hint-placeholder-count="9">
+        <button class="good" onClick="{{ g.pick }}" aria-pressed="{{ g.on }}" style="background: {{ g.bg }}; color: {{ g.fg }}">
+          <span style="font-weight: 600; font-size: 15px">{{ g.name }}</span>
+          <span style="font-size: 12px; color: {{ g.sub }}">{{ g.note }}</span>
+        </button>
+      </sc-for>
+    </nav>
+
+    <section style="flex: 999 1 560px; min-width: 0; min-height: 0; max-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 18px 22px; border: 1px solid #C9AD8A; border-radius: 6px; background: #FAF5E8">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px">
+        <h2 style="margin: 0; font-family: 'EB Garamond', Georgia, serif; font-weight: 600; font-size: 30px; line-height: 1">{{ title }}</h2>
+        <sc-if value="{{ hasRun }}" hint-placeholder-val="{{ true }}">
+          <p style="margin: 0; padding: 8px 12px; border-radius: 6px; background: #F3E7C9; font-size: 14px">Best known run: buy in <strong>{{ runFrom }}</strong> at {{ runBuy }}, sell in <strong>{{ runTo }}</strong> at {{ runSell }}. <strong style="color: #8F3F0B">+{{ runGain }} each</strong></p>
+        </sc-if>
+        <sc-if value="{{ noRun }}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; padding: 8px 12px; border-radius: 6px; background: #F3E7C9; font-size: 14px">No port you have seen stocks this yet.</p>
+        </sc-if>
+      </div>
+
+      <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px">
+        <div style="min-height: 0; display: flex; flex-direction: column; gap: 6px">
+          <h3 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #3B352D">Where to sell, best first</h3>
+          <ol style="flex: 1; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 0">
+            <sc-for list="{{ sells }}" as="r" hint-placeholder-count="8">
+              <li style="display: grid; grid-template-columns: 118px minmax(0, 1fr) 56px 104px; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #E6D6BC">
+                <span style="font-weight: {{ r.weight }}">{{ r.name }}</span>
+                <span aria-hidden="true" style="height: 10px; border-radius: 2px; background: #EADCC3"><span style="display: block; height: 10px; border-radius: 2px; width: {{ r.pct }}; background: #B8621F"></span></span>
+                <span style="text-align: right; font-weight: {{ r.weight }}">{{ r.price }}</span>
+                <span style="font-size: 12px; color: #5A5145">{{ r.age }}</span>
+              </li>
+            </sc-for>
+          </ol>
+        </div>
+        <div style="min-height: 0; display: flex; flex-direction: column; gap: 6px">
+          <h3 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #3B352D">Where to buy, cheapest first</h3>
+          <ol style="flex: 1; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 0">
+            <sc-for list="{{ buys }}" as="r" hint-placeholder-count="3">
+              <li style="display: grid; grid-template-columns: 118px minmax(0, 1fr) 56px 104px; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #E6D6BC">
+                <span style="font-weight: {{ r.weight }}">{{ r.name }}</span>
+                <span aria-hidden="true" style="height: 10px; border-radius: 2px; background: #DDE3F1"><span style="display: block; height: 10px; border-radius: 2px; width: {{ r.pct }}; background: #24408E"></span></span>
+                <span style="text-align: right; font-weight: {{ r.weight }}">{{ r.price }}</span>
+                <span style="font-size: 12px; color: #5A5145">{{ r.age }}</span>
+              </li>
+            </sc-for>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </div>
+  </sc-if>
+
+  <p style="margin: 0; font-size: 12px; color: #5A5145">Sample: only Kilwa, Mombasa, Malindi, Mogadishu and Aden are real. The other eight ports are invented, to show the screen with more cities.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mode: 'sell', good: null };
+  }
+  ports() {
+    return [
+      ['Kilwa', 0, [235, 729, 307, 133, 725, 234, 296, 199, 96], { 2: 339, 3: 147 }],
+      ['Mombasa', 4, [239, 717, 302, 133, 682, 232, 296, 199, 96], { 2: 334, 3: 147 }],
+      ['Malindi', 5, [231, 707, 307, 130, 649, 225, 298, 196, 99], { 2: 340, 3: 145 }],
+      ['Zanzibar', 7, [233, 712, 311, 131, 668, 229, 297, 197, 98], { 3: 144 }],
+      ['Mogadishu', 10, [235, 717, 325, 134, 603, 236, 296, 192, 97], { 3: 149, 7: 213 }],
+      ['Sofala', 19, [241, 735, 296, 128, 741, 244, 301, 204, 101], { 2: 318, 3: 141 }],
+      ['Zeila', 44, [188, 455, 351, 252, 331, 181, 176, 198, 82], { 7: 221 }],
+      ['Aden', 58, [173, 415, 359, 268, 283, 168, 163, 241, 75], { 4: 315, 6: 181, 7: 266 }],
+      ['Muscat', 71, [169, 402, 366, 274, 290, 172, 158, 236, 79], { 4: 322, 6: 176 }],
+      ['Hormuz', 83, [164, 396, 371, 281, 279, 175, 152, 244, 81], { 4: 308, 6: 169 }],
+      ['Cambay', 96, [142, 318, 388, 296, 512, 109, 214, 262, 68], { 5: 121 }],
+      ['Calicut', 112, [88, 271, 402, 305, 548, 148, 226, 271, 48], { 0: 96, 1: 288, 8: 52 }],
+      ['Malacca', 140, [101, 296, 395, 312, 560, 162, 239, 280, 38], { 0: 109, 8: 41 }]
+    ];
+  }
+  renderVals() {
+    var self = this, s = this.state, sell = s.mode === 'sell', ports = this.ports();
+    var names = ['Pepper', 'Cinnamon', 'Gold', 'Ivory', 'Horses', 'Cotton cloth', 'Pearls', 'Frankincense', 'Rice'];
+    var all = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+    var ranked = all.map(function (g) {
+      var vals = ports.map(function (p) { return sell ? p[2][g] : p[3][g]; }).filter(function (x) { return x != null; });
+      return vals.sort(function (a, b) { return sell ? b - a : a - b; });
+    });
+    var sellTints = ['#EFC690', '#F4D9B4', '#F8E9D2'];
+    var buyTints = ['#C9D6F2', '#E2E9F7', '#E2E9F7'];
+    var rows = ports.map(function (p) {
+      return {
+        name: p[0], here: p[1] === 0, old: p[1] > 30,
+        ago: p[1] === 0 ? 'today' : p[1] + ' days ago',
+        cells: all.map(function (g) {
+          var v = sell ? p[2][g] : p[3][g];
+          if (v == null) return { text: '', bg: 'transparent', weight: 400 };
+          var pos = ranked[g].indexOf(v);
+          var tier = pos === 0 ? 0 : pos <= 3 ? 1 : pos <= 6 ? 2 : 3;
+          var tints = sell ? sellTints : buyTints;
+          return {
+            text: (pos === 0 ? (sell ? '▲ ' : '▼ ') : '') + v,
+            bg: tier < 3 ? tints[tier] : 'transparent',
+            weight: pos === 0 ? 700 : 400
+          };
+        })
+      };
+    });
+
+    var sel = s.good == null ? 0 : s.good;
+    var label = function (p) { return p[0] + (p[1] === 0 ? ' · here' : ''); };
+    var age = function (p) { return p[1] === 0 ? 'today' : p[1] + ' days' + (p[1] > 30 ? ' · old' : ''); };
+    var goods = names.map(function (n, g) {
+      var top = ports.slice().sort(function (a, b) { return b[2][g] - a[2][g]; })[0];
+      var on = g === sel;
+      return {
+        name: n, on: on, note: 'Sells best in ' + top[0] + ', ' + top[2][g],
+        bg: on ? '#1E1B18' : 'transparent', fg: on ? '#FAF5E8' : '#1E1B18', sub: on ? '#FAF5E8' : '#5A5145',
+        pick: function () { self.setState({ good: g }); }
+      };
+    });
+    var bySell = ports.slice().sort(function (a, b) { return b[2][sel] - a[2][sel]; });
+    var maxSell = bySell[0][2][sel];
+    var sells = bySell.map(function (p, i) {
+      return { name: label(p), price: (i === 0 ? '▲ ' : '') + p[2][sel], pct: Math.round(p[2][sel] / maxSell * 100) + '%', age: age(p), weight: i === 0 ? 700 : 400 };
+    });
+    var stock = ports.filter(function (p) { return p[3][sel] != null; }).sort(function (a, b) { return a[3][sel] - b[3][sel]; });
+    var maxBuy = stock.length ? stock[stock.length - 1][3][sel] : 1;
+    var buys = stock.map(function (p, i) {
+      return { name: label(p), price: (i === 0 ? '▼ ' : '') + p[3][sel], pct: Math.round(p[3][sel] / maxBuy * 100) + '%', age: age(p), weight: i === 0 ? 700 : 400 };
+    });
+    var run = null;
+    stock.forEach(function (b) {
+      ports.forEach(function (t) {
+        var gain = t[2][sel] - b[3][sel];
+        if (t !== b && gain > 0 && (!run || gain > run.gain)) run = { from: b[0], buy: b[3][sel], to: t[0], sell: t[2][sel], gain: gain };
+      });
+    });
+
+    var out = {
+      isGrid: s.good == null, isGood: s.good != null,
+      rows: rows,
+      showSell: function () { self.setState({ mode: 'sell' }); },
+      showBuy: function () { self.setState({ mode: 'buy' }); },
+      sellOn: sell, buyOn: !sell,
+      sellBg: sell ? '#1E1B18' : 'transparent', sellFg: sell ? '#FAF5E8' : '#1E1B18',
+      buyBg: sell ? 'transparent' : '#1E1B18', buyFg: sell ? '#1E1B18' : '#FAF5E8',
+      hint: sell
+        ? 'What each port pays you. Darker cells pay more; ▲ marks the best price. Click a good to rank its ports.'
+        : 'What each port charges, only for goods it stocks. ▼ marks the cheapest. Click a good to rank its ports.',
+      close: function () { self.setState({ good: null }); },
+      goods: goods, title: names[sel], sells: sells, buys: buys,
+      hasRun: !!run, noRun: !run,
+      runFrom: run ? run.from : '', runBuy: run ? run.buy : '', runTo: run ? run.to : '', runSell: run ? run.sell : '', runGain: run ? run.gain : ''
+    };
+    all.forEach(function (g) { out['open' + g] = function () { self.setState({ good: g }); }; });
+    return out;
+  }
+}
+</script>
+</body>
+</html>

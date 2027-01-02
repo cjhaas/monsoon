@@ -11,7 +11,7 @@ import {
   checkSave, dayChecks, houseShareFault, isListed, offerFaults, purchaseFault, outsideOfferFault, retirementFaults, send, stateFaults,
   wealthFault,
 } from '../../tools/career-runs/checks.ts';
-import { PLAYERS, windingUp, worthOf } from '../../tools/career-runs/players.ts';
+import { makePlayer, PLAYERS, windingUp, worthOf } from '../../tools/career-runs/players.ts';
 import { careerSpec, isReplayed, runSimulatedCareers } from '../../tools/career-runs/run-all.ts';
 import { readSettings } from '../../tools/career-runs/settings.ts';
 import { fixedWorld } from '../rules/fixed-data';
@@ -44,6 +44,14 @@ describe('the daily checks', () => {
 
   it('report negative silver', () => {
     expect(faults(game({ silver: -1 }))).toContainEqual(expect.stringMatching(/^Silver is -1/));
+  });
+
+  it('report a sea once seen and seen no longer', () => {
+    const check = dayChecks(world, 366);
+    check(game({ step: 4 }));
+    const forgot = game({ step: 8 });
+    forgot.seen = forgot.seen.map(() => '');
+    expect(check(forgot)).toContainEqual(expect.stringMatching(/seen are no longer/));
   });
 
   it('report a ship on land', () => {
@@ -242,6 +250,8 @@ describe('the check of an offer from outside, at its limits', () => {
     const zone = world.wind.closedZones[0]!;
     let closes = 0;
     while (!usuallyClosed(world, zone.id, closes)) closes += 1;
+    // Late enough that it is shut in every year, whenever this one closes it.
+    closes += world.wind.maxShiftDays;
     const patron = world.patrons.patrons.find((entry) => entry.port === house)!.id;
     const fault = (day: number) => outsideOfferFault(
       world, game({ step: day * stepsPerDay, place: { kind: 'port', port: from } }),
@@ -352,7 +362,8 @@ describe('the courtier', () => {
   const years = { ...settings, endDate: { year: 1484, month: 12, day: 31 } };
   const spec = { seed: 3, player: 'courtier', port: 'calicut' } as const;
 
-  it('asks audiences, takes favours and finishes some, and the same again', { timeout: 120_000 }, () => {
+  // Two whole careers, some 15 s alone; many times that beside the runs the other files start.
+  it('asks audiences, takes favours and finishes some, and the same again', { timeout: 300_000 }, () => {
     const result = playCareer(world, years, spec);
     expect(result.failures).toEqual([]);
     const sum = (pick: (values: number[]) => number[]) => pick([]).reduce((total, value) => total + value, 0);
@@ -422,5 +433,18 @@ describe('the deal', () => {
     const replayed = Array.from({ length: 2000 }, (_, k) => k).filter((k) => isReplayed(k, settings.fullReplayEvery));
     expect(replayed).toHaveLength(100);
     expect(new Set(replayed.map((k) => careerSpec(world, k).player)).size).toBe(PLAYERS.length);
+  });
+});
+
+describe('the random player', () => {
+  it('steers, on headings from its own random source', () => {
+    const player = makePlayer('random', 3, 'calicut', settings);
+    const state = game();
+    const headings = Array.from({ length: 20 }, () => {
+      const command = player({ world, state, listed: [{ type: 'steer', heading: 0 }] });
+      return command.type === 'steer' ? command.heading : -1;
+    });
+    expect(headings.every((heading) => heading >= 0 && heading < 360)).toBe(true);
+    expect(new Set(headings).size).toBe(20);
   });
 });

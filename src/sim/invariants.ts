@@ -6,12 +6,20 @@ import { fromDayNumber } from './calendar.ts';
 import { UNKNOWN_ORIGIN } from './cargo.ts';
 import { changeIds, type Errand } from './favours.ts';
 import { PROPERTY_TIERS } from './patrons-schema.ts';
+import { settlementKnown, settlementOf } from './settlements.ts';
+import { seenFaults, seenLost } from './sight.ts';
 import type { GameState } from './state.ts';
 import { askingPrice, marketOf, midPrice } from './trade.ts';
 import { holdUsed } from './upkeep.ts';
 import type { World } from './world.ts';
 
 const exact = (value: number) => Math.round(value * 1e9) / 1e9;
+
+/** The seen sea only grows: what is wrong between an earlier state of a game and a later one. */
+export function seenLostFaults(world: World, before: readonly string[], after: readonly string[]): string[] {
+  const lost = seenLost(world.grid, before, after);
+  return lost === 0 ? [] : [`${lost} tiles of the sea that had been seen are no longer.`];
+}
 
 /** Plain sentences saying what is wrong with a state; none when all is well. */
 export function checkInvariants(world: World, state: GameState): string[] {
@@ -33,7 +41,7 @@ export function checkInvariants(world: World, state: GameState): string[] {
   for (const good of new Set([...Object.keys(state.cargo), ...Object.keys(state.cargoFrom)])) {
     let sum = 0;
     for (const [origin, units] of Object.entries(state.cargoFrom[good] ?? {})) {
-      if (origin !== UNKNOWN_ORIGIN && !world.ports.some((port) => port.id === origin)) {
+      if (origin !== UNKNOWN_ORIGIN && !world.ports.some((port) => port.id === origin) && settlementOf(world, origin) === undefined) {
         problems.push(`Some ${good} aboard was bought at an unknown port, "${origin}".`);
       }
       whole(`The ${good} from ${origin}`, units, 1);
@@ -192,6 +200,29 @@ export function checkInvariants(world: World, state: GameState): string[] {
     }
   }
 
+  for (const id of Object.keys(state.settlements)) {
+    if (settlementOf(world, id) === undefined) problems.push(`There is no settlement called "${id}".`);
+  }
+  for (const { id, sells, buys } of world.settlements) {
+    const held = state.settlements[id];
+    if (held === undefined) {
+      problems.push(`There is no count of what is to be had at "${id}".`);
+      continue;
+    }
+    if (whole(`The stock at ${id}`, held.stock) && held.stock > sells.stock) {
+      problems.push(`The stock at ${id} is ${held.stock}: it holds at most ${sells.stock}.`);
+    }
+    for (const good of Object.keys(held.wants)) {
+      if (!buys.some((row) => row.good === good)) problems.push(`${id} wants ${good}, which it does not buy.`);
+    }
+    for (const { good, units } of buys) {
+      const wanted = held.wants[good];
+      if (whole(`The ${good} wanted at ${id}`, wanted) && wanted! > units) {
+        problems.push(`${id} wants ${wanted} of ${good}: it takes at most ${units}.`);
+      }
+    }
+  }
+
   const { place, course, portsCalled, voyages, retired } = state;
   whole('The count of voyages', voyages);
   if (new Set(portsCalled).size !== portsCalled.length) problems.push('A port is counted twice among those called at.');
@@ -215,6 +246,12 @@ export function checkInvariants(world: World, state: GameState): string[] {
     if (!world.ports.some((port) => port.id === place.port)) {
       problems.push(`The ship is in an unknown port, "${place.port}".`);
     }
+  } else if (place.kind === 'settlement') {
+    if (settlementOf(world, place.settlement) === undefined) {
+      problems.push(`The ship is at an unknown settlement, "${place.settlement}".`);
+    } else if (seenFaults(world.grid, state.seen).length === 0 && !settlementKnown(world, state, place.settlement)) {
+      problems.push(`The ship is at ${place.settlement}, which has never been sighted.`);
+    }
   } else {
     const { longitude, latitude } = place.position;
     const { column, row } = tileAt(world.grid, longitude, latitude);
@@ -222,9 +259,67 @@ export function checkInvariants(world: World, state: GameState): string[] {
       problems.push(`The ship is not on a sea tile: longitude ${longitude}, latitude ${latitude}.`);
     }
   }
+  if (course?.destinationSettlement !== undefined) {
+    if (settlementOf(world, course.destinationSettlement) === undefined) {
+      problems.push(`The course is to an unknown settlement, "${course.destinationSettlement}".`);
+    }
+    if (course.destinationPort !== null) problems.push('The course is to a port and a settlement at once.');
+  }
   if (course !== null && !(course.sailedKm >= 0 && course.sailedKm <= course.lengthKm)) {
     problems.push(`The course has ${course.sailedKm} km sailed of ${course.lengthKm}.`);
   }
+
+  const held = state.meetings;
+  whole('The next id of a thing at sea', held.next, 1);
+  whole('The day the peace ends', held.peaceUntil);
+  whole('The wear gathered in squalls', held.squallWear);
+  if (held.things.length > world.meetings.mostAtOnce) problems.push(`There are ${held.things.length} things at sea near the ship.`);
+  if (place.kind === 'port' && held.things.length > 0) problems.push('Something at sea is near a ship in port.');
+  const thingIds = new Set<number>();
+  for (const thing of held.things) {
+    const name = `The ${thing.kind} ${thing.id}`;
+    whole('The id of a thing at sea', thing.id, 1);
+    if (thingIds.has(thing.id)) problems.push(`Two things at sea have the id ${thing.id}.`);
+    thingIds.add(thing.id);
+    if (thing.id >= held.next) problems.push(`${name} has an id not yet given out.`);
+    const { longitude, latitude } = thing.position;
+    if (!(Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90)) problems.push(`${name} is nowhere: ${longitude}, ${latitude}.`);
+    if (thing.kind === 'squall') whole(`The end of ${name}`, thing.ends);
+    else {
+      if (!(thing.heading >= 0 && thing.heading < 360)) problems.push(`${name} heads ${thing.heading} degrees.`);
+      if (typeof thing.known !== 'boolean') problems.push(`It is not said whether ${name} is known.`);
+    }
+    if (thing.kind === 'pirates') {
+      whole(`The men of ${name}`, thing.men, 1);
+      if (thing.chasedFrom !== null && thing.chasedFrom > state.step) problems.push(`${name} began to chase at a time not yet come.`);
+    }
+  }
+  if (held.caughtBy !== null) {
+    if (!held.things.some((thing) => thing.id === held.caughtBy && thing.kind === 'pirates')) {
+      problems.push('The ship is caught by pirates who are not there.');
+    }
+    if (place.kind !== 'sea') problems.push('The ship is caught and not at sea.');
+    if (course !== null || state.heading !== null) problems.push('A ship caught is still under way.');
+    if (retired !== null) problems.push('The ship is caught in retirement.');
+  }
+
+  const { heading, departed, departureUnknown } = state;
+  if (heading !== null) {
+    if (course !== null) problems.push('A course and a heading are both set.');
+    if (!(heading.degrees >= 0 && heading.degrees < 360)) problems.push(`The heading is ${heading.degrees} degrees.`);
+    if (!(Math.abs(heading.latitude) <= 90)) problems.push(`The heading was taken at latitude ${heading.latitude}.`);
+    if (retired !== null) problems.push('A heading is held in retirement.');
+  }
+  if (place.kind === 'port') {
+    if (departed !== null || departureUnknown) problems.push('The ship is in port and still recorded as away from one.');
+  } else if ((departed === null) !== departureUnknown) {
+    problems.push(departed === null ? 'The ship is at sea with no record of the port it left.' : 'The port left is recorded and said to be unknown.');
+  }
+  if (departed !== null) {
+    if (!world.ports.some((port) => port.id === departed.port)) problems.push(`The ship left an unknown port, "${departed.port}".`);
+    if (whole('The day of leaving port', departed.day) && departed.day > today) problems.push('The ship left port on a day not yet come.');
+  }
+  problems.push(...seenFaults(world.grid, state.seen));
 
   // Plain data is what JSON keeps exactly, so a state that passes survives a save.
   try {

@@ -9,10 +9,13 @@ import { favourRowProblems } from './favours.ts';
 import { patronsSchema, type PatronsData } from './patrons-schema.ts';
 import { upkeepSchema, type UpkeepData } from './upkeep-schema.ts';
 import { sailingSchema, type SailingData } from './sailing-schema.ts';
+import { settlementSchema, type Settlement } from './settlements-schema.ts';
 import { windSchema, type WindData } from './wind-schema.ts';
+import { meetingsSchema, reefSchema, type MeetingsData, type Reef } from './meetings-schema.ts';
 import { coverageProblems } from './wind.ts';
+import { coastSchema, type CoastData } from './coast-schema.ts';
 import { configSchema, type Config } from './config.ts';
-import { gridSchema, isSea, type Grid } from './grid.ts';
+import { gridBounds, gridSchema, isSea, tileAt, type Grid } from './grid.ts';
 import { goodSchema, portSchema, shipSchema, type Good, type Port, type Ship } from './schemas.ts';
 
 /** The fixed data the rules read. It is passed in and never changes; it is not saved. */
@@ -30,9 +33,14 @@ export interface World {
   chart: ChartData;
   patrons: PatronsData;
   career: CareerData;
+  settlements: Settlement[];
+  meetings: MeetingsData;
+  reefs: Reef[];
+  /** The shore lines of the detailed map: the closed coast is measured from the mainland’s. */
+  coast: CoastData;
 }
 
-export const DATA_FILES = ['config.json', 'ports.json', 'goods.json', 'ships.json', 'map/grid.json', 'wind.json', 'sailing.json', 'upkeep.json', 'economy.json', 'harbour.json', 'chart.json', 'patrons.json', 'career.json'] as const;
+export const DATA_FILES = ['config.json', 'ports.json', 'goods.json', 'ships.json', 'map/grid.json', 'wind.json', 'sailing.json', 'upkeep.json', 'economy.json', 'harbour.json', 'chart.json', 'patrons.json', 'career.json', 'settlements.json', 'meetings.json', 'reefs.json', 'map/coast-10m.json'] as const;
 export type DataFile = (typeof DATA_FILES)[number];
 export type RawFiles = Partial<Record<DataFile, unknown>>;
 
@@ -251,6 +259,44 @@ function checkAnchorages(grid: Grid, portIds: ReadonlySet<string>, problems: str
   }
 }
 
+/** A settlement is named apart from every port, lies on sea, and buys and sells goods there are. */
+function checkSettlements(
+  rows: readonly RawRow[], grid: Grid | undefined, chart: z.infer<typeof chartSchema> | undefined,
+  portIds: ReadonlySet<string>, goodIds: ReadonlySet<string>, problems: string[],
+): void {
+  for (const { place, values } of rows) {
+    if (chart && grid) {
+      const bounds = gridBounds(grid);
+      const { settlementEdgeDegrees: edge } = chart;
+      for (const [field, low, high] of [['longitude', bounds.west, bounds.east], ['latitude', bounds.south, bounds.north]] as const) {
+        const value = values[field];
+        if (typeof value === 'number' && !(value >= low + edge && value <= high - edge)) {
+          problems.push(describeProblem({ ...place, field }, `is off the planning chart, or within ${edge} degrees of its edge`));
+        }
+      }
+    }
+    if (place.rowId !== undefined && portIds.has(place.rowId)) {
+      problems.push(describeProblem({ ...place, field: 'id' }, `"${place.rowId}" is already a port`));
+    }
+    const at = values.anchorage;
+    if (grid && isObject(at) && typeof at.column === 'number' && typeof at.row === 'number' && !isSea(grid, at.column, at.row)) {
+      problems.push(describeProblem({ ...place, field: 'anchorage' }, 'is not a sea tile'));
+    }
+    const sold = isObject(values.sells) ? values.sells.good : undefined;
+    const bought = Array.isArray(values.buys) ? values.buys.map((row) => (isObject(row) ? row.good : undefined)) : [];
+    const references: Reference[] = [];
+    if (typeof sold === 'string') references.push({ ...place, field: 'sells.good', id: sold });
+    bought.forEach((good, index) => {
+      if (typeof good !== 'string') return;
+      const field = `buys[${index}].good`;
+      references.push({ ...place, field, id: good });
+      if (good === sold) problems.push(describeProblem({ ...place, field }, 'is what it sells: it cannot buy that too'));
+      if (bought.indexOf(good) !== index) problems.push(describeProblem({ ...place, field }, `a second row for "${good}"`));
+    });
+    if (goodIds.size > 0) problems.push(...checkReferences(references, goodIds, 'good'));
+  }
+}
+
 export function buildWorld(files: RawFiles): BuildResult {
   const problems: string[] = [];
 
@@ -306,7 +352,7 @@ export function buildWorld(files: RawFiles): BuildResult {
   if (rawHarbour === undefined) problems.push(describeProblem({ file: 'harbour.json' }, 'file is missing'));
   else harbour = check(harbourSchema, rawHarbour, { file: 'harbour.json' }, problems);
   const rawChart = files['chart.json'];
-  let chart: ChartData | undefined;
+  let chart: z.infer<typeof chartSchema> | undefined;
   if (rawChart === undefined) problems.push(describeProblem({ file: 'chart.json' }, 'file is missing'));
   else chart = check(chartSchema, rawChart, { file: 'chart.json' }, problems);
   const rawPatrons = files['patrons.json'];
@@ -356,8 +402,30 @@ export function buildWorld(files: RawFiles): BuildResult {
 
   if (grid) checkAnchorages(grid, ports.ids, problems);
 
-  if (problems.length > 0 || config === undefined || grid === undefined || wind === undefined || sailing === undefined || upkeep === undefined || economy === undefined || harbour === undefined || chart === undefined || patrons === undefined || career === undefined) return { ok: false, problems };
-  const world = { config, ports: ports.items, goods: goods.items, ships: ships.items, grid, wind, sailing, upkeep, economy, harbour, chart, patrons, career };
+  const settlements = checkList('settlements.json', files['settlements.json'], settlementSchema, problems);
+  checkSettlements(settlements.rows, grid, chart, ports.ids, goods.ids, problems);
+
+  const rawMeetings = files['meetings.json'];
+  let meetings: MeetingsData | undefined;
+  if (rawMeetings === undefined) problems.push(describeProblem({ file: 'meetings.json' }, 'file is missing'));
+  else meetings = check(meetingsSchema, rawMeetings, { file: 'meetings.json' }, problems);
+  const reefs = checkList('reefs.json', files['reefs.json'], reefSchema, problems);
+  if (grid) {
+    for (const { place, values } of reefs.rows) {
+      const { longitude, latitude } = values;
+      if (typeof longitude !== 'number' || typeof latitude !== 'number') continue;
+      const tile = tileAt(grid, longitude, latitude);
+      if (!isSea(grid, tile.column, tile.row)) problems.push(describeProblem({ ...place, field: 'longitude' }, 'its middle is not on sea'));
+    }
+  }
+
+  const rawCoast = files['map/coast-10m.json'];
+  let coast: CoastData | undefined;
+  if (rawCoast === undefined) problems.push(describeProblem({ file: 'map/coast-10m.json' }, 'file is missing'));
+  else coast = check(coastSchema, rawCoast, { file: 'map/coast-10m.json' }, problems);
+
+  if (problems.length > 0 || coast === undefined || config === undefined || grid === undefined || wind === undefined || sailing === undefined || upkeep === undefined || economy === undefined || harbour === undefined || chart === undefined || patrons === undefined || career === undefined || meetings === undefined) return { ok: false, problems };
+  const world = { config, ports: ports.items, goods: goods.items, ships: ships.items, grid, wind, sailing, upkeep, economy, harbour, chart: { ...chart, bounds: gridBounds(grid) }, patrons, career, settlements: settlements.items, meetings, reefs: reefs.items, coast };
   // These ask the finished world what supplies what, so they come last.
   const faults = favourRowProblems(world).map(({ patron, favour, field, message }) => {
     const place = { file: 'patrons.json', row: patron + 1, rowId: patrons.patrons[patron]!.id, field: `favours[${favour}].${field}` };

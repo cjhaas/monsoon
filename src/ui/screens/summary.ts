@@ -6,6 +6,7 @@ import { lifeView } from '../career-view.ts';
 import { HELP_BUTTON } from '../audience-words.ts';
 import { BACK_TO_TITLE, LIFE_HEADING, RETIRED_WORDS } from '../career-words.ts';
 import { button, element, mount } from '../dom.ts';
+import { keyed } from '../button-keys.ts';
 import { openHelp } from '../help.ts';
 
 export const summaryScreen: Screen = (root, app, show) => {
@@ -16,7 +17,7 @@ export const summaryScreen: Screen = (root, app, show) => {
 
   const title = button(BACK_TO_TITLE, () => show('title'), 'look-main');
   const foot = element('div', { className: 'row foot' }, title,
-    button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'));
+    keyed(button(HELP_BUTTON, () => openHelp(root, app), 'look-quiet'), 'help'));
   const problem = element('p', { id: 'save-problem', className: 'notice-line' });
   const refresh = () => {
     problem.textContent = app.saveProblem === null ? '' : `\u26a0 ${app.saveProblem}`;

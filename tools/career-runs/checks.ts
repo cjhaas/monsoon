@@ -1,8 +1,8 @@
 // The rules a career is held to. Each check gives a plain sentence naming the fault.
 
 import {
-  anchorageOf, canReach, canSetCourseToPort, checkInvariants, dayNumber, dispatch, fromSave, hashState, legalCommands,
-  lifeSummary, marketOf, offerFault, portRoute, shipType, tileAt, toSave, usualDay, usuallyClosed, usualVoyageDays, zonesOfPort,
+  canReach, canSetCourseToPort, shipPosition, checkInvariants, dayNumber, dispatch, fromSave, hashState, legalCommands,
+  lifeSummary, marketOf, offerFault, portRoute, seenLostFaults, shipType, tileAt, toSave, usualDay, usualVoyageDays, zonesOfPort, reefDistanceKm, closedSpans,
   type Command, type DispatchResult, type Errand, type GameState, type Offer, type World,
 } from '../../src/sim/index.ts';
 
@@ -14,13 +14,52 @@ const soldAt = (world: World, port: string, good: string) =>
   world.economy.markets.some((row) => row.port === port && row.good === good && row.sells);
 
 /** No unit is ever bought at a port that does not sell its good. */
-export function purchaseFault(world: World, port: string, good: string): string[] {
-  return soldAt(world, port, good) ? [] : [`${good} was bought at ${port}, which does not sell it.`];
+export function purchaseFault(world: World, place: string, good: string): string[] {
+  const settlement = world.settlements.find((entry) => entry.id === place);
+  const sold = settlement === undefined ? soldAt(world, place, good) : settlement.sells.good === good;
+  return sold ? [] : [`${good} was bought at ${place}, which does not sell it.`];
+}
+
+const checkedCourses = new WeakSet<object>();
+
+/** A plotted course keeps off every reef, asked of its legs and not of the route finder. */
+function reefFaults(world: World, state: GameState): string[] {
+  const { course } = state;
+  if (course === null || checkedCourses.has(course)) return [];
+  checkedCourses.add(course);
+  const start = course.points[0]!;
+  return world.reefs.flatMap((reef) => {
+    // A course begun at a reef's edge is leaving it.
+    if (reefDistanceKm(reef, start) < reef.radiusKm + 1) return [];
+    for (let i = 1; i < course.points.length; i += 1) {
+      const [a, b] = [course.points[i - 1]!, course.points[i]!];
+      for (let k = 0; k <= 50; k += 1) {
+        const at = { longitude: a.longitude + ((b.longitude - a.longitude) * k) / 50, latitude: a.latitude + ((b.latitude - a.latitude) * k) / 50 };
+        if (reefDistanceKm(reef, at) < reef.radiusKm) return [`A plotted course runs over the reef "${reef.id}".`];
+      }
+    }
+    return [];
+  });
+}
+
+/** What must hold of things at sea, asked from outside the simulation. */
+export function meetingFaults(world: World, state: GameState, tried: typeof dispatch = dispatch): string[] {
+  const problems: string[] = reefFaults(world, state);
+  if (state.place.kind === 'port' && state.meetings.things.length > 0) problems.push('A thing at sea is still there in port.');
+  if (state.silver < 0 || Object.values(state.cargo).some((units) => units < 0)) problems.push('A taking left silver or cargo below nothing.');
+  if (state.meetings.caughtBy !== null) {
+    const listed = legalCommands(state, world).map((command) => command.type);
+    if (listed.length === 0 || listed.some((type) => type !== 'payPirates' && type !== 'giveCargo')) {
+      problems.push(`A caught ship is offered ${listed.join(', ') || 'nothing'}.`);
+    }
+    if (tried(structuredClone(state), { type: 'advanceTime', steps: 1 }, world).ok) problems.push('Time passed with pirates alongside.');
+  }
+  return problems;
 }
 
 /** The limits on favours held and on standing, asked from outside the simulation. */
 export function stateFaults(world: World, state: GameState): string[] {
-  const problems: string[] = [];
+  const problems: string[] = [...meetingFaults(world, state)];
   const most = world.patrons.maxFavoursHeld;
   if (state.favours.length > most) problems.push(`${state.favours.length} favours are held, more than ${most}.`);
   const patrons = state.favours.map((favour) => favour.patron);
@@ -71,18 +110,29 @@ export function outsideOfferFault(world: World, state: GameState, offer: Errand)
   }
   const type = shipType(world, state.ship);
   const ship = { type: type.id, hull: type.sturdiness, crew: type.crewNeeded };
-  const shut = (port: string, time: number) =>
-    zonesOfPort(world, port).some((zone) => usuallyClosed(world, zone.id, Math.floor(time)));
+  // A closed coast is waited for until the latest day it is forecast to open.
+  const open = (port: string, time: number) => {
+    let at = time;
+    for (const zone of zonesOfPort(world, port)) {
+      for (const span of closedSpans(world, state, zone.id)) {
+        if (span.from <= Math.floor(at) && Math.floor(at) < span.to) at = span.to;
+      }
+    }
+    return at;
+  };
   const inTime = (port: string): boolean => {
     const out = portRoute(world, from, port);
     const back = portRoute(world, port, patron.port);
     if (!out.ok || !back.ok) return false;
     return starts.some((start) => {
-      if (shut(from, start)) return false;
-      const there = start + usualVoyageDays(world, ship, state.seed, out.route, start, limit + 1);
-      if (!Number.isFinite(there) || shut(port, there)) return false;
-      const home = there + usualVoyageDays(world, ship, state.seed, back.route, there, limit + 1);
-      return Number.isFinite(home) && !shut(patron.port, home) && Math.floor(home) <= limit;
+      const leaves = open(from, start);
+      if (leaves >= limit + 1) return false;
+      const out1 = usualVoyageDays(world, ship, state.seed, out.route, leaves, limit + 1);
+      if (!Number.isFinite(out1)) return false;
+      const there = open(port, leaves + out1);
+      if (there >= limit + 1) return false;
+      const back1 = usualVoyageDays(world, ship, state.seed, back.route, there, limit + 1);
+      return Number.isFinite(back1) && Math.floor(open(patron.port, there + back1)) <= limit;
     });
   };
 
@@ -127,7 +177,8 @@ export function retirementFaults(
   if (listed.length > 0) problems.push(`Commands are still listed after retirement: ${listed.map((entry) => entry.type).join(', ')}.`);
   const samples: Command[] = [
     { type: 'advanceTime', steps: 1 }, { type: 'setCourse', destination: { kind: 'port', port: world.ports[0]!.id } },
-    { type: 'sleep' }, { type: 'sell', good: world.goods[0]!.id, quantity: 1 }, { type: 'askAudience' }, { type: 'retire' },
+    { type: 'steer', heading: 90 }, { type: 'sleep' }, { type: 'sell', good: world.goods[0]!.id, quantity: 1 }, { type: 'askAudience' },
+    { type: 'retire' },
   ];
   for (const command of samples) {
     if (run(structuredClone(state), command, world).ok) problems.push(`A command was taken after retirement: ${command.type}.`);
@@ -156,10 +207,11 @@ function somePortReachable(world: World, state: GameState): boolean {
   const { place } = state;
   if (place.kind === 'sea') return world.ports.some((port) => canSetCourseToPort(world, state, port.id));
   // In port a closed coast may hold the ship: that is judged by how long it lasts. So ask with all open.
-  const from = anchorageOf(world, place.port);
+  // A ship at a settlement is asked the same.
+  const from = shipPosition(world, state);
   const tile = tileAt(world.grid, from.longitude, from.latitude);
   return world.ports.some(
-    (port) => port.id !== place.port && canReach(world, [], tile, world.grid.anchorages[port.id]!),
+    (port) => (place.kind !== 'port' || port.id !== place.port) && canReach(world, [], tile, world.grid.anchorages[port.id]!),
   );
 }
 
@@ -167,12 +219,17 @@ function somePortReachable(world: World, state: GameState): boolean {
 export function dayChecks(world: World, maxDaysKept: number) {
   let lastStep = -1;
   let daysKept = 0;
+  let seenBefore: readonly string[] = [];
   return (state: GameState): string[] => {
     const problems = [...checkInvariants(world, state), ...stateFaults(world, state)];
+    problems.push(...seenLostFaults(world, seenBefore, state.seen));
+    seenBefore = [...state.seen];
     if (state.step <= lastStep) problems.push(`The date did not move forward: step ${state.step} after ${lastStep}.`);
     lastStep = state.step;
     // A state this broken cannot be asked where it may sail.
-    const placed = state.place.kind === 'sea' || world.ports.some((port) => port.id === (state.place as { port: string }).port);
+    const at = state.place;
+    const placed = at.kind === 'sea' || (at.kind === 'port'
+      ? world.ports.some((port) => port.id === at.port) : world.settlements.some((entry) => entry.id === at.settlement));
     if (!placed) return problems;
     if (!somePortReachable(world, state)) problems.push('No port can be reached from where the ship is.');
     const { place } = state;
@@ -203,7 +260,8 @@ export function checkSave(
 const key = (command: Command): string => {
   switch (command.type) {
     case 'setCourse':
-      return `setCourse ${command.destination.kind === 'port' ? command.destination.port : 'sea'}`;
+      return `setCourse ${command.destination.kind === 'port' ? command.destination.port
+        : command.destination.kind === 'settlement' ? command.destination.settlement : 'sea'}`;
     case 'buy':
     case 'sell':
       return `${command.type} ${command.good}`;

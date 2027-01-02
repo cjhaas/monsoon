@@ -290,8 +290,9 @@ export async function fits(page: Page): Promise<void> {
     const cut = boxes.filter((each) => (!scrolls(each) && each.scrollHeight > each.clientHeight + 1)
       || each.scrollWidth > each.clientWidth + 1);
     const over: string[] = [];
-    // A mark lies across its bar on purpose: `bar-mark` in a shared bar, `strip-mark` on a deadline strip.
-    const marks = ['bar-mark', 'strip-mark'];
+    // A mark lies across its bar on purpose: `bar-mark` in a shared bar, `strip-mark` on a deadline
+    // strip, and `bar-preview` over the stretch that a sale would free.
+    const marks = ['bar-mark', 'strip-mark', 'bar-preview'];
     for (const parent of [top, ...boxes]) {
       // What is not drawn lies over nothing: the market's Buy and Sell keep their place unseen under its question.
       const parts = [...parent.children].filter((each) => each.getClientRects().length > 0

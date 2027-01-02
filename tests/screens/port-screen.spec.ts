@@ -38,7 +38,7 @@ test('a ruler\u2019s port has four in town, and every figure in its place', asyn
   const state = await stateOf(page);
   await expect(groups(page)).toHaveText(['In town', 'Pass the time', 'Leave']);
   await expect(cards(page)).toHaveText([
-    'Market', 'Audience (A)', 'Tavern', 'Shipyard', 'Sleep one day', 'Wait for the wind', 'Set sail',
+    'Market', 'Audience', 'Tavern', 'Shipyard', 'Sleep one day', 'Wait for the wind', 'Set sail',
   ]);
   await expect(page.getByRole('heading', { name: 'Calicut' })).toBeVisible();
   await expect(page.locator('#date')).toHaveText('1 November 1480');
@@ -49,7 +49,8 @@ test('a ruler\u2019s port has four in town, and every figure in its place', asyn
   await expect(page.locator('#hull')).toHaveText('100%');
   await expect(page.locator('#day-cost')).toHaveText(`costs ${dailyCost(world, state)} silver`);
   await expect(page.locator('#outlook')).toHaveText(outlookWords(windForecast(world, state)[0]!, dayNumber(state, world)));
-  await expect(page.locator('.port-top button')).toHaveText(['Wind calendar', 'Ledger', 'Save', 'Load', 'Title', 'Help (F1)']);
+  // Each with its key in the corner; Title has none.
+  await expect(page.locator('.port-top button')).toHaveText(['Wind calendarC', 'LedgerL', 'SaveF5', 'LoadF9', 'Title', 'HelpF1']);
   await expect(page.locator('.port-picture')).toHaveAttribute('alt', 'A view of Calicut');
   // The painting's own border is cropped away.
   await expect(page.locator('.port-picture')).toHaveCSS('object-view-box', 'inset(5.8% 3.2%)');
@@ -58,8 +59,7 @@ test('a ruler\u2019s port has four in town, and every figure in its place', asyn
   const tiles = [
     ['silver', 'Silver in hand', state.silver.toLocaleString('en-GB')],
     ['age', 'Your age', String(captainAge(world, state))],
-    ['food', 'Food', dayWords(foodDays(world, state))],
-    ['water', 'Water', dayWords(waterDays(world, state))],
+    ['food', 'Food and water', dayWords(Math.min(foodDays(world, state), waterDays(world, state)))],
     ['crew', 'Crew', String(state.ship.crew)],
     ['hull', 'Hull', '100%'],
   ] as const;
@@ -84,7 +84,7 @@ test('a port with no ruler has three in town', async ({ open }) => {
 test('with a favor held there are five in town, and F opens the list', async ({ open }) => {
   const page = await at(open, fiveInTown());
   await expect(page.locator('.port-group').first().locator('.place-name')).toHaveText(
-    ['Market', 'Audience (A)', 'Tavern', 'Shipyard', 'Favors (F)']);
+    ['Market', 'Audience', 'Tavern', 'Shipyard', 'Favors']);
   await expect(page.locator('svg[data-emblem="favours"]')).toBeVisible();
   await sound(page, 'five in town');
   await page.keyboard.press('f');
@@ -93,7 +93,7 @@ test('with a favor held there are five in town, and F opens the list', async ({ 
 
 test('a debt to a house alone brings the Favors card', async ({ open }) => {
   const page = await at(open, debtOnly());
-  await expect(button(page, 'Favors (F)')).toBeVisible();
+  await expect(button(page, 'Favors')).toBeVisible();
   await sound(page, 'a debt');
 });
 
@@ -164,7 +164,7 @@ test('after the career, F1 over the port says nothing of paying wages', async ({
 
 test('the help over the market, the shipyard and the audience has no entry on wages owed', async ({ open }) => {
   const page = await at(open, owes(30, 500));
-  for (const [card, back] of [['Market', 'Back to port'], ['Shipyard', 'Back to port'], ['Audience (A)', null]] as const) {
+  for (const [card, back] of [['Market', 'Back to port'], ['Shipyard', 'Back to port'], ['Audience', null]] as const) {
     await button(page, card).click();
     await expect(cards(page)).toHaveCount(0);
     await page.keyboard.press('F1');
@@ -256,9 +256,9 @@ test('the last year is told of', async ({ open }) => {
 
 test('after the career only Favors and Retire are left, and Retire is the main button', async ({ open }) => {
   const page = await at(open, afterCareer());
-  await expect(page.locator('.port-menu button')).toHaveText(['Favors (F)', 'Retire (R)']);
-  await expect(button(page, 'Retire (R)')).toHaveClass(/look-main/);
-  await expect(button(page, 'Retire (R)')).toBeFocused();
+  await expect(page.locator('.port-menu button')).toHaveText(['FavorsF', 'RetireR']);
+  await expect(button(page, 'Retire')).toHaveClass(/look-main/);
+  await expect(button(page, 'Retire')).toBeFocused();
   await expect(page.locator('#career-over')).toContainText('it is time to retire');
   await expect(page.locator('#day-cost')).toContainText('A day here costs');
   await expect(page.locator('#outlook')).toContainText(/in \d+/);

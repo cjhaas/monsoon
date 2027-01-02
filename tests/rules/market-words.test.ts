@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { envoyParties, holdParts, holdUsed, shipType } from '../../src/sim';
 import {
-  allAboardWords, buyCountWords, holdBarParts, holdFigureWords, mostWords, rationsWords, sellCountWords,
+  afterWords, buyCountWords, holdBarParts, holdFigureWords, mostWords, putAshoreAllWords, putAshoreWords, sellCountWords,
   suppliesButtonWords,
 } from '../../src/ui/market-words';
 import { newState, testWorld } from './helpers';
@@ -22,7 +22,7 @@ describe('the hold’s bar', () => {
 
   it('has parts that together are what is used of the hold, with a party aboard or none', () => {
     expect(whole()).toBe(holdUsed(world, state));
-    expect(bar().map((part) => part.name)).toEqual(['Cargo', 'Food', 'Water']);
+    expect(bar().map((part) => part.name)).toEqual(['Cargo', 'Food and water']);
     state.favours = [{ ...envoy }];
     expect(whole()).toBe(holdUsed(world, state));
     expect(bar().at(-1)).toEqual({ name: 'Envoy’s party', value: world.patrons.envoyHoldUnits, fill: 'secondary' });
@@ -32,7 +32,9 @@ describe('the hold’s bar', () => {
     expect(holdUsed(world, state)).toBeLessThan(shipType(world, state.ship).holdSpace);
   });
 
-  it('keeps food and water apart, each with its own color', () => {
+  it('has food and water as one part, their units added, and each part its own color', () => {
+    const { food, water } = holdParts(world, state);
+    expect(bar()[1]).toEqual({ name: 'Food and water', value: food + water, fill: 'gold' });
     expect(new Set(bar().map((part) => part.fill)).size).toBe(bar().length);
   });
 
@@ -54,12 +56,20 @@ describe('the counter’s words', () => {
 
   it('say the most that can be bought and how many are aboard', () => {
     expect(mostWords(19)).toBe('Most I can buy: 19');
-    expect(allAboardWords(0)).toBe('All aboard: 0');
+    expect(afterWords('buy', 21)).toBe(', 21 after buying');
+    expect(afterWords('sell', 51)).toBe(', 51 after selling');
   });
 
-  it('say food and water apart, in rations and days, and what each step costs', () => {
-    expect(rationsWords('Food', 1200, 1)).toBe('Food: 1,200 rations, 1 day');
-    expect(rationsWords('Water', 0, 0)).toBe('Water: 0 rations, 0 days');
+  it('say what each step of supplies costs', () => {
     expect(suppliesButtonWords(5, 36)).toBe('5 days more: 36 silver');
+  });
+});
+
+describe('the words for putting supplies ashore', () => {
+  it('name the room freed, none where none would be, and say when there is not so much aboard', () => {
+    expect(putAshoreWords(10, 8)).toEqual({ shown: '10 days: frees 8', name: 'Put ashore 10 days: frees 8' });
+    expect(putAshoreWords(1, 0)).toEqual({ shown: '1 day', name: 'Put ashore 1 day' });
+    expect(putAshoreWords(5, null)).toEqual({ shown: '5 days', name: 'Put ashore 5 days' });
+    expect(putAshoreAllWords(24)).toEqual({ shown: 'All: frees 24', name: 'Put ashore All: frees 24' });
   });
 });

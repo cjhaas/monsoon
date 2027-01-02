@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  buildWorld, dailyCost, dispatch, foodDays, hashState, holdFree, holdUsed, shipType, waterDays,
+  buildWorld, dailyCost, daysToPutAshore, dispatch, foodDays, hashState, holdFree, holdUsed, putAshoreAmounts, shipType, waterDays,
   type Command, type GameState, type SimEvent, type World,
 } from '../../src/sim';
 import { newState, rawData } from './helpers';
@@ -195,6 +195,71 @@ describe('buying supplies', () => {
   });
 });
 
+describe('putting food and water ashore', () => {
+  it('takes those days of each, pays nothing and frees the room', () => {
+    const state = game();
+    accepted(state, { type: 'putAshore', days: 10 });
+    expect([state.food, state.water]).toEqual([240, 240]);
+    expect(state.silver).toBe(1500);
+    expect(holdUsed(world, state)).toBe(16); // 6 for food and 10 for water, from 24
+  });
+
+  it('says beforehand what the command then takes and frees', () => {
+    const state = game();
+    expect(putAshoreAmounts(world, state, 10)).toEqual({ food: 120, water: 120, room: 8 });
+    expect(hashState(state)).toBe(hashState(game()));
+  });
+
+  it('names the room that is then really freed, however the rations fall in the hold', () => {
+    // 360 of each fill 9 units of food and 15 of water; a day taken off frees one of them, not two.
+    expect(putAshoreAmounts(world, game(), 1).room).toBe(1);
+    const stores: [number, number][] = [[360, 360], [41, 26], [125, 40], [480, 75]];
+    for (const [food, water] of stores) {
+      for (let days = 1; days <= daysToPutAshore(world, game({ food, water })); days += 1) {
+        const state = game({ food, water });
+        const before = holdUsed(world, state);
+        const { room } = putAshoreAmounts(world, state, days);
+        accepted(state, { type: 'putAshore', days });
+        expect(before - holdUsed(world, state), `${food} and ${water}, ${days} days`).toBe(room);
+      }
+    }
+  });
+
+  it('counts an envoy\u2019s party among those the days are for', () => {
+    const state = game();
+    state.favours.push({ kind: 'envoy', party: 'aboard' } as GameState['favours'][number]);
+    const mouths = state.ship.crew + world.patrons.envoyPartySize;
+    expect(mouths).toBeGreaterThan(state.ship.crew);
+    expect(daysToPutAshore(world, state)).toBe(Math.ceil(360 / mouths));
+    accepted(state, { type: 'putAshore', days: 10 });
+    expect([state.food, state.water]).toEqual([360 - 10 * mouths, 360 - 10 * mouths]);
+  });
+
+  it('goes by those aboard now, a part day counted as one and no more taken than there is', () => {
+    const state = game({ food: 30, water: 12 }); // two and a half days of food, one of water, for 12
+    expect(daysToPutAshore(world, state)).toBe(3);
+    accepted(state, { type: 'putAshore', days: 2 });
+    expect([state.food, state.water]).toEqual([6, 0]);
+    accepted(state, { type: 'putAshore', days: 1 });
+    expect([state.food, state.water, holdUsed(world, state)]).toEqual([0, 0, 0]);
+  });
+
+  it.each([
+    ['nothing', {}, 0, /Nothing was asked for/],
+    ['more than is aboard', {}, 31, /not that much aboard/],
+    ['with nothing aboard', { food: 0, water: 0 }, 1, /not that much aboard/],
+    ['at sea', { atSea: true }, 1, /only in port/],
+  ])('is refused %s', (_name, changes, days, reason) => {
+    expect(refused(game(changes), { type: 'putAshore', days })).toMatch(reason);
+  });
+
+  it('is allowed all that is aboard', () => {
+    const state = game();
+    accepted(state, { type: 'putAshore', days: 30 });
+    expect([state.food, state.water]).toEqual([0, 0]);
+  });
+});
+
 describe('any run of commands', () => {
   const whole = fc.oneof(fc.integer({ min: -3, max: 30 }), fc.integer({ min: 0, max: 3000 }), fc.constant(1.5));
   const goodIds = world.goods.map((good) => good.id);
@@ -213,6 +278,7 @@ describe('any run of commands', () => {
     fc.record({ type: fc.constant('dismissCrew'), count: whole }),
     fc.record({ type: fc.constant('buySupplies'), food: whole, water: whole }),
     fc.record({ type: fc.constant('sleep') }),
+    fc.record({ type: fc.constant('putAshore'), days: whole }),
     fc.record({
       type: fc.constant('waitForWind'),
       change: fc.constantFrom('spring-turn', 'autumn-turn', 'closes:west-india', 'opens:west-india', 'none'),
